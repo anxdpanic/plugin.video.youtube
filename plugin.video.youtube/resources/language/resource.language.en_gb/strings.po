@@ -792,3 +792,15 @@ msgstr ""
 msgctxt "#30255"
 msgid "Offer each video quality and audio track once, in the preferred codec. Turn off to also offer the same quality or track in every other codec YouTube has."
 msgstr ""
+
+msgctxt "#30256"
+msgid "Audio only"
+msgstr ""
+
+msgctxt "#30257"
+msgid "Play videos without their picture. Live streams still play with video, and Play (with video) in a video's menu plays one with its picture."
+msgstr ""
+
+msgctxt "#30258"
+msgid "Play (with video)"
+msgstr ""

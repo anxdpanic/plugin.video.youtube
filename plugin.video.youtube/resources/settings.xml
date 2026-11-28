@@ -162,6 +162,11 @@
         </category>
         <category id="playback" label="30020">
             <group id="playback_video">
+                <setting id="audio_only" type="boolean" label="30256" help="30257">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="max_quality" type="integer" label="30021">
                     <level>0</level>
                     <default>0</default>
@@ -179,6 +184,9 @@
                             <option label="30057">144</option>
                         </options>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="list" format="integer"/>
                 </setting>
                 <setting id="codec" type="string" label="30022">
@@ -192,11 +200,17 @@
                             <option label="30060">avc1</option>
                         </options>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="list" format="string"/>
                 </setting>
                 <setting id="allow_hdr" type="boolean" label="30023">
                     <level>0</level>
                     <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="toggle"/>
                 </setting>
                 <setting id="remove_similar_streams" type="boolean" label="30254" help="30255">
@@ -265,11 +279,17 @@
                             <option label="30234">off</option>
                         </options>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="list" format="string"/>
                 </setting>
                 <setting id="subs_asr" type="boolean" label="30031">
                     <level>0</level>
                     <default>true</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="toggle"/>
                 </setting>
                 <setting id="subs_translate" type="string" label="30032">
@@ -278,6 +298,9 @@
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="edit" format="string">
                         <heading>30032</heading>
                     </control>
@@ -288,6 +311,9 @@
                     <constraints>
                         <allowempty>true</allowempty>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="edit" format="string">
                         <heading>30033</heading>
                     </control>
@@ -301,6 +327,9 @@
                             <option label="30238">ttml</option>
                         </options>
                     </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
                     <control type="list" format="string"/>
                 </setting>
             </group>

@@ -765,3 +765,37 @@ def test_play_audio_only_of_a_live_stream_plays_it_as_usual(monkeypatch):
     plugin.play()
     [(ok, li)] = xbmcplugin.RESOLVED
     assert ok and li.mime == 'application/vnd.apple.mpegurl'
+
+
+def test_audio_only_setting_swaps_the_menu_entry_for_play_with_video():
+    from resources.lib.youtube import router
+    xbmcaddon.SETTINGS['audio_only'] = True
+    menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
+    assert ('str30258', 'PlayMedia(plugin://plugin.video.youtube/play?v=abcdefghijk&video=1)') in menu
+    assert all('audio=1' not in action for _, action in menu)
+
+
+def test_audio_only_setting_plays_sound_unless_asked_for_the_picture(monkeypatch):
+    from test_mpd import FORMATS
+
+    from resources.lib.youtube import http, kodi
+
+    def offline(url, headers=None, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    xbmcaddon.SETTINGS['audio_only'] = True
+
+    def manifest_for(query):
+        xbmcplugin.reset()
+        plugin = run('play', query)
+        plugin.api = PlayerApi(resp)
+        plugin.play()
+        [(ok, _)] = xbmcplugin.RESOLVED
+        assert ok
+        with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
+            return handle.read()
+
+    assert 'contentType="video"' not in manifest_for('?v=abcdefghijk')
+    assert 'contentType="video"' in manifest_for('?v=abcdefghijk&video=1')
