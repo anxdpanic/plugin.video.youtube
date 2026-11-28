@@ -28,8 +28,8 @@ class Descriptions:
 
     def remember(self, video_id, description, published='', facts=None, save=True):
         """facts: what the watch page adds to a video, as {'s': subscribers, 'l': likes, 't': age text,
-        'c': channel id},
-        with 'w' set once the watch page was read."""
+        'c': channel id, 'u': upload time in UTC},
+        with 'w' set once the watch page was read and 'q' once its upload date was asked for."""
         facts = {k: v for k, v in (facts or {}).items() if v}
         # A watch page without a description (Shorts often have none) is kept too, so it isn't read again.
         if not video_id or not (description or facts.get('w')):
@@ -48,7 +48,7 @@ class Descriptions:
         """Keep the description and watch-page facts from parser.video_details()."""
         self.remember(info.get('video_id'), info.get('plot'), info.get('date'),
                       {'s': info.get('subscribers'), 'l': info.get('likes'), 't': info.get('published'),
-                       'c': info.get('channel_id'), 'w': 1},
+                       'c': info.get('channel_id'), 'u': info.get('uploaded'), 'w': 1, 'q': info.get('date_read')},
                       save=save)
 
     def remember_all(self, infos):

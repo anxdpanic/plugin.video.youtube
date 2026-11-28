@@ -38,6 +38,16 @@ TV = {
     'referer': 'https://www.youtube.com/tv',
 }
 
+# Only for a video's upload date: the mobile web player's microformat has it exactly (publishDate), even for
+# videos it won't play, where the watch page only says "3 months ago" in the viewer's language. About 10 KB.
+MWEB = {
+    'key': 'mweb',
+    'id': 2,
+    'context': {'clientName': 'MWEB', 'clientVersion': '2.20251120.01.00'},
+    'ua': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+          'Version/18.5 Mobile/15E148 Safari/604.1',
+}
+
 # Player clients tried in order. Each returned direct, non-ciphered adaptive URLs (up to
 # 2160p VP9/AV1) and HLS for live streams when probed on 2026-11-19.
 PLAYER_CLIENTS = [
@@ -222,6 +232,13 @@ class InnerTube:
         like count and subscribers, in a small response."""
         body = {'videoId': video_id, 'racyCheckOk': True, 'contentCheckOk': True}
         return self._post('next', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+
+    def upload_time(self, video_id):
+        """When a video was uploaded, as YouTube writes it ('2026-07-30T06:13:49-07:00'), '' when it doesn't
+        say. Sent to the host the apps use, which takes the bursts a listing's descriptions make."""
+        resp = self._post('player', {'videoId': video_id}, MWEB, use_auth=False, api=APPS_API)
+        micro = resp.get('microformat', {}).get('playerMicroformatRenderer', {})
+        return micro.get('publishDate') or micro.get('uploadDate') or ''
 
     def next(self, video_id=None, playlist_id=None, params=None, continuation=None):
         if continuation:

@@ -197,6 +197,16 @@ def _set_details_tag(tag, info):
         tag.setGenres([info['genre']])
 
 
+def _upload_stamp(known):
+    """A video's upload time for Kodi's setDateTime: the exact time when the upload time was read, which also
+    orders a day's uploads, else noon UTC of the upload date, which shows as that day in every timezone
+    within 12 hours of UTC (midnight showed as the day before west of it)."""
+    known = known or {}
+    if known.get('u'):
+        return known['u']
+    return known['p'] + 'T12:00:00Z' if known.get('p') else ''
+
+
 def _folder_url(item):
     """Where a channel, playlist or other folder tile leads, or None for tiles that lead nowhere here.
     A playlist's page is VL<playlist id>; it opens that page whether the tile points at the page or at
@@ -970,11 +980,11 @@ class Plugin(pages.Pages):
         return lookup
 
     def _fetch_descriptions(self, items, hide_shorts):
-        """Read the watch pages of listed videos not read yet ('w' marks a full read). Upcoming
-        streams have nothing to read, and hidden Shorts aren't shown."""
+        """Read the watch pages (and upload dates) of listed videos not read yet. Upcoming streams have
+        nothing to read, and hidden Shorts aren't shown."""
         wanted = [video_id_of(item) for item in items
                   if item['kind'] == 'video' and not item.get('upcoming') and not (hide_shorts and item['short'])]
-        missing = [v for v in wanted if v and not (self.descriptions.get(v) or {}).get('w')]
+        missing = [v for v in wanted if v and describe.wanted(self.descriptions.get(v))]
         if missing:
             describe.fetch_all(missing, self.descriptions)
 
@@ -1004,9 +1014,9 @@ class Plugin(pages.Pages):
         channel_id = item['channel_id'] or (known or {}).get('c')
         li = xbmcgui.ListItem(video_label(item), offscreen=True)
         _set_video_tag(li.getVideoInfoTag(), item, known, threshold)
-        if known and known.get('p'):
-            # The upload date (YYYY-MM-DD) is what Kodi's Date sort orders by.
-            li.setDateTime(known['p'] + 'T00:00:00Z')
+        uploaded = _upload_stamp(known)
+        if uploaded:
+            li.setDateTime(uploaded)  # what Kodi's Date sort orders by
             self.dated = True
         relay.set_art(li, {'thumb': item['thumb'], 'icon': item['thumb'],
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})

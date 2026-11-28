@@ -111,3 +111,29 @@ def test_videos_without_a_description_are_not_read_again():
     assert describe.fetch_all(['shortsxxxxx'], store, lambda v: dict(details(v), plot='')) == 1
     entry = descriptions.Descriptions().get('shortsxxxxx')
     assert entry['w'] == 1 and entry['d'] == '' and entry['s'] == '1M subscribers'
+
+
+def test_a_read_keeps_the_upload_date_from_the_player(monkeypatch):
+    """The watch page only says "3 months ago"; the date comes from a small player request."""
+    monkeypatch.setattr(innertube.InnerTube, 'watch_page', lambda self, video_id: {})
+    monkeypatch.setattr(innertube.InnerTube, '_post', lambda self, endpoint, body, client, **kw: {
+        'microformat': {'playerMicroformatRenderer': {'publishDate': '2026-07-30T06:13:49-07:00'}}})
+    store = descriptions.Descriptions()
+    monkeypatch.setattr(store, '_save', lambda: None)
+    monkeypatch.setattr(parser, 'video_details', lambda player, nxt: {'plot': 'd', 'date': '', 'published': ''})
+    assert describe.fetch_all(['abcdefghijk'], store) == 1
+    entry = store.get('abcdefghijk')
+    assert entry['p'] == '2026-07-30' and entry['u'] == '2026-07-30T13:13:49Z' and entry['q'] == 1
+
+
+def test_entries_kept_without_a_date_are_read_again_once():
+    assert describe.wanted(None) and describe.wanted({'d': 'x'})
+    assert describe.wanted({'w': 1, 'p': ''})  # read before dates were asked for
+    assert not describe.wanted({'w': 1, 'p': '2026-07-30'})
+    assert not describe.wanted({'w': 1, 'p': '', 'q': 1})  # asked, YouTube gave none
+
+
+def test_utc_converts_youtube_times_for_kodi():
+    assert describe.utc('2026-07-30T06:13:49-07:00') == '2026-07-30T13:13:49Z'
+    assert describe.utc('2026-11-28T00:30:00+01:00') == '2026-11-27T23:30:00Z'
+    assert describe.utc('') == describe.utc('2026-07-30') == describe.utc(None) == ''
