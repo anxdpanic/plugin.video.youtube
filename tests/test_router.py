@@ -707,10 +707,12 @@ def test_video_menu_offers_play_at_a_chosen_quality():
 def test_video_listings_offer_date_duration_channel_and_watched_sorts():
     plugin = run('browse', '?id=VLPLx')
     plugin.descriptions.remember('a', 'About a', '2026-09-12', save=False)
-    items = plugin._render_items([video('a'), video('b')], browse_id='VLPLx')
+    plugin.descriptions.remember('c', 'About c', '2026-09-12', {'u': '2026-09-12T16:05:00Z', 'w': 1}, save=False)
+    items = plugin._render_items([video('a'), video('b'), video('c')], browse_id='VLPLx')
     plugin._finish_listing(items)
-    dated = [li for url, li, _ in xbmcplugin.ITEMS if url.endswith('v=a')][0]
-    assert dated.datetime == '2026-09-12T00:00:00Z'
+    dated = {url[-1]: li.datetime for url, li, _ in xbmcplugin.ITEMS if url[-1] in 'ac'}
+    # The exact upload time when it was read; else noon, so the date shows as that day west of UTC too.
+    assert dated == {'a': '2026-09-12T12:00:00Z', 'c': '2026-09-12T16:05:00Z'}
     assert xbmcplugin.SORTS == [xbmcplugin.SORT_METHOD_UNSORTED, xbmcplugin.SORT_METHOD_LABEL,
                                 xbmcplugin.SORT_METHOD_DATE, xbmcplugin.SORT_METHOD_DURATION,
                                 xbmcplugin.SORT_METHOD_STUDIO, xbmcplugin.SORT_METHOD_PLAYCOUNT]
