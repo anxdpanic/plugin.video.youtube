@@ -61,6 +61,33 @@ def test_menu_customisation_order_hidden_pinned_and_shorts(monkeypatch):
     assert 'search' in [e['id'] for e in every]
 
 
+def library_tile(title, browse_id, params):
+    """A tile of Library's Featured row: kind 'channel', leading to a page picked by its params."""
+    item = parser._item_base('channel', title, 'https://i.ytimg.com/thumb.jpg',
+                             {'type': 'browse', 'browse_id': browse_id, 'params': params})
+    item['id'] = browse_id
+    return item
+
+
+def test_pinned_library_tile_keeps_its_params(monkeypatch):
+    """Watch later in Library's Featured row is FEmy_youtube with params cAc=; without them it isn't Watch later."""
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    menu = router._folder_menu(library_tile('Watch later', 'FEmy_youtube', 'cAc='))
+    pin_action = next(action for _, action in menu if 'pin?' in action)
+    pin_url = pin_action[len('RunPlugin('):-1]
+    path, query = pin_url.split('?', 1)
+    run(path.rsplit('/', 1)[1], '?' + query).dispatch()
+    entries, _ = run('').menu_entries()
+    pinned = next(e for e in entries if e['id'] == 'FEmy_youtube')
+    assert pinned['title'] == 'Watch later'
+    assert pinned['target'] == {'type': 'browse', 'browse_id': 'FEmy_youtube', 'params': 'cAc='}
+    xbmcplugin.ITEMS[:] = []
+    run('')._add_menu_entry(pinned)
+    url, li, folder = xbmcplugin.ITEMS[-1]
+    assert folder and urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['params'] == ['cAc=']
+    assert any('unpin?' in action for _, action in li.context_menu)
+
+
 def video(video_id, watched=0, short=False):
     item = parser._item_base('video', video_id, '', {'type': 'video', 'video_id': video_id})
     item.update(id=video_id, watched_pct=watched, short=short, duration=100)

@@ -229,7 +229,8 @@ def _folder_menu(item):
     menu = []
     if item['kind'] == 'channel' or browse_id.startswith('UC'):
         menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
-            'pin', id=browse_id or item.get('id'), title=item['title'], thumb=item.get('thumb'))))
+            'pin', id=browse_id or item.get('id'), params=target.get('params'), title=item['title'],
+            thumb=item.get('thumb'))))
     if item['kind'] == 'playlist':
         playlist_id = browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
         menu.append((kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id)))
@@ -599,12 +600,11 @@ class Plugin(pages.Pages):
         thumb = entry.get('thumb') or icons.menu_entry(entry, default)
         relay.set_art(li, {'icon': thumb, 'thumb': thumb})
         menu = []
-        if target['type'] == 'browse' and (target.get('browse_id') or '').startswith('UC'):
-            if entry.get('pinned'):
-                menu.append((kodi.string(30107), 'RunPlugin(%s)' % url_for('unpin', id=entry['id'])))
-            else:
-                menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
-                    'pin', id=entry['id'], title=entry['title'], thumb=entry.get('thumb'))))
+        if entry.get('pinned'):
+            menu.append((kodi.string(30107), 'RunPlugin(%s)' % url_for('unpin', id=entry['id'])))
+        elif target['type'] == 'browse' and (target.get('browse_id') or '').startswith('UC'):
+            menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
+                'pin', id=entry['id'], title=entry['title'], thumb=entry.get('thumb'))))
         menu.append((kodi.string(30011), 'RunPlugin(%s)' % url_for('menu/customise')))
         li.addContextMenuItems(menu)
         # Shorts starts playback rather than listing anything: as a folder its failed listing made Kodi
@@ -1302,8 +1302,12 @@ class Plugin(pages.Pages):
         state = self._state()
         menu = state.setdefault('menu', {})
         pinned = [p for p in menu.get('pinned', []) if p['id'] != self.params['id']]
-        pinned.append({'id': self.params['id'], 'title': self.params.get('title', ''),
-                       'thumb': self.params.get('thumb', '')})
+        pin = {'id': self.params['id'], 'title': self.params.get('title', ''), 'thumb': self.params.get('thumb', '')}
+        if self.params.get('params'):
+            # Library's Featured tiles share a browse id with other pages; their params pick the page
+            # (Watch later is FEmy_youtube with params cAc=).
+            pin['params'] = self.params['params']
+        pinned.append(pin)
         menu['pinned'] = pinned
         self._save_state(state)
         self._notify(kodi.string(30119))
