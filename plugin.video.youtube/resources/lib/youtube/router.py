@@ -1233,7 +1233,8 @@ class Plugin(pages.Pages):
             relay.set_art(li, {'thumb': chapter['thumb'], 'icon': chapter['thumb']})
             items.append(li)
         player = xbmc.Player()
-        playing = player.isPlayingVideo() and video_id in player.getPlayingFile()
+        # isPlaying, not isPlayingVideo: a video played as audio only is still this video.
+        playing = player.isPlaying() and video_id in player.getPlayingFile()
         current = player.getTime() if playing else -1
         preselect = max([i for i, c in enumerate(found) if c['start'] <= current] or [0])
         choice = xbmcgui.Dialog().select(kodi.string(30139), items, preselect=preselect,

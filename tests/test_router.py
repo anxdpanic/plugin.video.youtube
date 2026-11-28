@@ -186,6 +186,14 @@ def test_chapters_seek_when_playing_and_start_there_otherwise(monkeypatch):
     run('chapters', '?v=abcdefghijk').dispatch()
     assert picks == [1] and xbmc.Player.SEEKS == [90.0]
 
+    # Playing as audio only is still playing: seek, don't start the video over.
+    monkeypatch.setattr(xbmc.Player, 'AUDIO_ONLY', True)
+    monkeypatch.setattr(xbmc.Player, 'SEEKS', [])
+    monkeypatch.setattr(xbmc.Player, 'PLAYED', [])
+    run('chapters', '?v=abcdefghijk').dispatch()
+    assert picks[-1] == 1 and xbmc.Player.SEEKS == [90.0] and xbmc.Player.PLAYED == []
+    monkeypatch.setattr(xbmc.Player, 'AUDIO_ONLY', False)
+
     monkeypatch.setattr(xbmc.Player, 'PLAYING', '')
     monkeypatch.setattr(xbmc.Player, 'PLAYED', [])
     run('chapters', '?v=abcdefghijk').dispatch()
