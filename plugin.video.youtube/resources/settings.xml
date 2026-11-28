@@ -231,6 +231,19 @@
                 </setting>
             </group>
             <group id="playback_subtitles" label="30030">
+                <setting id="subs_mode" type="string" label="30229" help="30230">
+                    <level>0</level>
+                    <default>all</default>
+                    <constraints>
+                        <options>
+                            <option label="30231">all</option>
+                            <option label="30232">preferred</option>
+                            <option label="30233">preferred_en</option>
+                            <option label="30234">off</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
                 <setting id="subs_asr" type="boolean" label="30031">
                     <level>0</level>
                     <default>true</default>
@@ -255,6 +268,17 @@
                     <control type="edit" format="string">
                         <heading>30033</heading>
                     </control>
+                </setting>
+                <setting id="subs_format" type="string" label="30235" help="30236">
+                    <level>1</level>
+                    <default>vtt</default>
+                    <constraints>
+                        <options>
+                            <option label="30237">vtt</option>
+                            <option label="30238">ttml</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
                 </setting>
             </group>
             <group id="playback_sponsorblock" label="30186">

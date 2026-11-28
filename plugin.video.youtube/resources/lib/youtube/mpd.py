@@ -13,6 +13,8 @@ SUPPORTED_VIDEO = ('avc1', 'vp9', 'av01')
 SUPPORTED_AUDIO = ('mp4a', 'opus', 'ec-3', 'ac-3')
 FALLBACK_AUDIO = 'mp4a'  # every device decodes AAC, so it plays when no allowed format is offered
 DEFAULT_AUDIO = 'opus'  # the audio set ISA starts on when no format is preferred
+# Subtitle formats: YouTube's timedtext fmt value -> (MIME type for the manifest, file extension).
+SUBTITLE_FORMATS = {'vtt': ('text/vtt', 'vtt'), 'ttml': ('application/ttml+xml', 'ttml')}
 TRANSFER_SCHEME = 'urn:mpeg:mpegB:cicp:TransferCharacteristics'
 CHANNEL_SCHEME = 'urn:mpeg:dash:23003:3:audio_channel_configuration:2011'
 HDR_TRANSFER = ('COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084', 'COLOR_TRANSFER_CHARACTERISTICS_ARIB_STD_B67')
@@ -258,10 +260,11 @@ def _audio_set(set_id, key, group, main):
 
 
 def _subtitle_set(set_id, index, sub):
-    """A WebVTT side file as an AdaptationSet of its own."""
+    """A subtitle side file (WebVTT or TTML) as an AdaptationSet of its own."""
     asr = sub.get('kind') == 'asr'
-    return ['    <AdaptationSet id="%d" contentType="text" mimeType="text/vtt" lang="%s" name=%s%s%s>'
-            % (set_id, escape(sub['lang']), quoteattr(sub['label']),
+    mime = SUBTITLE_FORMATS[sub.get('format', 'vtt')][0]
+    return ['    <AdaptationSet id="%d" contentType="text" mimeType="%s" lang="%s" name=%s%s%s>'
+            % (set_id, mime, escape(sub['lang']), quoteattr(sub['label']),
                ' forced="true"' if sub.get('forced') else '', ' impaired="true"' if asr else ''),
             '      <Label>%s</Label>' % escape(sub['label']),
             '      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="%s"/>' % ('caption' if asr else 'subtitle'),
@@ -327,17 +330,17 @@ def _translatable_code(lang, translatable):
     return next((code for code in translatable if code.split('-')[0] == lang.split('-')[0]), None)
 
 
-def _native_subtitles(tracks, include_asr):
+def _native_subtitles(tracks, include_asr, fmt='vtt'):
     for track in tracks:
         kind = track.get('kind', '')
         if kind == 'asr' and not include_asr:
             continue
         lang = track.get('languageCode', 'und')
-        yield {'lang': lang, 'label': text(track.get('name')) or lang, 'kind': kind,
-               'url': track['baseUrl'] + '&fmt=vtt'}
+        yield {'lang': lang, 'label': text(track.get('name')) or lang, 'kind': kind, 'format': fmt,
+               'url': track['baseUrl'] + '&fmt=' + fmt}
 
 
-def _translated_subtitles(renderer, source, native, translate_to):
+def _translated_subtitles(renderer, source, native, translate_to, fmt='vtt'):
     languages = renderer.get('translationLanguages', [])
     translatable = {t.get('languageCode') for t in languages}
     names = {t.get('languageCode'): text(t.get('languageName')) for t in languages}
@@ -347,19 +350,37 @@ def _translated_subtitles(renderer, source, native, translate_to):
         lang = _translatable_code(wanted, translatable)
         if lang:
             yield {'lang': lang, 'label': '%s (%s)' % (names.get(lang) or lang, 'auto-translated'),
-                   'kind': 'translated', 'url': source['baseUrl'] + '&fmt=vtt&tlang=' + lang}
+                   'kind': 'translated', 'format': fmt,
+                   'url': source['baseUrl'] + '&fmt=%s&tlang=%s' % (fmt, lang)}
 
 
-def subtitle_tracks(player_resp, include_asr=True, translate_to=None):
+def _in_languages(sub, languages):
+    return sub['lang'].split('-')[0] in {lang.split('-')[0] for lang in languages if lang}
+
+
+def _preferred_subtitles(subs, languages, english_fallback):
+    """The tracks in `languages`; with `english_fallback`, the English ones when there are none."""
+    kept = [sub for sub in subs if _in_languages(sub, languages)]
+    if not kept and english_fallback:
+        kept = [sub for sub in subs if _in_languages(sub, ['en'])]
+    return kept
+
+
+def subtitle_tracks(player_resp, include_asr=True, translate_to=None, mode='all', fmt='vtt'):
     """Caption tracks to offer: native tracks, auto-generated (optional) and machine translations
-    into the requested languages when no native track exists."""
+    into the requested languages when no native track exists. `mode` narrows them: 'off' offers none,
+    'preferred' only those in `translate_to`'s languages, 'preferred_en' those or else English. `fmt` is
+    the format YouTube sends them in, 'vtt' or 'ttml'."""
     renderer = player_resp.get('captions', {}).get('playerCaptionsTracklistRenderer', {})
     tracks = renderer.get('captionTracks', [])
-    if not tracks:
+    if mode == 'off' or not tracks:
         return []
-    subs = list(_native_subtitles(tracks, include_asr))
+    fmt = fmt if fmt in SUBTITLE_FORMATS else 'vtt'
+    subs = list(_native_subtitles(tracks, include_asr, fmt))
     native = {sub['lang'].split('-')[0] for sub in subs if sub['kind'] != 'asr'}
     source = _translation_source(tracks)
     if source is not None:
-        subs.extend(_translated_subtitles(renderer, source, native, translate_to))
+        subs.extend(_translated_subtitles(renderer, source, native, translate_to, fmt))
+    if mode in ('preferred', 'preferred_en'):
+        return _preferred_subtitles(subs, translate_to or [], mode == 'preferred_en')
     return subs

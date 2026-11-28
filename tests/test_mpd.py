@@ -306,3 +306,35 @@ def test_surround_off_keeps_stereo_only():
     assert sorted(audio_sets(formats)) == ['EC-3', 'MP4A', 'OPUS']
     stereo = [f['itag'] for f in mpd.select_audio(formats, surround=False)]
     assert stereo == [140, 251]
+
+
+def two_language_captions():
+    return captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en', 'languageCode': 'en',
+         'name': {'simpleText': 'English'}},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=fr', 'languageCode': 'fr',
+         'name': {'simpleText': 'French'}},
+    ], translations=('de', 'es'))
+
+
+def test_subtitle_mode_off_offers_none():
+    assert mpd.subtitle_tracks(two_language_captions(), translate_to=['fr'], mode='off') == []
+
+
+def test_subtitle_mode_preferred_keeps_the_preferred_languages():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['fr'], mode='preferred')
+    assert [s['lang'] for s in subs] == ['fr']
+
+
+def test_subtitle_mode_preferred_en_falls_back_to_english():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['ja'], mode='preferred_en')
+    assert [s['lang'] for s in subs] == ['en']
+    assert mpd.subtitle_tracks(two_language_captions(), translate_to=['ja'], mode='preferred') == []
+
+
+def test_ttml_subtitles_are_fetched_and_declared_as_ttml():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['de'], fmt='ttml')
+    assert all(s['url'].endswith('fmt=ttml') or 'fmt=ttml&tlang=' in s['url'] for s in subs)
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
+    mimes = {s.get('mimeType') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)}
+    assert mimes == {'application/ttml+xml'}

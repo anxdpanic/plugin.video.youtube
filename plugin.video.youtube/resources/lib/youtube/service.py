@@ -29,8 +29,13 @@ HLS_PLAYLIST = re.compile(r'^/hls/([A-Za-z0-9_-]{11})\.m3u8$')
 # Files written for the player: (path pattern, file name for the video id, content type)
 SERVED = ((MANIFEST, '%s.mpd', 'application/dash+xml'),
           (HLS_PLAYLIST, '%s.m3u8', 'application/vnd.apple.mpegurl'))
-SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)\.vtt$')
-EMPTY_VTT = b'WEBVTT\n\n'
+SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)\.(vtt|ttml)$')
+# Per subtitle format: (Content-Type, how a real track starts, the empty track sent instead of an error).
+SUBTITLE_REPLIES = {
+    'vtt': ('text/vtt; charset=utf-8', (b'WEBVTT',), b'WEBVTT\n\n'),
+    'ttml': ('application/ttml+xml; charset=utf-8', (b'<?xml', b'<tt'),
+             b'<?xml version="1.0" encoding="utf-8"?><tt xmlns="http://www.w3.org/ns/ttml"><body/></tt>'),
+}
 TEMP_MAX_AGE = 6 * 3600  # manifests and subtitle lists outlive any playback by far
 
 
@@ -63,7 +68,7 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         sub = SUBTITLE.match(path)
         if sub:
-            self._reply(_subtitle(sub.group(1), int(sub.group(2))), 'text/vtt; charset=utf-8')
+            self._reply(_subtitle(sub.group(1), int(sub.group(2)), sub.group(3)), SUBTITLE_REPLIES[sub.group(3)][0])
             return
         for pattern, name, content_type in SERVED:
             match = pattern.match(path)
@@ -96,8 +101,9 @@ class _Handler(BaseHTTPRequestHandler):
         kodi.log('httpd: ' + fmt % args)
 
 
-def _subtitle(video_id, index):
+def _subtitle(video_id, index, fmt='vtt'):
     """Fetch one caption track from YouTube; retry a rate limit once, else return an empty track."""
+    _, starts, empty = SUBTITLE_REPLIES[fmt]
     try:
         with open(os.path.join(kodi.TEMP_DIR, '%s.subs.json' % video_id), encoding='utf-8') as handle:
             info = json.load(handle)
@@ -105,11 +111,11 @@ def _subtitle(video_id, index):
         info = {}
     urls = info.get('urls', [])
     if index >= len(urls):
-        return EMPTY_VTT
+        return empty
     for attempt in range(2):
         try:
             _, body = http.request(urls[index], headers={'User-Agent': info.get('ua', '')}, timeout=15)
-            return body if body.startswith(b'WEBVTT') else EMPTY_VTT
+            return body if body.lstrip().startswith(starts) else empty
         except http.HTTPError as exc:
             kodi.log('subtitle %s/%d: HTTP %s' % (video_id, index, exc.status))
             if exc.status != 429 or attempt:
@@ -118,7 +124,7 @@ def _subtitle(video_id, index):
         except (OSError, ValueError) as exc:
             kodi.log('subtitle %s/%d: %s' % (video_id, index, exc))
             break
-    return EMPTY_VTT
+    return empty
 
 
 def wanted_port():
