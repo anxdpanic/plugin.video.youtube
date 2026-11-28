@@ -468,14 +468,14 @@ def other_mode_label():
     return kodi.string(30258) if audio_only() else kodi.string(30240)
 
 
-def other_mode_params():
-    """The play parameters for playing the other way round from the Audio only setting."""
-    return {'video': 1} if audio_only() else {'audio': 1}
+def other_mode():
+    """The way to play the other way round from the Audio only setting: 'video' or 'audio'."""
+    return 'video' if audio_only() else 'audio'
 
 
 def _other_mode_entry(video_id):
     """'Play (audio only)', or 'Play (with video)' when the Audio only setting is on."""
-    return other_mode_label(), 'PlayMedia(%s)' % url_for('play', v=video_id, **other_mode_params())
+    return other_mode_label(), 'RunPlugin(%s)' % url_for('play_as', v=video_id, mode=other_mode())
 
 
 def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False):
@@ -536,6 +536,7 @@ ROUTES = {
     'search/remove': 'search_remove',
     'related': 'related',
     'play': 'play',
+    'play_as': 'play_as',
     'play_playlist': 'play_playlist',
     'shorts': 'shorts',
     'details': 'details',
@@ -569,6 +570,7 @@ class Plugin(pages.Pages):
         self.dated = False  # a listed video's upload date is known, so sorting by date means something
         self.descriptions = descriptions.Descriptions()
         self.signed_in = None  # read when first needed (see _signed_in)
+        self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
     def dispatch(self):
         name = ROUTES.get(self.route)
@@ -578,7 +580,7 @@ class Plugin(pages.Pages):
         handler = getattr(self, name)
         # When Kodi loses its navigation history (e.g. after playback) it builds a ".." path by
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
-        required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v',
+        required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
@@ -1072,8 +1074,16 @@ class Plugin(pages.Pages):
         self._forget_search(self.params.get('q'))
         xbmc.executebuiltin('Container.Refresh')
 
+    def play_as(self):
+        """Play a video as audio or with video (mode=audio|video) from where it was left off. It plays the
+        listed URL, so it shares the video's resume point; the mode goes beside it (see playback)."""
+        video_id = self.params['v']
+        playback.request_mode(video_id, 'audio' if self.params.get('mode') == 'audio' else 'video')
+        xbmc.executebuiltin('PlayMedia(%s,resume)' % url_for('play', v=video_id))
+
     def play(self):
         video_id = self.params['v']
+        self.mode = playback.take_mode(video_id)
         try:
             resp, client = self.api.player(video_id)
         except (InnerTubeError, http.HTTPError) as exc:
@@ -1106,10 +1116,13 @@ class Plugin(pages.Pages):
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def _wants_audio_only(self, live):
-        """Whether to play the sound only: when asked to, or by the Audio only setting unless this play asked
-        for the picture or for a quality. Live streams always play with their picture."""
+        """Whether to play the sound only: when asked to (by a menu, or audio=1 in the URL), or by the Audio
+        only setting unless this play asked for the picture or for a quality. Live streams always play with
+        their picture."""
         if live:
             return False
+        if self.mode:
+            return self.mode == 'audio'
         if self.params.get('audio'):
             return True
         return audio_only() and not self.params.get('video') and not self.params.get('choose')
