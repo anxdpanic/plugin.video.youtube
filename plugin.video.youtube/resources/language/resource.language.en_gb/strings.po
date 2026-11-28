@@ -732,3 +732,55 @@ msgstr ""
 msgctxt "#30240"
 msgid "Play (audio only)"
 msgstr ""
+
+msgctxt "#30241"
+msgid "Rate video after watching"
+msgstr ""
+
+msgctxt "#30242"
+msgid "When signed in, ask whether you like a video once it stops playing, unless you've already rated it."
+msgstr ""
+
+msgctxt "#30243"
+msgid "Rate videos in playlists"
+msgstr ""
+
+msgctxt "#30244"
+msgid "Rate this video"
+msgstr ""
+
+msgctxt "#30245"
+msgid "I like this"
+msgstr ""
+
+msgctxt "#30246"
+msgid "I dislike this"
+msgstr ""
+
+msgctxt "#30247"
+msgid "Liked video"
+msgstr ""
+
+msgctxt "#30248"
+msgid "Disliked video"
+msgstr ""
+
+msgctxt "#30249"
+msgid "Couldn't save your rating"
+msgstr ""
+
+msgctxt "#30250"
+msgid "Remove rating"
+msgstr ""
+
+msgctxt "#30251"
+msgid "Removed rating"
+msgstr ""
+
+msgctxt "#30252"
+msgid "Couldn't read this video's rating"
+msgstr ""
+
+msgctxt "#30253"
+msgid "Rate"
+msgstr ""

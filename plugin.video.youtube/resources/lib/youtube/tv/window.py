@@ -467,6 +467,9 @@ class TVWindow(xbmcgui.WindowXML):
             if not item['live'] and not item['short']:
                 choices.append((kodi.string(30139),
                                 lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('chapters', v=video_id))))
+            if auth.active_account()[0] and not item.get('upcoming'):
+                choices.append((kodi.string(30253),
+                                lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('rate', v=video_id))))
         if channel_id and channel_id != (self.screen.desc.get('id') if self.screen else None):
             choices.append((kodi.string(30103),
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))

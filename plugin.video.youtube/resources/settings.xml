@@ -46,6 +46,24 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="rate_after_playback" type="boolean" label="30241" help="30242">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="rate_playlists" type="boolean" label="30243" parent="rate_after_playback">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="rate_after_playback" operator="is">true</condition>
+                        </dependency>
+                        <dependency type="visible">
+                            <condition setting="rate_after_playback" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
         <category id="menu" label="30010">
@@ -421,6 +439,18 @@
                     <default>0</default>
                     <visible>false</visible>
                     <control type="edit" format="integer"/>
+                </setting>
+                <setting id="youtube.post.play.rate" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="youtube.post.play.rate.playlists" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
                 </setting>
                 <setting id="service_port" type="integer" label="30144" help="30145">
                     <level>3</level>

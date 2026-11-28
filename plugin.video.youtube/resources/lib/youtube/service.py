@@ -16,7 +16,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from . import art, broker, history, http, kodi, migrate, playback, relay, sponsorblock
+from . import art, broker, history, http, kodi, migrate, playback, rating, relay, sponsorblock
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -241,7 +241,7 @@ def run():
     # Older versions kept these files in the add-on profile; remove that folder.
     shutil.rmtree(kodi.LEGACY_TEMP_DIR, ignore_errors=True)
     _cleanup()
-    tracker = history.Tracker()
+    tracker = history.Tracker(stopped=rating.after_playback)
     backfill = art.Backfill()
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)

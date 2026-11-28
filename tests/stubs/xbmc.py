@@ -2,6 +2,7 @@
 LOGDEBUG, LOGINFO, LOGWARNING, LOGERROR = 0, 1, 2, 3
 ISO_639_1, ISO_639_2, ENGLISH_NAME = 0, 1, 2
 PLAYLIST_VIDEO = 1
+PLAYLIST_SIZE = {}  # {'size': n} makes every PlayList report n items
 
 LOG = []
 BUILTINS = []
@@ -51,6 +52,9 @@ class PlayList:
 
     def add(self, url, listitem=None):
         self.items.append((url, listitem))
+
+    def size(self):
+        return PLAYLIST_SIZE.get('size', len(self.items))
 
 
 class Player:
