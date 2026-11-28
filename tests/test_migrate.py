@@ -83,3 +83,16 @@ def test_v7_rating_choices_carry_over(settings):
     settings[migrate.RATE_PLAYLISTS] = 'true'
     migrate.run()
     assert settings['rate_after_playback'] is True and settings['rate_playlists'] is True
+
+
+def test_v7_filter_feature_becomes_remove_similar_streams(settings):
+    """V7_CHOICES leaves out "filter", so the v7 user turned similar streams back on."""
+    settings.update(V7_CHOICES)
+    migrate.run()
+    assert settings['remove_similar_streams'] is False
+
+
+def test_v7_filter_left_on_keeps_the_v8_default(settings):
+    settings[migrate.FEATURES] = 'avc1,hdr,mp4a,filter'
+    migrate.run()
+    assert settings['remove_similar_streams'] is True

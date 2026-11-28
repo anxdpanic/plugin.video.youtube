@@ -39,7 +39,7 @@ V7_DEFAULTS = {
 DEFAULTS = {
     'audio_codecs': 'mp4a,opus,ac-3,ec-3', 'audio_surround': True, 'allow_hdr': True, 'codec': 'any',
     'max_quality': 0, 'subs_mode': 'all', 'subs_asr': True, 'subs_format': 'vtt',
-    'rate_after_playback': False, 'rate_playlists': False,
+    'rate_after_playback': False, 'rate_playlists': False, 'remove_similar_streams': True,
 }
 
 
@@ -64,7 +64,8 @@ def changed_v7_settings():
 def _from_features(features):
     """Version 8 settings from version 7's Stream features list."""
     found = set(features.split(','))
-    new = {'audio_surround': 'ssa' in found, 'allow_hdr': 'hdr' in found}
+    new = {'audio_surround': 'ssa' in found, 'allow_hdr': 'hdr' in found,
+           'remove_similar_streams': 'filter' in found}
     audio = [codec for codec in AUDIO_CODECS if codec in found]
     if audio:  # none ticked would leave nothing but the AAC fallback; keep all instead
         new['audio_codecs'] = ','.join(audio)
