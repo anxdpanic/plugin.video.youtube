@@ -728,3 +728,7 @@ msgstr ""
 msgctxt "#30239"
 msgid "Version 7 settings carried over"
 msgstr ""
+
+msgctxt "#30240"
+msgid "Play (audio only)"
+msgstr ""

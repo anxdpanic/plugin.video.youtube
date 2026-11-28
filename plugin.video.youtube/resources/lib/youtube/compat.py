@@ -22,7 +22,8 @@ def _play(params):
         mapped = {'list': params['playlist_id'], 'order': params.get('order'), 'v': params.get('video_id')}
         return 'play_playlist', mapped
     if params.get('video_id'):
-        return 'play', {'v': params['video_id'], 't': params.get('seek') or params.get('start')}
+        audio = '1' if params.get('audio_only', '').lower() in ('1', 'true') else None
+        return 'play', {'v': params['video_id'], 't': params.get('seek') or params.get('start'), 'audio': audio}
     return None
 
 

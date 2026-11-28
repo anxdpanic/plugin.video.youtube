@@ -317,6 +317,22 @@ def build(player_resp, max_height=0, codec='any', allow_hdr=True, audio_pref='or
     return '\n'.join(out)
 
 
+def build_audio(player_resp, audio_pref='original', ui_lang='en', audio_codecs=SUPPORTED_AUDIO, audio_codec='any',
+                surround=True):
+    """An audio-only manifest: the audio sets build() would offer (the same formats, surround and preferred
+    format), without video or subtitles. None when there is no usable audio."""
+    formats = player_resp.get('streamingData', {}).get('adaptiveFormats', [])
+    audios = select_audio(formats, audio_codecs, surround)
+    if not audios:
+        return None
+    out = _mpd_open(_duration(audios, player_resp.get('videoDetails', {}).get('lengthSeconds')))
+    for set_id, make in enumerate(_adaptation_sets([], 'any', audios, audio_pref, ui_lang, None,
+                                                   audio_codec=audio_codec)):
+        out.extend(make(set_id))
+    out.extend(['  </Period>', '</MPD>'])
+    return '\n'.join(out)
+
+
 def _translation_source(tracks):
     """The track to machine-translate from: a translatable native track, else any translatable one."""
     return next((t for t in tracks if t.get('kind') != 'asr' and t.get('isTranslatable', True)), None) or \

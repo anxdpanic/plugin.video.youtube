@@ -14,6 +14,7 @@ def translate(path, **params):
     ('/play/', {'video_id': 'abcdefghijk'}, ('play', {'v': 'abcdefghijk'})),
     ('/play/', {'video_id': 'abcdefghijk', 'seek': '90'}, ('play', {'v': 'abcdefghijk', 't': '90'})),
     ('/play/', {'video_id': 'abcdefghijk', 'start': '12'}, ('play', {'v': 'abcdefghijk', 't': '12'})),
+    ('/play/', {'video_id': 'abcdefghijk', 'audio_only': 'true'}, ('play', {'v': 'abcdefghijk', 'audio': '1'})),
     ('/play/', {'playlist_id': 'PLx', 'play': '1'}, ('play_playlist', {'list': 'PLx'})),
     ('/play/', {'playlist_id': 'PLx', 'play': '1', 'order': 'shuffle', 'video_id': 'v1'},
      ('play_playlist', {'list': 'PLx', 'order': 'shuffle', 'v': 'v1'})),

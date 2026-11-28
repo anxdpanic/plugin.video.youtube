@@ -338,3 +338,15 @@ def test_ttml_subtitles_are_fetched_and_declared_as_ttml():
     root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
     mimes = {s.get('mimeType') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)}
     assert mimes == {'application/ttml+xml'}
+def test_build_audio_has_the_audio_sets_only():
+    player = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'lengthSeconds': '60'}}
+    root = ET.fromstring(mpd.build_audio(player))
+    kinds = [s.get('contentType') for s in root.findall('.//d:AdaptationSet', NS)]
+    assert kinds == ['audio', 'audio']
+    assert mpd.build_audio({'streamingData': {'adaptiveFormats': FORMATS[:5]}}) is None
+
+
+def test_build_audio_follows_the_audio_settings():
+    player = {'streamingData': {'adaptiveFormats': FORMATS + SURROUND}, 'videoDetails': {'lengthSeconds': '60'}}
+    root = ET.fromstring(mpd.build_audio(player, audio_codecs=['mp4a', 'ec-3'], audio_codec='mp4a', surround=False))
+    assert [s.get('name') for s in root.findall('.//d:AdaptationSet', NS)] == ['MP4A']
