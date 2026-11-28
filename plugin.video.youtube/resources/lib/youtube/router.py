@@ -223,6 +223,25 @@ def _folder_plot(item):
     return '\n'.join(lines)
 
 
+def _shelf_page(desc, shelf):
+    """(browse id, params) of the page a row opens, or None when the row only lists its own items.
+
+    Prefer the row's own full page (Library: History -> FEhistory, Liked videos -> VLLL), or the playlist
+    every item belongs to (Watch later -> VLWL)."""
+    endpoint = shelf.get('endpoint') or {}
+    # A channel's Videos / Popular videos / Playlists rows point back at the channel with a web tab's
+    # params, which the TV client ignores: it returns the channel page again. The row pages by itself.
+    same_page = endpoint.get('browse_id') == desc.get('id') and not desc.get('ctoken')
+    if endpoint.get('type') == 'browse' and endpoint.get('browse_id') and not same_page:
+        return endpoint['browse_id'], endpoint.get('params')
+    if endpoint.get('type') == 'search' and endpoint.get('query'):
+        return None  # opens its search results instead
+    playlists = {i['target'].get('playlist_id') for i in shelf['items'] if i['kind'] == 'video'}
+    if len(playlists) == 1 and None not in playlists and not is_mix(next(iter(playlists))):
+        return 'VL' + next(iter(playlists)), None
+    return None
+
+
 def _folder_menu(item):
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
@@ -874,19 +893,17 @@ class Plugin(pages.Pages):
         tag = li.getVideoInfoTag()
         tag.setTitle(title)
         tag.setPlot('\n'.join('• ' + i['title'] for i in shelf['items'][:12]))
-        # Prefer the shelf's own full page (Library: History -> FEhistory, Liked videos -> VLLL), or the
-        # playlist every item belongs to (Watch later -> VLWL); otherwise open the shelf itself.
         endpoint = shelf.get('endpoint') or {}
-        playlists = {i['target'].get('playlist_id') for i in shelf['items'] if i['kind'] == 'video'}
-        # A channel's Videos / Popular videos / Playlists rows point back at the channel with a web tab's
-        # params, which the TV client ignores: it returns the channel page again. The row pages by itself.
-        same_page = endpoint.get('browse_id') == desc.get('id') and not desc.get('ctoken')
-        if endpoint.get('type') == 'browse' and endpoint.get('browse_id') and not same_page:
-            url = url_for('browse', id=endpoint['browse_id'], params=endpoint.get('params'), title=title)
+        page = _shelf_page(desc, shelf)
+        if page:
+            browse_id, params = page
+            url = url_for('browse', id=browse_id, params=params, title=title)
+            # A row with a page of its own (Library's Liked videos, Watch later, History) can go in the main menu,
+            # without a picture: its first video's says nothing about the row, and the menu has icons for these.
+            li.addContextMenuItems([(kodi.string(30106), 'RunPlugin(%s)' % url_for(
+                'pin', id=browse_id, params=params, title=title))])
         elif endpoint.get('type') == 'search' and endpoint.get('query'):
             url = url_for('search', q=endpoint['query'], params=endpoint.get('params'))
-        elif len(playlists) == 1 and None not in playlists and not is_mix(next(iter(playlists))):
-            url = url_for('browse', id='VL' + next(iter(playlists)), title=title)
         else:
             url = url_for('shelf', src=json.dumps(desc, sort_keys=True), i=index)
         self._add(url, li, True)
