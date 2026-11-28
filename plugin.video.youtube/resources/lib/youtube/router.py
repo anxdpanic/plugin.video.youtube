@@ -36,6 +36,7 @@ from .innertube import WATCH_LATER, InnerTube, InnerTubeError
 
 BASE_URL = 'plugin://%s/' % kodi.ADDON_ID
 ROW_PAGES = 3  # pages of rows per listing at least: one page holds only three or four rows
+RELATED_PAGES = 5  # pages of related videos per listing at least: YouTube offers a few pages of 30
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -250,6 +251,11 @@ def _shelf_page(desc, shelf):
     if len(playlists) == 1 and None not in playlists and not is_mix(next(iter(playlists))):
         return 'VL' + next(iter(playlists)), None
     return None
+
+
+def _related_batch(page):
+    """A watch page's related videos (every row of them) and the token for the next page of them."""
+    return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
 def _folder_menu(item):
@@ -728,12 +734,13 @@ class Plugin(pages.Pages):
         except ValueError:
             return 1
 
-    def _more_pages(self, ep, items, token, batch=None):
-        """Follow the continuation until the listing holds pages_per_listing pages, so each listing
-        is longer and needs fewer Next page clicks. Returns (items, token for the page after)."""
+    def _more_pages(self, ep, items, token, batch=None, count=None):
+        """Follow the continuation until the listing holds `count` pages (pages_per_listing unless
+        given), so each listing is longer and needs fewer Next page clicks. Returns (items, token for
+        the page after)."""
         batch = batch or pages.list_batch
         seen = {i.get('id') for i in items if i.get('id')}
-        for _ in range(self._pages_per_listing() - 1):
+        for _ in range((count or self._pages_per_listing()) - 1):
             if not token:
                 break
             try:
@@ -789,10 +796,17 @@ class Plugin(pages.Pages):
         self._finish_listing(items)
 
     def related(self):
-        desc = {'ep': 'next', 'v': self.params['v']}
-        page = parser.parse_page(self.fetch(desc))
-        items = [i for s in page['shelves'] for i in s['items']]
+        """A video's related videos as one list. The watch page offers them in rows of three, a page of
+        about 30 at a time, so several pages are loaded at once; a Next page item continues from there."""
+        video_id = self.params['v']
+        token = self.params.get('ctoken')
+        desc = {'ep': 'next', 'ctoken': token} if token else {'ep': 'next', 'v': video_id}
+        items, token = _related_batch(parser.parse_page(self.fetch(desc)))
+        items, token = self._more_pages('next', items, token, batch=_related_batch,
+                                        count=max(self._pages_per_listing(), RELATED_PAGES))
         self._render_items(items)
+        if token:
+            self._add_next_url(url_for('related', v=video_id, ctoken=token, n=self._page_number() + 1))
         self._finish_listing(items)
 
     def render(self, desc, browse_id=None):
