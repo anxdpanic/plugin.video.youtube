@@ -644,3 +644,7 @@ msgstr ""
 msgctxt "#30218"
 msgid "Video is played by InputStream Adaptive, which can't use an add-on's proxy, so the add-on's background service fetches it through the proxy and passes it on. Turn off if video plays fine without the proxy: passing it on takes some of the device's processor."
 msgstr ""
+
+msgctxt "#30240"
+msgid "Play (audio only)"
+msgstr ""

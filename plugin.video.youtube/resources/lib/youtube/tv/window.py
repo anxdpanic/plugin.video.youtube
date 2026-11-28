@@ -373,9 +373,9 @@ class TVWindow(xbmcgui.WindowXML):
         self._push(model.Screen(desc, title, self._load_page, self._keep(browse_id),
                                 kodi.string(30134), kodi.string(30204)))
 
-    def _play(self, item, start=None, choose=False):
+    def _play(self, item, start=None, choose=False, audio=False):
         """Play a tile's video, from where it was left off when the viewer wants that. `choose` asks for
-        the quality first."""
+        the quality first; `audio` plays the sound only."""
         video_id = router.video_id_of(item)
         if start is None and item['duration'] and 0 < item['watched_pct'] < self.threshold:
             resume_at = item['duration'] * item['watched_pct'] // 100
@@ -385,7 +385,8 @@ class TVWindow(xbmcgui.WindowXML):
                 return
             start = resume_at if choice == 0 else 0
         xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
-                                                              choose=1 if choose else None))
+                                                              choose=1 if choose else None,
+                                                              audio=1 if audio else None))
         if item['live'] or item.get('upcoming'):
             return  # a stream keeps no progress: its position is only where the live edge was
         threading.Thread(target=self._follow_playback, args=(video_id,), name='youtube-tv-progress').start()
@@ -457,6 +458,8 @@ class TVWindow(xbmcgui.WindowXML):
             video_id = router.video_id_of(item)
             if not item.get('upcoming'):
                 choices.append((kodi.string(30184), lambda: self._play(item, choose=True)))
+            if not item.get('upcoming') and not item['live']:
+                choices.append((kodi.string(30240), lambda: self._play(item, audio=True)))
             choices.append((kodi.string(30105),
                             lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('details', v=video_id))))
             choices.append((kodi.string(30104), lambda: self._push(

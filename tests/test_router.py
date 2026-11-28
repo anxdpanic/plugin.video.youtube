@@ -691,3 +691,42 @@ def test_date_sort_is_left_out_when_no_upload_date_is_known():
 def test_folder_only_listings_sort_by_order_or_title():
     run('browse', '?id=FEchannels')._finish_listing([{'kind': 'folder'}])
     assert xbmcplugin.SORTS == [xbmcplugin.SORT_METHOD_UNSORTED, xbmcplugin.SORT_METHOD_LABEL]
+
+
+def test_video_menu_offers_play_audio_only_except_for_live_and_upcoming():
+    from resources.lib.youtube import router
+    menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
+    assert ('str30240', 'PlayMedia(plugin://plugin.video.youtube/play?v=abcdefghijk&audio=1)') in menu
+    for item in ({'live': True, 'short': False, 'channel': 'C'},
+                 {'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'}):
+        assert all('audio=1' not in action for _, action in router._video_menu(item, 'abcdefghijk', None))
+
+
+def test_play_audio_only_serves_a_manifest_without_video(monkeypatch):
+    from test_mpd import FORMATS
+
+    from resources.lib.youtube import http, kodi
+    def offline(url, headers=None, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    plugin = run('play', '?v=abcdefghijk&audio=1')
+    plugin.api = PlayerApi(resp)
+    plugin.play()
+    [(ok, li)] = xbmcplugin.RESOLVED
+    assert ok and li.path == 'http://127.0.0.1:50152/mpd/abcdefghijk.mpd' and li.mime == 'application/dash+xml'
+    with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
+        manifest = handle.read()
+    assert 'contentType="audio"' in manifest and 'contentType="video"' not in manifest
+
+
+def test_play_audio_only_of_a_live_stream_plays_it_as_usual(monkeypatch):
+    url = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x/file/index.m3u8'
+    resp = {'streamingData': {'hlsManifestUrl': url}, 'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    plugin = run('play', '?v=abcdefghijk&audio=1')
+    plugin.api = PlayerApi(resp)
+    plugin.play()
+    [(ok, li)] = xbmcplugin.RESOLVED
+    assert ok and li.mime == 'application/vnd.apple.mpegurl'

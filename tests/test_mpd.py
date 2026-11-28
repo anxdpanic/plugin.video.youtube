@@ -276,3 +276,11 @@ def test_bitrate_of_a_quality_prefers_the_average_rate():
     averaged = [dict(FORMATS[0], averageBitrate=90000)] + FORMATS[1:]
     assert mpd.bitrate_of(averaged, (1080, 30, False, 'avc1')) == 90000
     assert mpd.bitrate_of(FORMATS, (480, 30, False, 'avc1')) == 0
+
+
+def test_build_audio_has_the_audio_sets_only():
+    player = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'lengthSeconds': '60'}}
+    root = ET.fromstring(mpd.build_audio(player))
+    kinds = [s.get('contentType') for s in root.findall('.//d:AdaptationSet', NS)]
+    assert kinds == ['audio', 'audio']
+    assert mpd.build_audio({'streamingData': {'adaptiveFormats': FORMATS[:5]}}) is None

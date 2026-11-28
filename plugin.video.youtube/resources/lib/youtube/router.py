@@ -416,10 +416,13 @@ def _sort_methods(items, dated):
 
 
 def _video_menu(item, video_id, channel_id):
-    """A video's context menu: play at a chosen quality, its channel, related videos, details and chapters."""
+    """A video's context menu: play at a chosen quality or audio only, its channel, related videos, details
+    and chapters."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
+    if not item.get('upcoming') and not item['live']:
+        menu.append((kodi.string(30240), 'PlayMedia(%s)' % url_for('play', v=video_id, audio=1)))
     if channel_id:
         menu.append((kodi.string(30103), 'Container.Update(%s)' % url_for(
             'browse', id=channel_id, title=item['channel'])))
@@ -996,7 +999,9 @@ class Plugin(pages.Pages):
             kodi.log('no streams for %s: %s' % (video_id, exc))
             return self._fail_resolve(_player_error_message(exc))
         live = _is_live(resp)
-        if self.params.get('choose'):
+        if self.params.get('audio') and not live:
+            path, mime = self._audio_source(video_id, resp, client['ua'], live)
+        elif self.params.get('choose'):
             path, mime = self._chosen_source(video_id, resp, client['ua'], live)
             if path is False:  # the viewer cancelled the choice
                 xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
@@ -1032,6 +1037,14 @@ class Plugin(pages.Pages):
         if hls:
             return _relayed(hls, video_id), HLS_MIME
         return None, None
+
+    def _audio_source(self, video_id, resp, ua, live):
+        """(path, mime) of a manifest with only the audio, else what _stream_source would play."""
+        manifest = mpd.build_audio(resp, audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl)
+        path = self._write_manifest(video_id, manifest) if manifest else None
+        if path:
+            return path, DASH_MIME
+        return self._stream_source(video_id, resp, ua, live)
 
     def _chosen_source(self, video_id, resp, ua, live):
         """Like _stream_source, at a quality the viewer picks: a DASH manifest of only that quality, or a live
@@ -1101,6 +1114,12 @@ class Plugin(pages.Pages):
                              subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None)
         if not manifest:
             return None
+        return self._write_manifest(video_id, manifest)
+
+    @staticmethod
+    def _write_manifest(video_id, manifest):
+        """Write a DASH manifest for the local server and return its URL, or None without the server."""
+        port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         if not port:
             kodi.log('manifest server not running, falling back to HLS')
             return None
