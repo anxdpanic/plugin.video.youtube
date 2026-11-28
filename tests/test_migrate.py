@@ -1,65 +1,65 @@
-import os
-
 import pytest
 import xbmcaddon
 
-from resources.lib.youtube import kodi, migrate
+from resources.lib.youtube import migrate
 
-V7_SETTINGS = '''<settings version="2">
-    <setting id="kodion.setup_wizard">false</setting>
-    <setting id="kodion.mpd.stream.features">avc1,hdr,mp4a,ac-3,ec-3,ttml</setting>
-    <setting id="kodion.mpd.quality.selection">3</setting>
-    <setting id="kodion.subtitle.languages.num">4</setting>
-    <setting id="kodion.video.quality" default="true">3</setting>
-</settings>
-'''
+# What getSetting gives for version 7's hidden settings after a v7 user changed them.
+V7_CHOICES = {
+    migrate.FEATURES: 'avc1,hdr,mp4a,ac-3,ec-3,ttml',
+    migrate.QUALITY: '3',
+    migrate.SUBTITLES: '4',
+}
 
 
 @pytest.fixture
-def v7_file(tmp_path, monkeypatch):
-    path = tmp_path / 'settings.xml'
-    path.write_text(V7_SETTINGS, encoding='utf-8')
-    monkeypatch.setattr(kodi, 'PROFILE', str(tmp_path))
-    for key, value in migrate.DEFAULTS.items():
+def settings(monkeypatch):
+    """Version 8 settings at their defaults, version 7's at its defaults, and the carry-over not done."""
+    for key, value in list(migrate.DEFAULTS.items()) + list(migrate.V7_DEFAULTS.items()):
         monkeypatch.setitem(xbmcaddon.SETTINGS, key, value)
     monkeypatch.setitem(xbmcaddon.SETTINGS, migrate.FLAG, False)
-    return path
+    return xbmcaddon.SETTINGS
 
 
-def test_only_changed_v7_settings_are_read(v7_file):
-    old = migrate.changed_v7_settings(str(v7_file))
-    assert 'kodion.video.quality' not in old  # default="true": never changed
-    assert old['kodion.mpd.quality.selection'] == '3'
+def test_only_v7_settings_away_from_their_default_count_as_chosen(settings):
+    assert migrate.changed_v7_settings() == {}
+    settings[migrate.QUALITY] = '3'
+    assert migrate.changed_v7_settings() == {migrate.QUALITY: '3'}
 
 
-def test_v7_choices_become_v8_settings(v7_file):
+def test_a_v7_value_kodi_cant_give_counts_as_the_default(settings):
+    settings[migrate.QUALITY] = ''  # not 0, which would read as 240p
+    assert migrate.changed_v7_settings() == {}
+
+
+def test_v7_choices_become_v8_settings(settings):
+    settings.update(V7_CHOICES)
     migrate.run()
-    s = xbmcaddon.SETTINGS
-    assert s['audio_codecs'] == 'mp4a,ac-3,ec-3'  # Opus was never ticked
-    assert s['audio_surround'] is False and s['allow_hdr'] is True and s['codec'] == 'avc1'
-    assert s['max_quality'] == 720
-    assert (s['subs_mode'], s['subs_asr'], s['subs_format']) == ('preferred', False, 'ttml')
-    assert s[migrate.FLAG] is True
+    assert settings['audio_codecs'] == 'mp4a,ac-3,ec-3'  # Opus was never ticked
+    assert settings['audio_surround'] is False and settings['allow_hdr'] is True and settings['codec'] == 'avc1'
+    assert settings['max_quality'] == 720
+    assert (settings['subs_mode'], settings['subs_asr'], settings['subs_format']) == ('preferred', False, 'ttml')
+    assert settings[migrate.FLAG] is True
 
 
-def test_settings_already_changed_in_v8_are_kept(v7_file):
-    xbmcaddon.SETTINGS['max_quality'] = 1080
+def test_settings_already_changed_in_v8_are_kept(settings):
+    settings.update(V7_CHOICES)
+    settings['max_quality'] = 1080
     migrate.run()
-    assert xbmcaddon.SETTINGS['max_quality'] == 1080
+    assert settings['max_quality'] == 1080
 
 
-def test_runs_once(v7_file):
-    xbmcaddon.SETTINGS[migrate.FLAG] = True
+def test_runs_once(settings):
+    settings.update(V7_CHOICES)
+    settings[migrate.FLAG] = True
     migrate.run()
-    assert xbmcaddon.SETTINGS['max_quality'] == 0
+    assert settings['max_quality'] == 0
 
 
-def test_without_v7_settings_only_the_flag_is_set(tmp_path, monkeypatch):
-    monkeypatch.setattr(kodi, 'PROFILE', str(tmp_path))
-    monkeypatch.setitem(xbmcaddon.SETTINGS, migrate.FLAG, False)
-    assert not os.path.exists(tmp_path / 'settings.xml')
+def test_without_v7_choices_only_the_flag_is_set(settings):
+    before = {key: settings[key] for key in migrate.DEFAULTS}
     migrate.run()
-    assert xbmcaddon.SETTINGS[migrate.FLAG] is True
+    assert {key: settings[key] for key in migrate.DEFAULTS} == before
+    assert settings[migrate.FLAG] is True
 
 
 @pytest.mark.parametrize('choice, expected', [
@@ -68,3 +68,11 @@ def test_without_v7_settings_only_the_flag_is_set(tmp_path, monkeypatch):
 ])
 def test_v7_subtitle_choices(choice, expected):
     assert migrate.convert({migrate.SUBTITLES: choice}) == expected
+
+
+def test_settings_xml_declares_v7_settings_with_their_defaults():
+    import os
+    import xml.etree.ElementTree as ET
+    path = os.path.join(xbmcaddon.ADDON_PATH, 'resources', 'settings.xml')
+    declared = {s.get('id'): s.findtext('default') for s in ET.parse(path).getroot().iter('setting')}
+    assert {key: declared.get(key) for key in migrate.V7_DEFAULTS} == migrate.V7_DEFAULTS

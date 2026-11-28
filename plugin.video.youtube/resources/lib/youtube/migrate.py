@@ -2,15 +2,12 @@
 # Copyright (C) 2026 plugin.video.youtube
 """Carry over the choices v7 users made, once.
 
-Version 7 kept its settings under other ids (kodion.*), and Kodi leaves them in the add-on's settings.xml
-after the update, where version 8 never reads them. On its first start the service reads them from that
-file and sets the matching version 8 settings. Only values the user changed are carried (Kodi marks the
-others default="true"), and only into settings still at their version 8 default, so nothing set in
-version 8 is overwritten. The v7_migrated flag keeps it from running again.
+Version 7 kept its settings under other ids (kodion.*). Kodi keeps their saved values after the update,
+and settings.xml declares the ones used here as hidden settings with version 7's defaults, so getSetting
+reads them. On its first start the service sets the matching version 8 settings from those that differ
+from version 7's default (the user's own choices), and only where the version 8 setting is still at its
+default, so nothing set in version 8 is overwritten. The v7_migrated flag keeps it from running again.
 """
-import os
-import xml.etree.ElementTree as ET
-
 from . import kodi
 
 FLAG = 'v7_migrated'
@@ -27,6 +24,13 @@ QUALITY_HEIGHTS = (240, 360, 480, 720, 1080, 1440, 2160, 4320)
 SUBTITLE_CHOICES = (('off', None), ('all', None), ('preferred_en', None), ('preferred_en', False),
                     ('preferred', False), ('all', None))
 
+# Version 7's defaults, as its settings.xml had them (and this one's hidden copies do), as text.
+V7_DEFAULTS = {
+    FEATURES: 'avc1,vp9,av01,hdr,hfr,3d,vr,prefer_dub,prefer_auto_dub,vorbis,mp4a,ssa,ac-3,ec-3,dts,vtt,filter',
+    QUALITY: '4',
+    SUBTITLES: '0',
+}
+
 # Version 8's defaults (as settings.xml has them): a setting still at its default may be set.
 DEFAULTS = {
     'audio_codecs': 'mp4a,opus,ac-3,ec-3', 'audio_surround': True, 'allow_hdr': True, 'codec': 'any',
@@ -34,14 +38,22 @@ DEFAULTS = {
 }
 
 
-def changed_v7_settings(path):
-    """{id: value} of the version 7 settings the user changed, from the add-on's settings.xml."""
-    try:
-        root = ET.parse(path).getroot()
-    except (OSError, ET.ParseError):
-        return {}
-    return {node.get('id'): node.text or '' for node in root.iter('setting')
-            if (node.get('id') or '').startswith('kodion.') and node.get('default') != 'true'}
+def _read(key, default):
+    """A version 8 setting's value, of the same type as `default`."""
+    if isinstance(default, int):
+        return kodi.setting_int(key)
+    return kodi.setting(key)
+
+
+def changed_v7_settings():
+    """{id: value} of the version 7 settings whose value isn't version 7's default. They're read as text, so
+    a value Kodi can't give (empty) counts as the default rather than as 0."""
+    changed = {}
+    for key, default in V7_DEFAULTS.items():
+        value = kodi.setting(key) or default
+        if value != default:
+            changed[key] = value
+    return changed
 
 
 def _from_features(features):
@@ -90,9 +102,7 @@ def _current(key):
     default = DEFAULTS[key]
     if isinstance(default, bool):
         return kodi.setting_bool(key)
-    if isinstance(default, int):
-        return kodi.setting_int(key)
-    return kodi.setting(key)
+    return _read(key, default)
 
 
 def _apply(key, value):
@@ -107,7 +117,7 @@ def _apply(key, value):
 def run():
     if kodi.setting_bool(FLAG):
         return
-    new = convert(changed_v7_settings(os.path.join(kodi.PROFILE, 'settings.xml')))
+    new = convert(changed_v7_settings())
     for key, value in new.items():
         if _current(key) == DEFAULTS[key] and value != DEFAULTS[key]:
             kodi.log('carrying over the version 7 setting for %s: %r' % (key, value))

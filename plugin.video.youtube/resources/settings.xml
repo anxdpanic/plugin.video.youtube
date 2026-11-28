@@ -399,6 +399,29 @@
                     <visible>false</visible>
                     <control type="toggle"/>
                 </setting>
+                <!-- Version 7's settings, under its ids and with its defaults, so the carry-over can read what the
+                     user chose (Kodi only reads settings this file declares); never shown. -->
+                <setting id="kodion.mpd.stream.features" type="string" label="30239">
+                    <level>4</level>
+                    <default>avc1,vp9,av01,hdr,hfr,3d,vr,prefer_dub,prefer_auto_dub,vorbis,mp4a,ssa,ac-3,ec-3,dts,vtt,filter</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <visible>false</visible>
+                    <control type="edit" format="string"/>
+                </setting>
+                <setting id="kodion.mpd.quality.selection" type="integer" label="30239">
+                    <level>4</level>
+                    <default>4</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
+                <setting id="kodion.subtitle.languages.num" type="integer" label="30239">
+                    <level>4</level>
+                    <default>0</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
                 <setting id="service_port" type="integer" label="30144" help="30145">
                     <level>3</level>
                     <default>61152</default>
