@@ -69,6 +69,7 @@ PLAYER_CLIENTS = [
 ]
 
 # The endpoint the TV app's like button posts to, by the likeStatus it asks for.
+WATCH_LATER = 'WL'  # the signed-in account's Watch later playlist
 RATE_ENDPOINTS = {'LIKE': 'like/like', 'DISLIKE': 'like/dislike', 'INDIFFERENT': 'like/removelike'}
 
 VISITOR_TTL = 86400 * 3
@@ -242,6 +243,17 @@ class InnerTube:
         if params:
             body['params'] = params
         return self._post(RATE_ENDPOINTS[status], body, TV)
+
+    def add_to_playlist(self, playlist_id, video_id):
+        """Add a video to one of the signed-in account's playlists (WATCH_LATER for Watch later)."""
+        return self._edit_playlist(playlist_id, {'action': 'ACTION_ADD_VIDEO', 'addedVideoId': video_id})
+
+    def remove_from_playlist(self, playlist_id, video_id):
+        return self._edit_playlist(playlist_id, {'action': 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID',
+                                                 'removedVideoId': video_id})
+
+    def _edit_playlist(self, playlist_id, action):
+        return self._post('browse/edit_playlist', {'playlistId': playlist_id, 'actions': [action]}, TV)
 
     def shorts(self, params=None):
         """The Shorts feed as the TV app's Shorts button opens it: [(video_id, thumb), ...]. `params`

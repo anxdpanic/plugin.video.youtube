@@ -807,3 +807,24 @@ def test_play_urls_put_a_slash_before_the_query():
     assert router.url_for('play', v='abcdefghijk') == 'plugin://plugin.video.youtube/play/?v=abcdefghijk'
     assert router.url_for('tv') == 'plugin://plugin.video.youtube/tv'
     assert router.url_for('', q='x') == 'plugin://plugin.video.youtube/?q=x'
+
+
+def test_watch_later_is_offered_when_signed_in():
+    item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C'}
+    save = 'RunPlugin(%s)' % router.url_for('watch_later', v='abcdefghijk')
+    remove = 'RunPlugin(%s)' % router.url_for('watch_later', v='abcdefghijk', remove=1)
+    assert save not in [a for _, a in router._video_menu(item, 'abcdefghijk', None)]
+    assert router._video_menu(item, 'abcdefghijk', None, signed_in=True)[-1][1] == save
+    assert router._video_menu(item, 'abcdefghijk', None, signed_in=True, in_watch_later=True)[-1][1] == remove
+
+
+@pytest.mark.parametrize('query, action', [
+    ('?v=abcdefghijk', {'action': 'ACTION_ADD_VIDEO', 'addedVideoId': 'abcdefghijk'}),
+    ('?v=abcdefghijk&remove=1', {'action': 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', 'removedVideoId': 'abcdefghijk'}),
+])
+def test_watch_later_edits_the_wl_playlist(monkeypatch, query, action):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        (endpoint, body)) or {})
+    run('watch_later', query).dispatch()
+    assert sent == [('browse/edit_playlist', {'playlistId': 'WL', 'actions': [action]})]
