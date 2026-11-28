@@ -130,14 +130,16 @@ class Tracker(xbmc.Player):
         if not raw:
             return None
         info = json.loads(raw)
+        # Only the video the plugin just resolved, not whatever else Kodi plays next.
+        return info if self._is_playing(info) else None
+
+    def _is_playing(self, info):
+        """Whether the player's file is this claimed video's."""
         try:
             playing = self.getPlayingFile()
         except RuntimeError:
-            return None
-        # Only the video the plugin just resolved, not whatever else Kodi plays next.
-        if playing != info['path'] and info['video_id'] not in playing:
-            return None
-        return info
+            return False
+        return playing == info['path'] or info['video_id'] in playing
 
     def _time(self):
         try:
@@ -146,10 +148,14 @@ class Tracker(xbmc.Player):
             return None
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
+        claimed = self._claim()
+        if not claimed and self.playing and self._is_playing(self.playing):
+            # Kodi starts the streams of the same video again (a seek near the start, a skipped segment):
+            # it is still playing, so it hasn't stopped and keeps its report.
+            return
         # Moving on to the next video of a playlist may not end the last one first.
         self._end_claimed()
         self.paused = False
-        claimed = self._claim()
         self.playing = claimed
         if claimed and claimed.get('report', True):
             thread = threading.Thread(target=self._begin, args=(claimed, self._time() or 0.0),
