@@ -141,3 +141,39 @@ def test_relay_is_off_without_a_proxy(relay_setup, monkeypatch):
     with pytest.raises(urllib.error.HTTPError) as caught:
         _get(relay.url('https://localhost/videoplayback', port))
     assert caught.value.code == 404
+
+
+@pytest.mark.parametrize('address', ['https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg',
+                                     'https://yt3.ggpht.com/abc=s176-c-k',
+                                     'https://yt3.googleusercontent.com/abc=w2560-fcrop64=1'])
+def test_youtube_images_go_to_the_relay(address):
+    relayed = relay.image(address, 61152)
+    assert relayed.startswith('http://127.0.0.1:61152/relay/')
+    assert relay.upstream_of(relayed.split('61152', 1)[1]) == address
+
+
+@pytest.mark.parametrize('address', ['DefaultFolder.png', '/addon/resources/media/home.png',
+                                     'https://lh3.googleusercontent.com/someone-elses-file',
+                                     'http://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'])
+def test_other_images_are_left_alone(address):
+    assert relay.image(address, 61152) == address
+
+
+def test_protocol_relative_images_are_made_https():
+    relayed = relay.image('//i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', 1)
+    assert relay.upstream_of(relayed.split(':1', 1)[1]) == 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'
+
+
+def test_set_art_relays_images_only_with_a_proxy(monkeypatch):
+    import xbmcgui
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '61152')
+    art = {'thumb': 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg', 'icon': 'DefaultVideo.png', 'fanart': ''}
+    _use(monkeypatch, proxy.NONE, 1)
+    li = xbmcgui.ListItem()
+    relay.set_art(li, art)
+    assert li.art == art
+    _use(monkeypatch, proxy.SOCKS5, 1080)
+    li = xbmcgui.ListItem()
+    relay.set_art(li, art)
+    assert li.art['thumb'].startswith('http://127.0.0.1:61152/relay/')
+    assert (li.art['icon'], li.art['fanart']) == ('DefaultVideo.png', '')

@@ -536,7 +536,7 @@ class Plugin(pages.Pages):
             for entry in channels:
                 self._add_menu_entry(entry)
         li = xbmcgui.ListItem(kodi.string(30167), offscreen=True)
-        li.setArt({'icon': icons.TV_INTERFACE, 'thumb': icons.TV_INTERFACE})
+        relay.set_art(li, {'icon': icons.TV_INTERFACE, 'thumb': icons.TV_INTERFACE})
         # Opens a window rather than listing anything, so not a folder (see _add_accounts_entry).
         self._add(url_for('tv'), li, self._browsed_from_outside())
         if kodi.setting_bool('show_accounts'):
@@ -551,7 +551,7 @@ class Plugin(pages.Pages):
         li.setLabel2(account.get('name') or '' if account else kodi.string(30123))
         li.getVideoInfoTag().setPlot(kodi.formatted(30112, account.get('name') or '') if account
                                      else kodi.string(30123))
-        li.setArt({'icon': icons.media('user.png'), 'thumb': icons.media('user.png')})
+        relay.set_art(li, {'icon': icons.media('user.png'), 'thumb': icons.media('user.png')})
         # Only opens a dialog: as a folder its failed listing made Kodi leave the add-on (and re-run it on Back).
         self._add(url_for('accounts'), li, self._browsed_from_outside())
 
@@ -577,7 +577,7 @@ class Plugin(pages.Pages):
             return
         li = xbmcgui.ListItem(entry['title'], offscreen=True)
         thumb = entry.get('thumb') or icons.menu_entry(entry, default)
-        li.setArt({'icon': thumb, 'thumb': thumb})
+        relay.set_art(li, {'icon': thumb, 'thumb': thumb})
         menu = []
         if target['type'] == 'browse' and (target.get('browse_id') or '').startswith('UC'):
             if entry.get('pinned'):
@@ -740,7 +740,7 @@ class Plugin(pages.Pages):
     def _add_channels_folder(self, others, browse_id, params):
         label = kodi.string(30134)
         li = xbmcgui.ListItem('[B]%s[/B] (%d)' % (label, len(others)), offscreen=True)
-        li.setArt({'icon': icons.media('channels.png'), 'thumb': icons.media('channels.png')})
+        relay.set_art(li, {'icon': icons.media('channels.png'), 'thumb': icons.media('channels.png')})
         li.getVideoInfoTag().setPlot(', '.join(t['title'] for t in others[:40]))
         li.setProperty('SpecialSort', 'top')
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True)
@@ -813,7 +813,7 @@ class Plugin(pages.Pages):
         """The Next page item, numbered so it's clear how far in the listing is."""
         number = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get('n', ['2'])[0]
         li = xbmcgui.ListItem('%s (%s)' % (kodi.string(30102), number), offscreen=True)
-        li.setArt({'icon': 'DefaultFolder.png'})
+        relay.set_art(li, {'icon': 'DefaultFolder.png'})
         li.setProperty('SpecialSort', 'bottom')
         self._add(url, li, True)
 
@@ -824,7 +824,7 @@ class Plugin(pages.Pages):
             li.setProperty('SpecialSort', 'top')
         first = shelf['items'][0]
         art = first.get('thumb') or 'DefaultFolder.png'
-        li.setArt({'icon': 'DefaultFolder.png', 'thumb': art, 'fanart': self.fanart or art})
+        relay.set_art(li, {'icon': 'DefaultFolder.png', 'thumb': art, 'fanart': self.fanart or art})
         tag = li.getVideoInfoTag()
         tag.setTitle(title)
         tag.setPlot('\n'.join('• ' + i['title'] for i in shelf['items'][:12]))
@@ -852,7 +852,7 @@ class Plugin(pages.Pages):
         tag.setPlot('\n\n'.join(line for line in header['plot_lines'] if line))
         art = {'thumb': header.get('thumb'), 'icon': header.get('thumb'),
                'fanart': header.get('fanart') or header.get('thumb')}
-        li.setArt({k: v for k, v in art.items() if v})
+        relay.set_art(li, {k: v for k, v in art.items() if v})
         li.setProperty('SpecialSort', 'top')
         li.setProperty('IsPlayable', 'false')
         self._add(url_for('details', header=json.dumps({'title': header['title'], 'plot': tag.getPlot(),
@@ -935,7 +935,7 @@ class Plugin(pages.Pages):
             # The upload date (YYYY-MM-DD) is what Kodi's Date sort orders by.
             li.setDateTime(known['p'] + 'T00:00:00Z')
             self.dated = True
-        li.setArt({'thumb': item['thumb'], 'icon': item['thumb'],
+        relay.set_art(li, {'thumb': item['thumb'], 'icon': item['thumb'],
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
@@ -951,7 +951,7 @@ class Plugin(pages.Pages):
         tag.setTitle(item['title'])
         tag.setPlot(_folder_plot(item))
         thumb = item.get('thumb') or 'DefaultFolder.png'
-        li.setArt({'thumb': thumb, 'icon': thumb,
+        relay.set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
         menu = _folder_menu(item)
         if menu:
@@ -966,13 +966,13 @@ class Plugin(pages.Pages):
             self.render({'ep': 'search', 'q': query, 'params': self.params.get('params')})
             return
         li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30101), offscreen=True)
-        li.setArt({'icon': icons.media('new_search.png'), 'thumb': icons.media('new_search.png')})
+        relay.set_art(li, {'icon': icons.media('new_search.png'), 'thumb': icons.media('new_search.png')})
         # Not a folder: Kodi runs it as a script, so the Container.Update to the results isn't
         # undone by Kodi going back from a failed folder.
         self._add(url_for('search/new'), li, False)
         for past in self._searches():
             li = xbmcgui.ListItem(past, offscreen=True)
-            li.setArt({'icon': icons.media('search.png'), 'thumb': icons.media('search.png')})
+            relay.set_art(li, {'icon': icons.media('search.png'), 'thumb': icons.media('search.png')})
             li.addContextMenuItems([(kodi.string(30128), 'RunPlugin(%s)' % url_for('search/remove', q=past))])
             self._add(url_for('search', q=past), li, True)
         self._add_sort_methods(_sort_methods([], False))
@@ -1153,7 +1153,7 @@ class Plugin(pages.Pages):
         playlist.clear()
         for video_id, title, thumb in videos:
             li = xbmcgui.ListItem(title, offscreen=True)
-            li.setArt({'thumb': thumb, 'icon': thumb})
+            relay.set_art(li, {'thumb': thumb, 'icon': thumb})
             li.getVideoInfoTag().setTitle(title)
             li.setProperty('IsPlayable', 'true')
             playlist.add(url_for('play', v=video_id), li)
@@ -1164,7 +1164,7 @@ class Plugin(pages.Pages):
         self.descriptions.remember_details(info)
         _set_details_tag(li.getVideoInfoTag(), info)
         thumb = 'https://i.ytimg.com/vi/%s/maxresdefault.jpg' % info['video_id'] if info['video_id'] else info['thumb']
-        li.setArt({'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
+        relay.set_art(li, {'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
                    'fanart': self._channel_fanart(info.get('channel_id')) or thumb})
 
     def chapters(self):
@@ -1177,7 +1177,7 @@ class Plugin(pages.Pages):
         items = []
         for chapter in found:
             li = xbmcgui.ListItem(chapter['title'], format_time(chapter['start']), offscreen=True)
-            li.setArt({'thumb': chapter['thumb'], 'icon': chapter['thumb']})
+            relay.set_art(li, {'thumb': chapter['thumb'], 'icon': chapter['thumb']})
             items.append(li)
         player = xbmc.Player()
         playing = player.isPlayingVideo() and video_id in player.getPlayingFile()
@@ -1214,7 +1214,7 @@ class Plugin(pages.Pages):
         tag = li.getVideoInfoTag()
         tag.setTitle(header['title'])
         tag.setPlot(header['plot'])
-        li.setArt({k: v for k, v in (('thumb', header.get('thumb')), ('fanart', header.get('fanart'))) if v})
+        relay.set_art(li, {k: v for k, v in (('thumb', header.get('thumb')), ('fanart', header.get('fanart'))) if v})
         # The info dialog always has a Play button; without a path it fails with "One or more items
         # failed to play". On a playlist or channel page it plays everything, like "Play all".
         if self.params.get('list'):

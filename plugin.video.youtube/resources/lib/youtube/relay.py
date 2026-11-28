@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
-"""Video through the proxy.
+"""Video and thumbnails through the proxy.
 
-InputStream Adaptive fetches video itself and only knows Kodi's system-wide proxy, but it reaches
-localhost directly. So with a proxy set (and "Send video through the proxy" on), manifests point the
-player at the service's /relay/ addresses instead of YouTube's, and the service fetches each request
-through the proxy and streams it back: byte ranges pass through untouched, redirects are followed here,
-and HLS playlists are rewritten on the way so their variants and segments come back through the relay too.
+InputStream Adaptive fetches video itself and Kodi loads images itself, and both only know Kodi's
+system-wide proxy, but they reach localhost directly. So with a proxy set, they're pointed at the
+service's /relay/ addresses instead of YouTube's, and the service fetches each request through the proxy
+and streams it back: byte ranges pass through untouched, redirects are followed here, and HLS playlists
+are rewritten on the way so their variants and segments come back through the relay too.
+
+Video goes this way when "Send video through the proxy" is on; thumbnails, channel pictures and banners
+whenever there's a proxy. Kodi caches each image under its relay address, so it's fetched once.
 
 Connections to the video hosts are kept open and reused: the player asks for many byte ranges per
 video, and a new proxy handshake and TLS for each would slow starting and seeking."""
@@ -16,6 +19,8 @@ import re
 import threading
 import urllib.parse
 from xml.sax.saxutils import escape, unescape
+
+import xbmcgui
 
 from . import http as yt_http
 from . import kodi, proxy
@@ -28,6 +33,10 @@ IDLE_PER_HOST = 4  # connections kept open per video host
 FORWARDED = ('Range', 'User-Agent')  # from the player to YouTube
 RETURNED = ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges')  # from YouTube to the player
 
+# YouTube's image hosts: i.ytimg.com (video pictures), yt3.ggpht.com and yt3.googleusercontent.com
+# (channel pictures and banners). Only YouTube's numbered yt hosts of googleusercontent.com, which also
+# serves other Google products' user files.
+_IMAGE_HOST = re.compile(r'(^|\.)(ytimg|ggpht)\.com$|^yt\d\.googleusercontent\.com$')
 _BASE_URL = re.compile(r'<BaseURL>([^<]+)</BaseURL>')
 _URI_ATTRIBUTE = re.compile(r'URI="([^"]+)"')
 
@@ -54,7 +63,28 @@ def upstream_of(path):
         upstream = base64.urlsafe_b64decode(token + '=' * (-len(token) % 4)).decode('utf-8')
     except (ValueError, UnicodeDecodeError):
         return None
-    return upstream if yt_http.allowed(upstream) else None
+    return upstream if yt_http.allowed(upstream) or _is_image(upstream) else None
+
+
+def _is_image(address):
+    parts = urllib.parse.urlsplit(address)
+    return parts.scheme == 'https' and bool(_IMAGE_HOST.search(parts.hostname or ''))
+
+
+def image(address, port):
+    """An image's relay address when it's one of YouTube's; anything else (the add-on's own icons,
+    Kodi's default ones) unchanged."""
+    if address.startswith('//'):
+        address = 'https:' + address
+    return url(address, port) if _is_image(address) else address
+
+
+def set_art(li, art):
+    """li.setArt(art), with YouTube's images fetched through the proxy when there is one."""
+    port = xbmcgui.Window(10000).getProperty(yt_http.PORT_PROPERTY) if proxy.configured() else ''
+    if port:
+        art = {kind: image(address, port) if address else address for kind, address in art.items()}
+    li.setArt(art)
 
 
 def rewrite_mpd(manifest, port):

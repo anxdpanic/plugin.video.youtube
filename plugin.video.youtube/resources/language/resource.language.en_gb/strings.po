@@ -598,7 +598,7 @@ msgid "Proxy"
 msgstr ""
 
 msgctxt "#30207"
-msgid "Send everything the add-on fetches from the internet (YouTube, sign-in, subtitles, SponsorBlock, and video unless turned off below) through a proxy, for example where YouTube is blocked."
+msgid "Send everything the add-on fetches from the internet (YouTube, sign-in, subtitles, thumbnails, SponsorBlock, and video unless turned off below) through a proxy, for example where YouTube is blocked."
 msgstr ""
 
 msgctxt "#30208"
