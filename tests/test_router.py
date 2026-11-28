@@ -878,3 +878,25 @@ def test_a_mode_asked_for_by_a_menu_decides_how_the_listed_url_plays(monkeypatch
     plugin.play()
     with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
         assert 'contentType="video"' not in handle.read()
+
+
+def test_related_videos_load_several_pages_as_one_list(monkeypatch):
+    """The watch page offers related videos in rows of three, about 30 a page; one listing holds
+    RELATED_PAGES pages and continues with Next page."""
+    def watch_page(number):
+        rows = [{'title': '', 'items': [video('%02d%02dxxxxxxx' % (number, row * 3 + n)) for n in range(3)],
+                 'continuation': None, 'shorts': False, 'endpoint': None} for row in range(2)]
+        return {'header': None, 'tabs': [], 'shelves': rows, 'continuation': 'T%d' % (number + 1)}
+    fetched = []
+
+    def fetch(self, desc, use_cache=True):
+        fetched.append(desc)
+        return desc
+    monkeypatch.setattr(router.Plugin, 'fetch', fetch)
+    monkeypatch.setattr(parser, 'parse_page', lambda desc: watch_page(int(desc.get('ctoken', 'T1')[1:])))
+    run('related', '?v=abcdefghijk').dispatch()
+    assert fetched[0] == {'ep': 'next', 'v': 'abcdefghijk'}
+    assert [d.get('ctoken') for d in fetched[1:]] == ['T2', 'T3', 'T4', 'T5']
+    urls = [u for u, _, _ in xbmcplugin.ITEMS]
+    assert sum('/play/' in u for u in urls) == 6 * router.RELATED_PAGES
+    assert urls[-1] == router.url_for('related', v='abcdefghijk', ctoken='T6', n=2)
