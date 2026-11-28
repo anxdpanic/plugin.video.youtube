@@ -644,3 +644,87 @@ msgstr ""
 msgctxt "#30218"
 msgid "Video is played by InputStream Adaptive, which can't use an add-on's proxy, so the add-on's background service fetches it through the proxy and passes it on. Turn off if video plays fine without the proxy: passing it on takes some of the device's processor."
 msgstr ""
+
+msgctxt "#30219"
+msgid "Audio"
+msgstr ""
+
+msgctxt "#30220"
+msgid "Audio formats"
+msgstr ""
+
+msgctxt "#30221"
+msgid "Only the ticked formats are offered to the player. When a video has none of them, its AAC audio plays instead."
+msgstr ""
+
+msgctxt "#30222"
+msgid "AAC"
+msgstr ""
+
+msgctxt "#30223"
+msgid "Opus"
+msgstr ""
+
+msgctxt "#30224"
+msgid "AC-3 (Dolby Digital)"
+msgstr ""
+
+msgctxt "#30225"
+msgid "E-AC-3 (Dolby Digital Plus)"
+msgstr ""
+
+msgctxt "#30226"
+msgid "Preferred audio format"
+msgstr ""
+
+msgctxt "#30227"
+msgid "Allow surround sound"
+msgstr ""
+
+msgctxt "#30228"
+msgid "Turn off to offer only stereo audio."
+msgstr ""
+
+msgctxt "#30229"
+msgid "Subtitles to offer"
+msgstr ""
+
+msgctxt "#30230"
+msgid "Preferred languages are the translation language (or Kodi's language) and the more translation languages set below."
+msgstr ""
+
+msgctxt "#30231"
+msgid "All"
+msgstr ""
+
+msgctxt "#30232"
+msgid "Preferred languages"
+msgstr ""
+
+msgctxt "#30233"
+msgid "Preferred languages, else English"
+msgstr ""
+
+msgctxt "#30234"
+msgid "None"
+msgstr ""
+
+msgctxt "#30235"
+msgid "Subtitle format"
+msgstr ""
+
+msgctxt "#30236"
+msgid "Try TTML if WebVTT subtitles don't show or look wrong on this device."
+msgstr ""
+
+msgctxt "#30237"
+msgid "WebVTT"
+msgstr ""
+
+msgctxt "#30238"
+msgid "TTML"
+msgstr ""
+
+msgctxt "#30239"
+msgid "Version 7 settings carried over"
+msgstr ""

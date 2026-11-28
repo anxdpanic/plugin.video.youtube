@@ -205,3 +205,29 @@ def test_serves_the_files_written_for_the_player(httpd, name, path, content_type
         assert resp.read() == b'body' and resp.headers['Content-Type'] == content_type
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen('http://127.0.0.1:%d/hls/zzzzzzzzzzz.m3u8' % httpd.port, timeout=5)
+
+
+@pytest.fixture
+def one_subtitle(monkeypatch):
+    import json
+    import os
+
+    from resources.lib.youtube import http, kodi
+    os.makedirs(kodi.TEMP_DIR, exist_ok=True)
+    with open(os.path.join(kodi.TEMP_DIR, 'abcdefghijk.subs.json'), 'w', encoding='utf-8') as handle:
+        json.dump({'ua': 'ua', 'urls': ['https://www.youtube.com/api/timedtext?v=abcdefghijk']}, handle)
+    answer = {}
+    monkeypatch.setattr(http, 'request', lambda url, **kwargs: (200, answer['body']))
+    return answer
+
+
+def test_ttml_subtitles_are_passed_on(one_subtitle):
+    one_subtitle['body'] = b'<?xml version="1.0" encoding="utf-8" ?><tt xml:lang="en"></tt>'
+    assert service._subtitle('abcdefghijk', 0, 'ttml') == one_subtitle['body']
+
+
+def test_a_broken_track_becomes_an_empty_one_in_its_format(one_subtitle):
+    one_subtitle['body'] = b'<html>error</html>'
+    assert service._subtitle('abcdefghijk', 0, 'ttml') == service.SUBTITLE_REPLIES['ttml'][2]
+    assert service._subtitle('abcdefghijk', 0, 'vtt') == b'WEBVTT\n\n'
+    assert service.SUBTITLE.match('/sub/abcdefghijk/0.ttml').group(3) == 'ttml'

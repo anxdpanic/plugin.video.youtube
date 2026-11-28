@@ -11,6 +11,10 @@ from .parser import text
 # Codec families (see codec_family) a manifest offers.
 SUPPORTED_VIDEO = ('avc1', 'vp9', 'av01')
 SUPPORTED_AUDIO = ('mp4a', 'opus', 'ec-3', 'ac-3')
+FALLBACK_AUDIO = 'mp4a'  # every device decodes AAC, so it plays when no allowed format is offered
+DEFAULT_AUDIO = 'opus'  # the audio set ISA starts on when no format is preferred
+# Subtitle formats: YouTube's timedtext fmt value -> (MIME type for the manifest, file extension).
+SUBTITLE_FORMATS = {'vtt': ('text/vtt', 'vtt'), 'ttml': ('application/ttml+xml', 'ttml')}
 TRANSFER_SCHEME = 'urn:mpeg:mpegB:cicp:TransferCharacteristics'
 CHANNEL_SCHEME = 'urn:mpeg:dash:23003:3:audio_channel_configuration:2011'
 HDR_TRANSFER = ('COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084', 'COLOR_TRANSFER_CHARACTERISTICS_ARIB_STD_B67')
@@ -89,11 +93,27 @@ def _audio_key(fmt):
     return fmt['itag'], (fmt.get('audioTrack') or {}).get('id')
 
 
-def select_audio(formats):
+def _plain_audio(formats):
     """Usable audio, leaving out stable volume copies of streams that are also offered as they are."""
     audios = [f for f in formats if _usable(f, 'audio', SUPPORTED_AUDIO)]
     plain = {_audio_key(f) for f in audios if not _is_drc(f)}
     return [f for f in audios if not (_is_drc(f) and _audio_key(f) in plain)]
+
+
+def _audio_family(fmt):
+    return codec_family(_mime_codec(fmt)[1])
+
+
+def _allowed_audio(fmt, families, surround):
+    return _audio_family(fmt) in families and (surround or fmt.get('audioChannels', 2) <= 2)
+
+
+def select_audio(formats, families=SUPPORTED_AUDIO, surround=True):
+    """Usable audio in the allowed codec `families`, stereo only unless `surround`. When a video offers
+    none of those, its AAC (or failing that, any usable audio) stands in, so it still plays."""
+    audios = _plain_audio(formats)
+    allowed = [f for f in audios if _allowed_audio(f, families, surround)]
+    return allowed or [f for f in audios if _audio_family(f) == FALLBACK_AUDIO] or audios
 
 
 def rate_kind(index, fps):
@@ -240,10 +260,11 @@ def _audio_set(set_id, key, group, main):
 
 
 def _subtitle_set(set_id, index, sub):
-    """A WebVTT side file as an AdaptationSet of its own."""
+    """A subtitle side file (WebVTT or TTML) as an AdaptationSet of its own."""
     asr = sub.get('kind') == 'asr'
-    return ['    <AdaptationSet id="%d" contentType="text" mimeType="text/vtt" lang="%s" name=%s%s%s>'
-            % (set_id, escape(sub['lang']), quoteattr(sub['label']),
+    mime = SUBTITLE_FORMATS[sub.get('format', 'vtt')][0]
+    return ['    <AdaptationSet id="%d" contentType="text" mimeType="%s" lang="%s" name=%s%s%s>'
+            % (set_id, mime, escape(sub['lang']), quoteattr(sub['label']),
                ' forced="true"' if sub.get('forced') else '', ' impaired="true"' if asr else ''),
             '      <Label>%s</Label>' % escape(sub['label']),
             '      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="%s"/>' % ('caption' if asr else 'subtitle'),
@@ -253,14 +274,16 @@ def _subtitle_set(set_id, index, sub):
             '    </AdaptationSet>']
 
 
-def _adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate=None):
+def _adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate=None, audio_codec='any'):
     """A maker per AdaptationSet in manifest order (video with the preferred codec first, audio with the
-    default first, subtitles); each takes the set's id and returns its lines."""
+    default track first and the preferred format before others, subtitles); each takes the set's id and
+    returns its lines."""
     for index, ((mime, _family, hdr), group) in enumerate(_group_videos(videos, codec)):
         yield partial(_video_set, mime=mime, hdr=hdr, group=group, main=index == 0, rate=rate)
     groups = _group_audios(audios)
     is_main = _main_audio_test(groups, audio_pref, ui_lang)
-    for key, group in sorted(groups.items(), key=lambda kv: (not is_main(kv[0]), kv[0][4] != 'opus')):
+    first = audio_codec if audio_codec in SUPPORTED_AUDIO else DEFAULT_AUDIO
+    for key, group in sorted(groups.items(), key=lambda kv: (not is_main(kv[0]), kv[0][4] != first)):
         yield partial(_audio_set, key=key, group=group, main=is_main(key))
     for index, sub in enumerate(subtitles or []):
         yield partial(_subtitle_set, index=index, sub=sub)
@@ -274,18 +297,21 @@ def _mpd_open(duration):
 
 
 def build(player_resp, max_height=0, codec='any', allow_hdr=True, audio_pref='original', ui_lang='en',
-          subtitles=None, quality=None, rate=None):
+          subtitles=None, quality=None, rate=None, audio_codecs=SUPPORTED_AUDIO, audio_codec='any',
+          surround=True):
     """Returns the MPD as a string, or None when there is nothing usable. It offers every quality and codec
     (up to `max_height`, when given), so ISA's Manual OSD and Ask quality modes can offer them all; `codec`
-    only decides which video set ISA starts on. `rate` is rate_kind()'s answer for the video: with 'ntsc'
-    the frame rates are 1000/1001 of YouTube's, otherwise YouTube's own."""
+    only decides which video set ISA starts on. Audio is limited to `audio_codecs` (and stereo unless
+    `surround`), with `audio_codec` first. `rate` is rate_kind()'s answer for the video: with 'ntsc' the
+    frame rates are 1000/1001 of YouTube's, otherwise YouTube's own."""
     formats = player_resp.get('streamingData', {}).get('adaptiveFormats', [])
     videos = select_video(formats, max_height, allow_hdr, quality)
-    audios = select_audio(formats)
+    audios = select_audio(formats, audio_codecs, surround)
     if not videos or not audios:
         return None
     out = _mpd_open(_duration(videos + audios, player_resp.get('videoDetails', {}).get('lengthSeconds')))
-    for set_id, make in enumerate(_adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate)):
+    for set_id, make in enumerate(_adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate,
+                                                   audio_codec)):
         out.extend(make(set_id))
     out.extend(['  </Period>', '</MPD>'])
     return '\n'.join(out)
@@ -304,17 +330,17 @@ def _translatable_code(lang, translatable):
     return next((code for code in translatable if code.split('-')[0] == lang.split('-')[0]), None)
 
 
-def _native_subtitles(tracks, include_asr):
+def _native_subtitles(tracks, include_asr, fmt='vtt'):
     for track in tracks:
         kind = track.get('kind', '')
         if kind == 'asr' and not include_asr:
             continue
         lang = track.get('languageCode', 'und')
-        yield {'lang': lang, 'label': text(track.get('name')) or lang, 'kind': kind,
-               'url': track['baseUrl'] + '&fmt=vtt'}
+        yield {'lang': lang, 'label': text(track.get('name')) or lang, 'kind': kind, 'format': fmt,
+               'url': track['baseUrl'] + '&fmt=' + fmt}
 
 
-def _translated_subtitles(renderer, source, native, translate_to):
+def _translated_subtitles(renderer, source, native, translate_to, fmt='vtt'):
     languages = renderer.get('translationLanguages', [])
     translatable = {t.get('languageCode') for t in languages}
     names = {t.get('languageCode'): text(t.get('languageName')) for t in languages}
@@ -324,19 +350,37 @@ def _translated_subtitles(renderer, source, native, translate_to):
         lang = _translatable_code(wanted, translatable)
         if lang:
             yield {'lang': lang, 'label': '%s (%s)' % (names.get(lang) or lang, 'auto-translated'),
-                   'kind': 'translated', 'url': source['baseUrl'] + '&fmt=vtt&tlang=' + lang}
+                   'kind': 'translated', 'format': fmt,
+                   'url': source['baseUrl'] + '&fmt=%s&tlang=%s' % (fmt, lang)}
 
 
-def subtitle_tracks(player_resp, include_asr=True, translate_to=None):
+def _in_languages(sub, languages):
+    return sub['lang'].split('-')[0] in {lang.split('-')[0] for lang in languages if lang}
+
+
+def _preferred_subtitles(subs, languages, english_fallback):
+    """The tracks in `languages`; with `english_fallback`, the English ones when there are none."""
+    kept = [sub for sub in subs if _in_languages(sub, languages)]
+    if not kept and english_fallback:
+        kept = [sub for sub in subs if _in_languages(sub, ['en'])]
+    return kept
+
+
+def subtitle_tracks(player_resp, include_asr=True, translate_to=None, mode='all', fmt='vtt'):
     """Caption tracks to offer: native tracks, auto-generated (optional) and machine translations
-    into the requested languages when no native track exists."""
+    into the requested languages when no native track exists. `mode` narrows them: 'off' offers none,
+    'preferred' only those in `translate_to`'s languages, 'preferred_en' those or else English. `fmt` is
+    the format YouTube sends them in, 'vtt' or 'ttml'."""
     renderer = player_resp.get('captions', {}).get('playerCaptionsTracklistRenderer', {})
     tracks = renderer.get('captionTracks', [])
-    if not tracks:
+    if mode == 'off' or not tracks:
         return []
-    subs = list(_native_subtitles(tracks, include_asr))
+    fmt = fmt if fmt in SUBTITLE_FORMATS else 'vtt'
+    subs = list(_native_subtitles(tracks, include_asr, fmt))
     native = {sub['lang'].split('-')[0] for sub in subs if sub['kind'] != 'asr'}
     source = _translation_source(tracks)
     if source is not None:
-        subs.extend(_translated_subtitles(renderer, source, native, translate_to))
+        subs.extend(_translated_subtitles(renderer, source, native, translate_to, fmt))
+    if mode in ('preferred', 'preferred_en'):
+        return _preferred_subtitles(subs, translate_to or [], mode == 'preferred_en')
     return subs
