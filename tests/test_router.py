@@ -751,10 +751,10 @@ def test_folder_only_listings_sort_by_order_or_title():
 def test_video_menu_offers_play_audio_only_except_for_live_and_upcoming():
     from resources.lib.youtube import router
     menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
-    assert ('str30240', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&audio=1)') in menu
+    assert ('str30240', 'RunPlugin(plugin://plugin.video.youtube/play_as/?v=abcdefghijk&mode=audio)') in menu
     for item in ({'live': True, 'short': False, 'channel': 'C'},
                  {'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'}):
-        assert all('audio=1' not in action for _, action in router._video_menu(item, 'abcdefghijk', None))
+        assert all('play_as' not in action for _, action in router._video_menu(item, 'abcdefghijk', None))
 
 
 def test_play_audio_only_serves_a_manifest_without_video(monkeypatch):
@@ -791,8 +791,8 @@ def test_audio_only_setting_swaps_the_menu_entry_for_play_with_video():
     from resources.lib.youtube import router
     xbmcaddon.SETTINGS['audio_only'] = True
     menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
-    assert ('str30258', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&video=1)') in menu
-    assert all('audio=1' not in action for _, action in menu)
+    assert ('str30258', 'RunPlugin(plugin://plugin.video.youtube/play_as/?v=abcdefghijk&mode=video)') in menu
+    assert all('mode=audio' not in action for _, action in menu)
 
 
 def test_audio_only_setting_plays_sound_unless_asked_for_the_picture(monkeypatch):
@@ -848,3 +848,33 @@ def test_watch_later_edits_the_wl_playlist(monkeypatch, query, action):
         (endpoint, body)) or {})
     run('watch_later', query).dispatch()
     assert sent == [('browse/edit_playlist', {'playlistId': 'WL', 'actions': [action]})]
+
+
+def test_play_as_plays_the_listed_url_so_the_resume_point_is_shared(monkeypatch):
+    """Kodi keeps a resume point per play URL; audio or video, the video plays its listed URL from where it
+    was left off, and the way to play it goes beside it."""
+    from resources.lib.youtube import playback
+    played = []
+    monkeypatch.setattr(xbmc, 'executebuiltin', played.append)
+    run('play_as', '?v=abcdefghijk&mode=audio').dispatch()
+    assert played == ['PlayMedia(%s,resume)' % router.url_for('play', v='abcdefghijk')]
+    assert playback.take_mode('bcdefghijkl') is None  # asked for another video: not this one's
+    playback.request_mode('abcdefghijk', 'audio')
+    assert playback.take_mode('abcdefghijk') == 'audio' and playback.take_mode('abcdefghijk') is None
+
+
+def test_a_mode_asked_for_by_a_menu_decides_how_the_listed_url_plays(monkeypatch):
+    from test_mpd import FORMATS
+
+    from resources.lib.youtube import http, kodi, playback
+    def offline(url, headers=None, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    playback.request_mode('abcdefghijk', 'audio')
+    plugin = run('play', '?v=abcdefghijk')
+    plugin.api = PlayerApi(resp)
+    plugin.play()
+    with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
+        assert 'contentType="video"' not in handle.read()
