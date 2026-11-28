@@ -85,6 +85,7 @@ def test_pinned_library_tile_keeps_its_params(monkeypatch):
     run('')._add_menu_entry(pinned)
     url, li, folder = xbmcplugin.ITEMS[-1]
     assert folder and urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['params'] == ['cAc=']
+    assert any('unpin?' in action for _, action in li.context_menu)
 
 
 def video(video_id, watched=0, short=False):

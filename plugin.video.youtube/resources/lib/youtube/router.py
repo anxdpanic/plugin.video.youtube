@@ -600,12 +600,11 @@ class Plugin(pages.Pages):
         thumb = entry.get('thumb') or icons.menu_entry(entry, default)
         relay.set_art(li, {'icon': thumb, 'thumb': thumb})
         menu = []
-        if target['type'] == 'browse' and (target.get('browse_id') or '').startswith('UC'):
-            if entry.get('pinned'):
-                menu.append((kodi.string(30107), 'RunPlugin(%s)' % url_for('unpin', id=entry['id'])))
-            else:
-                menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
-                    'pin', id=entry['id'], title=entry['title'], thumb=entry.get('thumb'))))
+        if entry.get('pinned'):
+            menu.append((kodi.string(30107), 'RunPlugin(%s)' % url_for('unpin', id=entry['id'])))
+        elif target['type'] == 'browse' and (target.get('browse_id') or '').startswith('UC'):
+            menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
+                'pin', id=entry['id'], title=entry['title'], thumb=entry.get('thumb'))))
         menu.append((kodi.string(30011), 'RunPlugin(%s)' % url_for('menu/customise')))
         li.addContextMenuItems(menu)
         # Shorts starts playback rather than listing anything: as a folder its failed listing made Kodi
