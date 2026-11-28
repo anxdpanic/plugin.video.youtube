@@ -428,9 +428,9 @@ def _sort_methods(items, dated):
     return methods
 
 
-def _video_menu(item, video_id, channel_id):
-    """A video's context menu: play at a chosen quality or audio only, its channel, related videos, details
-    and chapters."""
+def _video_menu(item, video_id, channel_id, signed_in=False):
+    """A video's context menu: play at a chosen quality or audio only, its channel, related videos, details,
+    chapters, and rating it when signed in."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
@@ -443,6 +443,8 @@ def _video_menu(item, video_id, channel_id):
     menu.append((kodi.string(30105), 'RunPlugin(%s)' % url_for('details', v=video_id)))
     if not item['live'] and not item['short']:
         menu.append((kodi.string(30139), 'RunPlugin(%s)' % url_for('chapters', v=video_id)))
+    if signed_in and not item.get('upcoming'):
+        menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
     return menu
 
 
@@ -473,6 +475,7 @@ ROUTES = {
     'shorts': 'shorts',
     'details': 'details',
     'chapters': 'chapters',
+    'rate': 'rate',
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
@@ -499,6 +502,7 @@ class Plugin(pages.Pages):
         self.fanart = ''  # a channel page's banner, for everything listed on it
         self.dated = False  # a listed video's upload date is known, so sorting by date means something
         self.descriptions = descriptions.Descriptions()
+        self.signed_in = None  # read when first needed (see _signed_in)
 
     def dispatch(self):
         name = ROUTES.get(self.route)
@@ -510,7 +514,7 @@ class Plugin(pages.Pages):
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
-                    'chapters': 'v', 'maintenance': 'what'}
+                    'chapters': 'v', 'rate': 'v', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -955,7 +959,7 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
-        li.addContextMenuItems(_video_menu(item, video_id, channel_id))
+        li.addContextMenuItems(_video_menu(item, video_id, channel_id, self._signed_in()))
         self._add(url_for('play', v=video_id), li, False)
 
     def _add_folder_item(self, item):
@@ -1203,6 +1207,16 @@ class Plugin(pages.Pages):
         thumb = 'https://i.ytimg.com/vi/%s/maxresdefault.jpg' % info['video_id'] if info['video_id'] else info['thumb']
         relay.set_art(li, {'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
                    'fanart': self._channel_fanart(info.get('channel_id')) or thumb})
+
+    def _signed_in(self):
+        """Whether an account is signed in, read once per listing (it decides each video's Rate item)."""
+        if self.signed_in is None:
+            self.signed_in = self.api.signed_in()
+        return self.signed_in
+
+    def rate(self):
+        """Rate in a video's context menu."""
+        rating.from_menu(self.params['v'], self.api)
 
     def chapters(self):
         """Pick a chapter: seek to it when this video is playing, otherwise start the video there."""

@@ -768,3 +768,19 @@ msgstr ""
 msgctxt "#30249"
 msgid "Couldn't save your rating"
 msgstr ""
+
+msgctxt "#30250"
+msgid "Remove rating"
+msgstr ""
+
+msgctxt "#30251"
+msgid "Removed rating"
+msgstr ""
+
+msgctxt "#30252"
+msgid "Couldn't read this video's rating"
+msgstr ""
+
+msgctxt "#30253"
+msgid "Rate"
+msgstr ""

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
-"""Rate video after watching: when a video the plugin started stops, ask whether the viewer liked it.
+"""Rating videos for the signed-in account: Rate in a video's context menu, and Rate video after watching,
+which asks when a video the plugin started stops.
 
-Only for the signed-in account, only for a video that has no rating yet, and only for a single video unless
-Rate videos in playlists is on too. The current rating and the like button's own parameters come from the
-TV client's watch-next page; the rating is saved through the endpoints the TV app's like button uses."""
+After playback it only asks about a video that has no rating yet, and only for a single video unless Rate
+videos in playlists is on too. The current rating and the like button's own parameters come from the TV
+client's watch-next page; the rating is saved through the endpoints the TV app's like button uses."""
 import threading
 
 import xbmc
@@ -13,7 +14,7 @@ import xbmcgui
 from . import http, innertube, kodi, parser
 
 # (status sent, its label in the dialog, what the notification says once it's saved)
-CHOICES = (('LIKE', 30245, 30247), ('DISLIKE', 30246, 30248))
+CHOICES = (('LIKE', 30245, 30247), ('DISLIKE', 30246, 30248), ('INDIFFERENT', 30250, 30251))
 
 
 def enabled():
@@ -38,10 +39,16 @@ def current(api, video_id):
         return None
 
 
-def choose():
-    """The choice picked in the dialog, from CHOICES, or None when it was cancelled."""
-    picked = xbmcgui.Dialog().select(kodi.string(30244), [kodi.string(label) for _, label, _ in CHOICES])
-    return CHOICES[picked] if picked >= 0 else None
+def options(status):
+    """The choices that change a rating of `status`: like and dislike for an unrated video, and the other
+    one plus Remove rating for a rated one."""
+    return [choice for choice in CHOICES if choice[0] != status]
+
+
+def choose(choices):
+    """The choice picked in the dialog, or None when it was cancelled."""
+    picked = xbmcgui.Dialog().select(kodi.string(30244), [kodi.string(label) for _, label, _ in choices])
+    return choices[picked] if picked >= 0 else None
 
 
 def save(api, video_id, status, params):
@@ -59,17 +66,31 @@ def notify(string_id):
                                   xbmcgui.NOTIFICATION_INFO, 2500, False)
 
 
-def ask(video_id, api=None):
-    """Ask for a rating when the video has none yet, and save the one picked."""
-    api = api or innertube.InnerTube()
-    state = current(api, video_id)
-    if not state or state['status'] != 'INDIFFERENT':
-        return
-    choice = choose()
+def rate(api, video_id, state):
+    """Offer the choices that change the video's rating, and save the one picked."""
+    choice = choose(options(state['status']))
     if not choice:
         return
     status, _, done = choice
     notify(done if save(api, video_id, status, state.get(status)) else 30249)
+
+
+def ask(video_id, api=None):
+    """After playback: ask for a rating when the video has none yet."""
+    api = api or innertube.InnerTube()
+    state = current(api, video_id)
+    if state and state['status'] == 'INDIFFERENT':
+        rate(api, video_id, state)
+
+
+def from_menu(video_id, api=None):
+    """Rate in a video's context menu: change its rating, whatever it is now."""
+    api = api or innertube.InnerTube()
+    state = current(api, video_id)
+    if state:
+        rate(api, video_id, state)
+    else:
+        notify(30252)
 
 
 def after_playback(video_id):

@@ -164,3 +164,51 @@ def test_tracker_skips_history_when_only_rating_asked_for_it(monkeypatch):
     history.publish('abcdefghijk', path, report=False)
     tracker.onAVStarted()
     assert looked_up == [] and tracker.playing['video_id'] == 'abcdefghijk'
+
+
+def rated_button(status):
+    """A rated video's like button: the pressed one un-rates (removeLikeParams), the other switches."""
+    page = like_button(status)
+    button = page['contents']['singleColumnWatchNextResults']['results']['results']['contents'][0][
+        'itemSectionRenderer']['contents'][0]['likeButtonRenderer']
+    pressed = 'likeCommand' if status == 'LIKE' else 'dislikeNavigationEndpoint'
+    button[pressed] = {'authDeterminedCommand': {'authenticatedCommand': {'likeEndpoint': {
+        'status': 'INDIFFERENT', 'target': button['target'], 'removeLikeParams': 'Rm%3D'}}}}
+    return page
+
+
+def test_options_change_the_current_rating():
+    assert [c[0] for c in rating.options('INDIFFERENT')] == ['LIKE', 'DISLIKE']
+    assert [c[0] for c in rating.options('LIKE')] == ['DISLIKE', 'INDIFFERENT']
+    assert [c[0] for c in rating.options('DISLIKE')] == ['LIKE', 'INDIFFERENT']
+
+
+def test_like_state_keeps_the_un_rate_params():
+    assert parser.like_state(rated_button('LIKE')) == {'status': 'LIKE', 'INDIFFERENT': 'Rm=', 'DISLIKE': 'Dk='}
+
+
+def test_menu_offers_switching_or_removing_a_rating(picks, english):
+    english(30244, 30245, 30246, 30250, 30251)
+    shown = picks(1)
+    api = FakeApi(rated_button('LIKE'))
+    rating.from_menu('abcdefghijk', api)
+    assert shown == [('Rate this video', ['I dislike this', 'Remove rating'])]
+    assert api.rated == [('abcdefghijk', 'INDIFFERENT', 'Rm=')]
+    assert xbmcgui.NOTIFICATIONS[-1][1] == 'Removed rating'
+
+
+def test_menu_says_so_when_the_rating_cant_be_read(picks, english):
+    english(30252)
+    shown = picks(0)
+    rating.from_menu('abcdefghijk', FakeApi({'contents': {}}))
+    assert shown == [] and xbmcgui.NOTIFICATIONS[-1][1] == "Couldn't read this video's rating"
+
+
+def test_rate_is_in_the_video_menu_only_when_signed_in():
+    from resources.lib.youtube import router
+    item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C'}
+    signed_out = router._video_menu(item, 'abcdefghijk', None)
+    signed_in = router._video_menu(item, 'abcdefghijk', None, signed_in=True)
+    rate = 'RunPlugin(plugin://plugin.video.youtube/rate?v=abcdefghijk)'
+    assert rate not in [action for _, action in signed_out]
+    assert signed_in[-1][1] == rate
