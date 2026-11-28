@@ -11,7 +11,7 @@ import traceback
 import xbmc
 import xbmcgui
 
-from .. import art, auth, describe, descriptions, http, kodi, maintenance, pages, parser, router
+from .. import art, auth, describe, descriptions, http, kodi, maintenance, pages, parser, relay, router
 from ..innertube import InnerTubeError
 from . import items, model
 
@@ -541,7 +541,7 @@ class TVWindow(xbmcgui.WindowXML):
                     continue
                 banner = self.banners.get(channel_id)
                 if banner:
-                    li.setArt({'fanart': banner})
+                    relay.set_art(li, {'fanart': banner})
 
     def _load_page(self, desc):
         return parser.parse_page(self.pages.fetch(desc))

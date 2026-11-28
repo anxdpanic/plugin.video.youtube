@@ -16,7 +16,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from . import art, broker, history, http, kodi, playback, sponsorblock
+from . import art, broker, history, http, kodi, playback, relay, sponsorblock
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -57,6 +57,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):  # noqa: N802 (http.server API)
+        if self.path.startswith(relay.PREFIX):
+            relay.serve(self)
+            return
         path = self.path.split('?')[0]
         sub = SUBTITLE.match(path)
         if sub:
@@ -67,6 +70,12 @@ class _Handler(BaseHTTPRequestHandler):
             if match:
                 self._reply_file(os.path.join(kodi.TEMP_DIR, name % match.group(1)), content_type)
                 return
+        self.send_error(404)
+
+    def do_HEAD(self):  # noqa: N802 (http.server API)
+        if self.path.startswith(relay.PREFIX):
+            relay.serve(self, 'HEAD')
+            return
         self.send_error(404)
 
     def _reply_file(self, path, content_type):

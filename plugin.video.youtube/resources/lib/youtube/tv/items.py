@@ -5,7 +5,7 @@ import os
 
 import xbmcgui
 
-from .. import kodi, router
+from .. import kodi, relay, router
 
 LIVE_COLOR = 'FFD6304A'
 BADGE_COLOR = 'E6000000'
@@ -49,10 +49,10 @@ def rail_item(entry):
     li = xbmcgui.ListItem(entry['title'], offscreen=True)
     thumb = entry.get('thumb')
     if thumb and (entry.get('pinned') or entry.get('channel')):
-        li.setArt({'icon': thumb})
+        relay.set_art(li, {'icon': thumb})
         li.setProperty('round', '1')
     else:
-        li.setArt({'icon': entry.get('art') or rail_icon(entry)})
+        relay.set_art(li, {'icon': entry.get('art') or rail_icon(entry)})
     li.setProperty('tint', 'FFFFFFFF')
     return li
 
@@ -71,7 +71,7 @@ def video_tile(item, known, threshold, fanart=''):
     if item['published']:
         meta.append(item['published'])
     li.setLabel2(' • '.join(m for m in meta if m))
-    li.setArt({'thumb': item['thumb'], 'fanart': fanart or item['thumb']})
+    relay.set_art(li, {'thumb': item['thumb'], 'fanart': fanart or item['thumb']})
     li.setProperty('plot', router.video_plot(item, known, threshold))
     if item['live']:
         li.setProperty('badge', kodi.string(30127))
@@ -93,7 +93,7 @@ def folder_tile(item, avatar=False, fanart=''):
     li = xbmcgui.ListItem(item['title'], offscreen=True)
     lines = [line for line in item['plot_lines'] if line]
     li.setLabel2(lines[0] if lines else '')
-    li.setArt({'thumb': item.get('thumb') or icon('topic'), 'fanart': fanart or item.get('thumb') or ''})
+    relay.set_art(li, {'thumb': item.get('thumb') or icon('topic'), 'fanart': fanart or item.get('thumb') or ''})
     li.setProperty('plot', '\n'.join(lines + ([' • '.join(item['badges'])] if item['badges'] else [])))
     if avatar or item['kind'] == 'channel' or (item['target'].get('browse_id') or '').startswith('UC'):
         li.setProperty('round', '1')
@@ -106,7 +106,7 @@ def folder_tile(item, avatar=False, fanart=''):
 def action_tile(item):
     """A thing to do rather than a page (New search, Clear search history): an icon on a plain tile."""
     li = xbmcgui.ListItem(item['title'], offscreen=True)
-    li.setArt({'icon': icon(item['icon'])})
+    relay.set_art(li, {'icon': icon(item['icon'])})
     li.setProperty('icon_tile', '1')
     li.setProperty('plot', item.get('plot', ''))
     return li
