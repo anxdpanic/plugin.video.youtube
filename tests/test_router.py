@@ -17,7 +17,7 @@ def run(path, query=''):
 
 
 def test_url_for_drops_empty_params():
-    assert router.url_for('browse', id='FEtopics', params=None) == 'plugin://plugin.video.youtube/browse?id=FEtopics'
+    assert router.url_for('browse', id='FEtopics', params=None) == 'plugin://plugin.video.youtube/browse/?id=FEtopics'
 
 
 def test_route_without_required_params_shows_main_menu(monkeypatch):
@@ -73,10 +73,10 @@ def test_pinned_library_tile_keeps_its_params(monkeypatch):
     """Watch later in Library's Featured row is FEmy_youtube with params cAc=; without them it isn't Watch later."""
     monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
     menu = router._folder_menu(library_tile('Watch later', 'FEmy_youtube', 'cAc='))
-    pin_action = next(action for _, action in menu if 'pin?' in action)
+    pin_action = next(action for _, action in menu if 'pin/?' in action)
     pin_url = pin_action[len('RunPlugin('):-1]
     path, query = pin_url.split('?', 1)
-    run(path.rsplit('/', 1)[1], '?' + query).dispatch()
+    run(path.rstrip('/').rsplit('/', 1)[1], '?' + query).dispatch()
     entries, _ = run('').menu_entries()
     pinned = next(e for e in entries if e['id'] == 'FEmy_youtube')
     assert pinned['title'] == 'Watch later'
@@ -85,7 +85,7 @@ def test_pinned_library_tile_keeps_its_params(monkeypatch):
     run('')._add_menu_entry(pinned)
     url, li, folder = xbmcplugin.ITEMS[-1]
     assert folder and urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['params'] == ['cAc=']
-    assert any('unpin?' in action for _, action in li.context_menu)
+    assert any('unpin/?' in action for _, action in li.context_menu)
 
 
 def video(video_id, watched=0, short=False):
@@ -698,7 +698,7 @@ def test_play_choose_quality_of_a_live_stream_plays_one_variant(monkeypatch):
 def test_video_menu_offers_play_at_a_chosen_quality():
     from resources.lib.youtube import router
     menu = router._video_menu({'live': True, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
-    assert menu[0] == ('str30184', 'PlayMedia(plugin://plugin.video.youtube/play?v=abcdefghijk&choose=1)')
+    assert menu[0] == ('str30184', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&choose=1)')
     upcoming = router._video_menu({'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'},
                                   'abcdefghijk', None)
     assert all('choose=1' not in action for _, action in upcoming)
@@ -731,7 +731,7 @@ def test_folder_only_listings_sort_by_order_or_title():
 def test_video_menu_offers_play_audio_only_except_for_live_and_upcoming():
     from resources.lib.youtube import router
     menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
-    assert ('str30240', 'PlayMedia(plugin://plugin.video.youtube/play?v=abcdefghijk&audio=1)') in menu
+    assert ('str30240', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&audio=1)') in menu
     for item in ({'live': True, 'short': False, 'channel': 'C'},
                  {'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'}):
         assert all('audio=1' not in action for _, action in router._video_menu(item, 'abcdefghijk', None))
@@ -771,7 +771,7 @@ def test_audio_only_setting_swaps_the_menu_entry_for_play_with_video():
     from resources.lib.youtube import router
     xbmcaddon.SETTINGS['audio_only'] = True
     menu = router._video_menu({'live': False, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
-    assert ('str30258', 'PlayMedia(plugin://plugin.video.youtube/play?v=abcdefghijk&video=1)') in menu
+    assert ('str30258', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&video=1)') in menu
     assert all('audio=1' not in action for _, action in menu)
 
 
@@ -799,3 +799,11 @@ def test_audio_only_setting_plays_sound_unless_asked_for_the_picture(monkeypatch
 
     assert 'contentType="video"' not in manifest_for('?v=abcdefghijk')
     assert 'contentType="video"' in manifest_for('?v=abcdefghijk&video=1')
+
+
+def test_play_urls_put_a_slash_before_the_query():
+    """Kodi looks a listed item's watched state and resume point up by the URL up to the '?', and files
+    them under that path with a slash added: without the slash here, they never match."""
+    assert router.url_for('play', v='abcdefghijk') == 'plugin://plugin.video.youtube/play/?v=abcdefghijk'
+    assert router.url_for('tv') == 'plugin://plugin.video.youtube/tv'
+    assert router.url_for('', q='x') == 'plugin://plugin.video.youtube/?q=x'

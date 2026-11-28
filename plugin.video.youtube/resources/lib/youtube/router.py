@@ -479,8 +479,14 @@ def _device_code_message(code):
 
 
 def url_for(route, **params):
+    """plugin://<id>/<route>/?<params>. The slash before the query matters: Kodi files a played item's
+    watched state and resume point under the URL up to the '?', with a slash added, and looks a listed
+    item up the same way but without adding one, so a video listed as .../play?v=... never shows its
+    progress or "Mark as watched"."""
     params = {k: v for k, v in params.items() if v not in (None, '')}
-    return BASE_URL + route + ('?' + urllib.parse.urlencode(params) if params else '')
+    if not params:
+        return BASE_URL + route
+    return BASE_URL + (route + '/' if route else '') + '?' + urllib.parse.urlencode(params)
 
 
 ROUTES = {
