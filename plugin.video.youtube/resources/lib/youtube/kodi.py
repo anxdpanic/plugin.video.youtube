@@ -68,6 +68,18 @@ def setting_int(key):
         return 0
 
 
+def set_setting(key, value):
+    ADDON.setSetting(key, value)
+
+
+def set_setting_bool(key, value):
+    ADDON.setSettingBool(key, value)
+
+
+def set_setting_int(key, value):
+    ADDON.setSettingInt(key, value)
+
+
 def icon_path(name):
     return os.path.join(ADDON_PATH, 'resources', 'media', name)
 

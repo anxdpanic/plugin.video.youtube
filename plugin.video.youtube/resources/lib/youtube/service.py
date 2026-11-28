@@ -16,7 +16,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from . import art, broker, history, http, kodi, playback, relay, sponsorblock
+from . import art, broker, history, http, kodi, migrate, playback, relay, sponsorblock
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -227,6 +227,7 @@ def _cleanup():
 
 
 def run():
+    migrate.run()
     window = xbmcgui.Window(10000)
     requests = broker.Broker(http.send)
     http.install_broker(requests)

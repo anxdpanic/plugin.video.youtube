@@ -392,6 +392,13 @@
         </category>
         <category id="advanced" label="30143">
             <group id="advanced_service">
+                <!-- Set once version 7's settings are carried over (see migrate.py); never shown. -->
+                <setting id="v7_migrated" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="service_port" type="integer" label="30144" help="30145">
                     <level>3</level>
                     <default>61152</default>

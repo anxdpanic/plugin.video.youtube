@@ -724,3 +724,7 @@ msgstr ""
 msgctxt "#30238"
 msgid "TTML"
 msgstr ""
+
+msgctxt "#30239"
+msgid "Version 7 settings carried over"
+msgstr ""
