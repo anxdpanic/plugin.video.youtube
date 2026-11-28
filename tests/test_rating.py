@@ -209,6 +209,6 @@ def test_rate_is_in_the_video_menu_only_when_signed_in():
     item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C'}
     signed_out = router._video_menu(item, 'abcdefghijk', None)
     signed_in = router._video_menu(item, 'abcdefghijk', None, signed_in=True)
-    rate = 'RunPlugin(plugin://plugin.video.youtube/rate?v=abcdefghijk)'
+    rate = 'RunPlugin(plugin://plugin.video.youtube/rate/?v=abcdefghijk)'
     assert rate not in [action for _, action in signed_out]
     assert signed_in[-1][1] == rate
