@@ -295,6 +295,11 @@ def _proxy_subtitles(video_id, subs, ua, port):
         sub['url'] = 'http://127.0.0.1:%s/sub/%s/%d.vtt' % (port, video_id, index)
 
 
+def _audio_codecs():
+    """The Audio formats setting, as codec families."""
+    return [c for c in kodi.setting('audio_codecs').split(',') if c in mpd.SUPPORTED_AUDIO]
+
+
 # ISA's resolution caps (inputstream.adaptive.chooser_resolution_max), tallest first.
 ISA_RESOLUTIONS = ((2160, '4K'), (1440, '1440p'), (1080, '1080p'), (720, '720p'), (480, '480p'))
 
@@ -1098,7 +1103,9 @@ class Plugin(pages.Pages):
         manifest = mpd.build(resp, max_height=0 if quality else manifest_height_cap(kodi.setting_int('max_quality')),
                              codec=kodi.setting('codec') or 'any', allow_hdr=kodi.setting_bool('allow_hdr'),
                              audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
-                             subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None)
+                             subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None,
+                             audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
+                             surround=kodi.setting_bool('audio_surround'))
         if not manifest:
             return None
         if not port:

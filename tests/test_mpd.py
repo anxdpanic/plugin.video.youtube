@@ -276,3 +276,33 @@ def test_bitrate_of_a_quality_prefers_the_average_rate():
     averaged = [dict(FORMATS[0], averageBitrate=90000)] + FORMATS[1:]
     assert mpd.bitrate_of(averaged, (1080, 30, False, 'avc1')) == 90000
     assert mpd.bitrate_of(FORMATS, (480, 30, False, 'avc1')) == 0
+
+
+SURROUND = [fmt(256, 'audio/mp4; codecs="mp4a.40.5"', audioChannels=6),
+            fmt(328, 'audio/mp4; codecs="ec-3"', audioChannels=6)]
+
+
+def audio_sets(formats, **kwargs):
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': formats}}, **kwargs))
+    return [s.get('name') for s in root.findall('.//d:AdaptationSet[@contentType="audio"]', NS)]
+
+
+def test_audio_formats_leave_out_the_unticked():
+    assert audio_sets(FORMATS) == ['OPUS', 'MP4A']  # Opus first when no format is preferred
+    assert audio_sets(FORMATS, audio_codecs=['mp4a']) == ['MP4A']
+
+
+def test_audio_falls_back_to_aac_when_nothing_ticked_is_offered():
+    assert audio_sets(FORMATS, audio_codecs=['ec-3']) == ['MP4A']
+    assert audio_sets(FORMATS, audio_codecs=[]) == ['MP4A']
+
+
+def test_preferred_audio_format_comes_first():
+    assert audio_sets(FORMATS, audio_codec='mp4a') == ['MP4A', 'OPUS']
+
+
+def test_surround_off_keeps_stereo_only():
+    formats = FORMATS + SURROUND
+    assert sorted(audio_sets(formats)) == ['EC-3', 'MP4A', 'OPUS']
+    stereo = [f['itag'] for f in mpd.select_audio(formats, surround=False)]
+    assert stereo == [140, 251]

@@ -644,3 +644,43 @@ msgstr ""
 msgctxt "#30218"
 msgid "Video is played by InputStream Adaptive, which can't use an add-on's proxy, so the add-on's background service fetches it through the proxy and passes it on. Turn off if video plays fine without the proxy: passing it on takes some of the device's processor."
 msgstr ""
+
+msgctxt "#30219"
+msgid "Audio"
+msgstr ""
+
+msgctxt "#30220"
+msgid "Audio formats"
+msgstr ""
+
+msgctxt "#30221"
+msgid "Only the ticked formats are offered to the player. When a video has none of them, its AAC audio plays instead."
+msgstr ""
+
+msgctxt "#30222"
+msgid "AAC"
+msgstr ""
+
+msgctxt "#30223"
+msgid "Opus"
+msgstr ""
+
+msgctxt "#30224"
+msgid "AC-3 (Dolby Digital)"
+msgstr ""
+
+msgctxt "#30225"
+msgid "E-AC-3 (Dolby Digital Plus)"
+msgstr ""
+
+msgctxt "#30226"
+msgid "Preferred audio format"
+msgstr ""
+
+msgctxt "#30227"
+msgid "Allow surround sound"
+msgstr ""
+
+msgctxt "#30228"
+msgid "Turn off to offer only stereo audio."
+msgstr ""

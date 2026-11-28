@@ -181,6 +181,8 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+            </group>
+            <group id="playback_audio" label="30219">
                 <setting id="audio_track" type="string" label="30024">
                     <level>0</level>
                     <default>original</default>
@@ -191,6 +193,41 @@
                         </options>
                     </constraints>
                     <control type="list" format="string"/>
+                </setting>
+                <setting id="audio_codecs" type="list[string]" label="30220" help="30221">
+                    <level>0</level>
+                    <default>mp4a,opus,ac-3,ec-3</default>
+                    <constraints>
+                        <options>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                        <delimiter>,</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
+                <setting id="audio_codec" type="string" label="30226">
+                    <level>0</level>
+                    <default>any</default>
+                    <constraints>
+                        <options>
+                            <option label="30028">any</option>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="audio_surround" type="boolean" label="30227" help="30228">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
                 </setting>
             </group>
             <group id="playback_subtitles" label="30030">
