@@ -143,7 +143,8 @@ class Pages:
         for pin in state.get('pinned', []):
             if not any(e['id'] == pin['id'] for e in entries):
                 entries.append({'id': pin['id'], 'title': pin['title'], 'thumb': pin.get('thumb', ''),
-                                'target': {'type': 'browse', 'browse_id': pin['id']}, 'channel': False,
+                                'target': {'type': 'browse', 'browse_id': pin['id'], 'params': pin.get('params')},
+                                'channel': False,
                                 'pinned': True})
         order = state.get('order', [])
         if order:
