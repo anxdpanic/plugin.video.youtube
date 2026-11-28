@@ -96,3 +96,9 @@ def test_v7_filter_left_on_keeps_the_v8_default(settings):
     settings[migrate.FEATURES] = 'avc1,hdr,mp4a,filter'
     migrate.run()
     assert settings['remove_similar_streams'] is True
+
+
+def test_v7_audio_only_carries_over(settings):
+    settings[migrate.AUDIO_ONLY] = 'true'
+    migrate.run()
+    assert settings['audio_only'] is True

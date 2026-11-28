@@ -429,14 +429,35 @@ def _sort_methods(items, dated):
     return methods
 
 
+def audio_only():
+    """Whether the Audio only setting is on."""
+    return kodi.setting_bool('audio_only')
+
+
+def other_mode_label():
+    """The menu label for playing the other way round from the Audio only setting."""
+    return kodi.string(30258) if audio_only() else kodi.string(30240)
+
+
+def other_mode_params():
+    """The play parameters for playing the other way round from the Audio only setting."""
+    return {'video': 1} if audio_only() else {'audio': 1}
+
+
+def _other_mode_entry(video_id):
+    """'Play (audio only)', or 'Play (with video)' when the Audio only setting is on."""
+    return other_mode_label(), 'PlayMedia(%s)' % url_for('play', v=video_id, **other_mode_params())
+
+
 def _video_menu(item, video_id, channel_id, signed_in=False):
-    """A video's context menu: play at a chosen quality or audio only, its channel, related videos, details,
+    """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
+    setting), its channel, related videos, details,
     chapters, and rating it when signed in."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
     if not item.get('upcoming') and not item['live']:
-        menu.append((kodi.string(30240), 'PlayMedia(%s)' % url_for('play', v=video_id, audio=1)))
+        menu.append(_other_mode_entry(video_id))
     if channel_id:
         menu.append((kodi.string(30103), 'Container.Update(%s)' % url_for(
             'browse', id=channel_id, title=item['channel'])))
@@ -1022,7 +1043,7 @@ class Plugin(pages.Pages):
             kodi.log('no streams for %s: %s' % (video_id, exc))
             return self._fail_resolve(_player_error_message(exc))
         live = _is_live(resp)
-        if self.params.get('audio') and not live:
+        if self._wants_audio_only(live):
             path, mime = self._audio_source(video_id, resp, client['ua'], live)
         elif self.params.get('choose'):
             path, mime = self._chosen_source(video_id, resp, client['ua'], live)
@@ -1046,6 +1067,15 @@ class Plugin(pages.Pages):
         if self.api.signed_in() and (report or rating.enabled()):
             history.publish(video_id, path, report=report)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
+
+    def _wants_audio_only(self, live):
+        """Whether to play the sound only: when asked to, or by the Audio only setting unless this play asked
+        for the picture or for a quality. Live streams always play with their picture."""
+        if live:
+            return False
+        if self.params.get('audio'):
+            return True
+        return audio_only() and not self.params.get('video') and not self.params.get('choose')
 
     def _fail_resolve(self, message):
         self._notify(message, error=True)
@@ -1239,7 +1269,8 @@ class Plugin(pages.Pages):
             relay.set_art(li, {'thumb': chapter['thumb'], 'icon': chapter['thumb']})
             items.append(li)
         player = xbmc.Player()
-        playing = player.isPlayingVideo() and video_id in player.getPlayingFile()
+        # isPlaying, not isPlayingVideo: a video played as audio only is still this video.
+        playing = player.isPlaying() and video_id in player.getPlayingFile()
         current = player.getTime() if playing else -1
         preselect = max([i for i, c in enumerate(found) if c['start'] <= current] or [0])
         choice = xbmcgui.Dialog().select(kodi.string(30139), items, preselect=preselect,

@@ -373,9 +373,9 @@ class TVWindow(xbmcgui.WindowXML):
         self._push(model.Screen(desc, title, self._load_page, self._keep(browse_id),
                                 kodi.string(30134), kodi.string(30204)))
 
-    def _play(self, item, start=None, choose=False, audio=False):
+    def _play(self, item, start=None, choose=False, other_mode=False):
         """Play a tile's video, from where it was left off when the viewer wants that. `choose` asks for
-        the quality first; `audio` plays the sound only."""
+        the quality first; `other_mode` plays it the other way round from the Audio only setting."""
         video_id = router.video_id_of(item)
         if start is None and item['duration'] and 0 < item['watched_pct'] < self.threshold:
             resume_at = item['duration'] * item['watched_pct'] // 100
@@ -386,7 +386,7 @@ class TVWindow(xbmcgui.WindowXML):
             start = resume_at if choice == 0 else 0
         xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
                                                               choose=1 if choose else None,
-                                                              audio=1 if audio else None))
+                                                              **(router.other_mode_params() if other_mode else {})))
         if item['live'] or item.get('upcoming'):
             return  # a stream keeps no progress: its position is only where the live edge was
         threading.Thread(target=self._follow_playback, args=(video_id,), name='youtube-tv-progress').start()
@@ -399,7 +399,7 @@ class TVWindow(xbmcgui.WindowXML):
 
         def playing_this():
             try:
-                playing = player.getPlayingFile() if player.isPlayingVideo() else ''
+                playing = player.getPlayingFile() if player.isPlaying() else ''  # audio only counts too
             except RuntimeError:
                 return False
             # A live stream plays YouTube's own manifest, whose address doesn't name the video.
@@ -459,7 +459,7 @@ class TVWindow(xbmcgui.WindowXML):
             if not item.get('upcoming'):
                 choices.append((kodi.string(30184), lambda: self._play(item, choose=True)))
             if not item.get('upcoming') and not item['live']:
-                choices.append((kodi.string(30240), lambda: self._play(item, audio=True)))
+                choices.append((router.other_mode_label(), lambda: self._play(item, other_mode=True)))
             choices.append((kodi.string(30105),
                             lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('details', v=video_id))))
             choices.append((kodi.string(30104), lambda: self._push(

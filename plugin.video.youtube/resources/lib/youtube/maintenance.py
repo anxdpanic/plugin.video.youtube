@@ -37,10 +37,10 @@ def _remove(path):
 
 
 def _playing_video():
-    """The video the add-on is playing right now, if any: its manifest and subtitles must stay."""
+    """The video the add-on is playing right now, with or without its picture: its manifest and subtitles must stay."""
     player = xbmc.Player()
     try:
-        if player.isPlayingVideo():
+        if player.isPlaying():  # a video played as audio only uses a manifest too
             match = PLAYING_MANIFEST.search(player.getPlayingFile())
             return match.group(1) if match else None
     except RuntimeError:

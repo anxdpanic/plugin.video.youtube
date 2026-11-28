@@ -59,6 +59,7 @@ class PlayList:
 
 class Player:
     PLAYING = ''  # file the stub reports as playing
+    AUDIO_ONLY = False  # playing sound without video, as an audio-only manifest does
     TIME = 0.0
     SEEKS = []
     PLAYED = []
@@ -69,7 +70,7 @@ class Player:
         Player.START_POSITIONS.append(startpos)
 
     def isPlayingVideo(self):  # noqa: N802
-        return bool(Player.PLAYING)
+        return bool(Player.PLAYING) and not Player.AUDIO_ONLY
 
     def isPlaying(self):  # noqa: N802
         return bool(Player.PLAYING)
