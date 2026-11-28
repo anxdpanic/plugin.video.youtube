@@ -278,9 +278,75 @@ def test_bitrate_of_a_quality_prefers_the_average_rate():
     assert mpd.bitrate_of(FORMATS, (480, 30, False, 'avc1')) == 0
 
 
+SURROUND = [fmt(256, 'audio/mp4; codecs="mp4a.40.5"', audioChannels=6),
+            fmt(328, 'audio/mp4; codecs="ec-3"', audioChannels=6)]
+
+
+def audio_sets(formats, **kwargs):
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': formats}}, **kwargs))
+    return [s.get('name') for s in root.findall('.//d:AdaptationSet[@contentType="audio"]', NS)]
+
+
+def test_audio_formats_leave_out_the_unticked():
+    assert audio_sets(FORMATS) == ['OPUS', 'MP4A']  # Opus first when no format is preferred
+    assert audio_sets(FORMATS, audio_codecs=['mp4a']) == ['MP4A']
+
+
+def test_audio_falls_back_to_aac_when_nothing_ticked_is_offered():
+    assert audio_sets(FORMATS, audio_codecs=['ec-3']) == ['MP4A']
+    assert audio_sets(FORMATS, audio_codecs=[]) == ['MP4A']
+
+
+def test_preferred_audio_format_comes_first():
+    assert audio_sets(FORMATS, audio_codec='mp4a') == ['MP4A', 'OPUS']
+
+
+def test_surround_off_keeps_stereo_only():
+    formats = FORMATS + SURROUND
+    assert sorted(audio_sets(formats)) == ['EC-3', 'MP4A', 'OPUS']
+    stereo = [f['itag'] for f in mpd.select_audio(formats, surround=False)]
+    assert stereo == [140, 251]
+
+
+def two_language_captions():
+    return captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en', 'languageCode': 'en',
+         'name': {'simpleText': 'English'}},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=fr', 'languageCode': 'fr',
+         'name': {'simpleText': 'French'}},
+    ], translations=('de', 'es'))
+
+
+def test_subtitle_mode_off_offers_none():
+    assert mpd.subtitle_tracks(two_language_captions(), translate_to=['fr'], mode='off') == []
+
+
+def test_subtitle_mode_preferred_keeps_the_preferred_languages():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['fr'], mode='preferred')
+    assert [s['lang'] for s in subs] == ['fr']
+
+
+def test_subtitle_mode_preferred_en_falls_back_to_english():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['ja'], mode='preferred_en')
+    assert [s['lang'] for s in subs] == ['en']
+    assert mpd.subtitle_tracks(two_language_captions(), translate_to=['ja'], mode='preferred') == []
+
+
+def test_ttml_subtitles_are_fetched_and_declared_as_ttml():
+    subs = mpd.subtitle_tracks(two_language_captions(), translate_to=['de'], fmt='ttml')
+    assert all(s['url'].endswith('fmt=ttml') or 'fmt=ttml&tlang=' in s['url'] for s in subs)
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
+    mimes = {s.get('mimeType') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)}
+    assert mimes == {'application/ttml+xml'}
 def test_build_audio_has_the_audio_sets_only():
     player = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'lengthSeconds': '60'}}
     root = ET.fromstring(mpd.build_audio(player))
     kinds = [s.get('contentType') for s in root.findall('.//d:AdaptationSet', NS)]
     assert kinds == ['audio', 'audio']
     assert mpd.build_audio({'streamingData': {'adaptiveFormats': FORMATS[:5]}}) is None
+
+
+def test_build_audio_follows_the_audio_settings():
+    player = {'streamingData': {'adaptiveFormats': FORMATS + SURROUND}, 'videoDetails': {'lengthSeconds': '60'}}
+    root = ET.fromstring(mpd.build_audio(player, audio_codecs=['mp4a', 'ec-3'], audio_codec='mp4a', surround=False))
+    assert [s.get('name') for s in root.findall('.//d:AdaptationSet', NS)] == ['MP4A']

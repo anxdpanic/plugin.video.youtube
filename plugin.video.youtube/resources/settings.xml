@@ -181,6 +181,8 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+            </group>
+            <group id="playback_audio" label="30219">
                 <setting id="audio_track" type="string" label="30024">
                     <level>0</level>
                     <default>original</default>
@@ -192,8 +194,56 @@
                     </constraints>
                     <control type="list" format="string"/>
                 </setting>
+                <setting id="audio_codecs" type="list[string]" label="30220" help="30221">
+                    <level>0</level>
+                    <default>mp4a,opus,ac-3,ec-3</default>
+                    <constraints>
+                        <options>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                        <delimiter>,</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
+                <setting id="audio_codec" type="string" label="30226">
+                    <level>0</level>
+                    <default>any</default>
+                    <constraints>
+                        <options>
+                            <option label="30028">any</option>
+                            <option label="30222">mp4a</option>
+                            <option label="30223">opus</option>
+                            <option label="30224">ac-3</option>
+                            <option label="30225">ec-3</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
+                <setting id="audio_surround" type="boolean" label="30227" help="30228">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="playback_subtitles" label="30030">
+                <setting id="subs_mode" type="string" label="30229" help="30230">
+                    <level>0</level>
+                    <default>all</default>
+                    <constraints>
+                        <options>
+                            <option label="30231">all</option>
+                            <option label="30232">preferred</option>
+                            <option label="30233">preferred_en</option>
+                            <option label="30234">off</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
+                </setting>
                 <setting id="subs_asr" type="boolean" label="30031">
                     <level>0</level>
                     <default>true</default>
@@ -218,6 +268,17 @@
                     <control type="edit" format="string">
                         <heading>30033</heading>
                     </control>
+                </setting>
+                <setting id="subs_format" type="string" label="30235" help="30236">
+                    <level>1</level>
+                    <default>vtt</default>
+                    <constraints>
+                        <options>
+                            <option label="30237">vtt</option>
+                            <option label="30238">ttml</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string"/>
                 </setting>
             </group>
             <group id="playback_sponsorblock" label="30186">
@@ -331,6 +392,36 @@
         </category>
         <category id="advanced" label="30143">
             <group id="advanced_service">
+                <!-- Set once version 7's settings are carried over (see migrate.py); never shown. -->
+                <setting id="v7_migrated" type="boolean" label="30239">
+                    <level>4</level>
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle"/>
+                </setting>
+                <!-- Version 7's settings, under its ids and with its defaults, so the carry-over can read what the
+                     user chose (Kodi only reads settings this file declares); never shown. -->
+                <setting id="kodion.mpd.stream.features" type="string" label="30239">
+                    <level>4</level>
+                    <default>avc1,vp9,av01,hdr,hfr,3d,vr,prefer_dub,prefer_auto_dub,vorbis,mp4a,ssa,ac-3,ec-3,dts,vtt,filter</default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <visible>false</visible>
+                    <control type="edit" format="string"/>
+                </setting>
+                <setting id="kodion.mpd.quality.selection" type="integer" label="30239">
+                    <level>4</level>
+                    <default>4</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
+                <setting id="kodion.subtitle.languages.num" type="integer" label="30239">
+                    <level>4</level>
+                    <default>0</default>
+                    <visible>false</visible>
+                    <control type="edit" format="integer"/>
+                </setting>
                 <setting id="service_port" type="integer" label="30144" help="30145">
                     <level>3</level>
                     <default>61152</default>

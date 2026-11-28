@@ -36,5 +36,14 @@ class Addon:
     def getSettingInt(self, key):  # noqa: N802
         return int(SETTINGS.get(key, 0))
 
+    def setSetting(self, key, value):  # noqa: N802
+        SETTINGS[key] = value
+
+    def setSettingBool(self, key, value):  # noqa: N802
+        SETTINGS[key] = bool(value)
+
+    def setSettingInt(self, key, value):  # noqa: N802
+        SETTINGS[key] = int(value)
+
     def getLocalizedString(self, string_id):  # noqa: N802
         return STRINGS.get(string_id, 'str%d' % string_id)

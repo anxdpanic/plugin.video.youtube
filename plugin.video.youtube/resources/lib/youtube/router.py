@@ -292,7 +292,19 @@ def _proxy_subtitles(video_id, subs, ua, port):
     with open(kodi.temp_file('%s.subs.json' % video_id), 'w', encoding='utf-8') as handle:
         json.dump({'ua': ua, 'urls': [s['url'] for s in subs]}, handle)
     for index, sub in enumerate(subs):
-        sub['url'] = 'http://127.0.0.1:%s/sub/%s/%d.vtt' % (port, video_id, index)
+        extension = mpd.SUBTITLE_FORMATS[sub.get('format', 'vtt')][1]
+        sub['url'] = 'http://127.0.0.1:%s/sub/%s/%d.%s' % (port, video_id, index, extension)
+
+
+def _audio_codecs():
+    """The Audio formats setting, as codec families."""
+    return [c for c in kodi.setting('audio_codecs').split(',') if c in mpd.SUPPORTED_AUDIO]
+
+
+def _subtitles(resp, hl):
+    """The caption tracks the Subtitles settings ask for."""
+    return mpd.subtitle_tracks(resp, kodi.setting_bool('subs_asr'), _subtitle_languages(hl),
+                               mode=kodi.setting('subs_mode') or 'all', fmt=kodi.setting('subs_format') or 'vtt')
 
 
 # ISA's resolution caps (inputstream.adaptive.chooser_resolution_max), tallest first.
@@ -1040,7 +1052,9 @@ class Plugin(pages.Pages):
 
     def _audio_source(self, video_id, resp, ua, live):
         """(path, mime) of a manifest with only the audio, else what _stream_source would play."""
-        manifest = mpd.build_audio(resp, audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl)
+        manifest = mpd.build_audio(resp, audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
+                                   audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
+                                   surround=kodi.setting_bool('audio_surround'))
         path = self._write_manifest(video_id, manifest) if manifest else None
         if path:
             return path, DASH_MIME
@@ -1105,13 +1119,15 @@ class Plugin(pages.Pages):
         mpd.quality_of() tuple) limits it to that quality; otherwise it holds every quality and codec, and
         the Maximum quality setting goes to ISA (see _cap_resolution)."""
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
-        subs = mpd.subtitle_tracks(resp, kodi.setting_bool('subs_asr'), _subtitle_languages(self.api.hl))
+        subs = _subtitles(resp, self.api.hl)
         if subs and port:
             _proxy_subtitles(video_id, subs, ua, port)
         manifest = mpd.build(resp, max_height=0 if quality else manifest_height_cap(kodi.setting_int('max_quality')),
                              codec=kodi.setting('codec') or 'any', allow_hdr=kodi.setting_bool('allow_hdr'),
                              audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
-                             subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None)
+                             subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None,
+                             audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
+                             surround=kodi.setting_bool('audio_surround'))
         if not manifest:
             return None
         return self._write_manifest(video_id, manifest)
