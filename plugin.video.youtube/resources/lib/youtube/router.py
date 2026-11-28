@@ -32,7 +32,7 @@ from . import (
     relay,
     sponsorblock,
 )
-from .innertube import InnerTube, InnerTubeError
+from .innertube import WATCH_LATER, InnerTube, InnerTubeError
 
 BASE_URL = 'plugin://%s/' % kodi.ADDON_ID
 ROW_PAGES = 3  # pages of rows per listing at least: one page holds only three or four rows
@@ -468,10 +468,10 @@ def _other_mode_entry(video_id):
     return other_mode_label(), 'PlayMedia(%s)' % url_for('play', v=video_id, **other_mode_params())
 
 
-def _video_menu(item, video_id, channel_id, signed_in=False):
+def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False):
     """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
     setting), its channel, related videos, details,
-    chapters, and rating it when signed in."""
+    chapters, and rating it and saving it to (or, listed there, removing it from) Watch later when signed in."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
@@ -485,7 +485,16 @@ def _video_menu(item, video_id, channel_id, signed_in=False):
         menu.append((kodi.string(30139), 'RunPlugin(%s)' % url_for('chapters', v=video_id)))
     if signed_in and not item.get('upcoming'):
         menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
+    if signed_in:
+        menu.append(_watch_later_entry(video_id, in_watch_later))
     return menu
+
+
+def _watch_later_entry(video_id, remove=False):
+    """'Save to Watch later', or 'Remove from Watch later' for a video listed in it."""
+    if remove:
+        return kodi.string(30260), 'RunPlugin(%s)' % url_for('watch_later', v=video_id, remove=1)
+    return kodi.string(30259), 'RunPlugin(%s)' % url_for('watch_later', v=video_id)
 
 
 def _device_code_message(code):
@@ -522,6 +531,7 @@ ROUTES = {
     'details': 'details',
     'chapters': 'chapters',
     'rate': 'rate',
+    'watch_later': 'watch_later',
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
@@ -560,7 +570,7 @@ class Plugin(pages.Pages):
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
-                    'chapters': 'v', 'rate': 'v', 'maintenance': 'what'}
+                    'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1002,7 +1012,8 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
-        li.addContextMenuItems(_video_menu(item, video_id, channel_id, self._signed_in()))
+        li.addContextMenuItems(_video_menu(item, video_id, channel_id, self._signed_in(),
+                                           self.params.get('id') == 'VL' + WATCH_LATER))
         self._add(url_for('play', v=video_id), li, False)
 
     def _add_folder_item(self, item):
@@ -1271,6 +1282,23 @@ class Plugin(pages.Pages):
     def rate(self):
         """Rate in a video's context menu."""
         rating.from_menu(self.params['v'], self.api)
+
+    def watch_later(self):
+        """Save a video to Watch later, or take it off with remove=1 (and show Watch later without it)."""
+        video_id, remove = self.params['v'], bool(self.params.get('remove'))
+        try:
+            if remove:
+                self.api.remove_from_playlist(WATCH_LATER, video_id)
+            else:
+                self.api.add_to_playlist(WATCH_LATER, video_id)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log_error('could not change Watch later for %s: %s' % (video_id, exc))
+            self._notify(kodi.string(30263), error=True)
+            return
+        self._notify(kodi.string(30262 if remove else 30261))
+        kodi.Cache.prune(0)  # a cached Watch later page would still show it as it was
+        if remove:
+            xbmc.executebuiltin('Container.Refresh')
 
     def chapters(self):
         """Pick a chapter: seek to it when this video is playing, otherwise start the video there."""

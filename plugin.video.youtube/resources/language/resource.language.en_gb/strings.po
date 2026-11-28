@@ -800,3 +800,23 @@ msgstr ""
 msgctxt "#30258"
 msgid "Play (with video)"
 msgstr ""
+
+msgctxt "#30259"
+msgid "Save to Watch later"
+msgstr ""
+
+msgctxt "#30260"
+msgid "Remove from Watch later"
+msgstr ""
+
+msgctxt "#30261"
+msgid "Saved to Watch later"
+msgstr ""
+
+msgctxt "#30262"
+msgid "Removed from Watch later"
+msgstr ""
+
+msgctxt "#30263"
+msgid "Couldn't change Watch later"
+msgstr ""
