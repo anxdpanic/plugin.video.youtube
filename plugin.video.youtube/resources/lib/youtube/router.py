@@ -28,6 +28,7 @@ from . import (
     parser,
     playback,
     qr,
+    rating,
     relay,
     sponsorblock,
 )
@@ -1031,8 +1032,9 @@ class Plugin(pages.Pages):
         if self.params.get('t'):  # start part way in (a chapter, or a start time in the path)
             li.setProperty('StartOffset', self.params['t'])
             playback.request(video_id, self.params['t'])
-        if self.api.signed_in() and kodi.setting_bool('report_history'):
-            history.publish(video_id, path)
+        report = kodi.setting_bool('report_history')
+        if self.api.signed_in() and (report or rating.enabled()):
+            history.publish(video_id, path, report=report)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def _fail_resolve(self, message):

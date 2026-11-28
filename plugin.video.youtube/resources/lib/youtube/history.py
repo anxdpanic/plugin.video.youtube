@@ -100,9 +100,11 @@ def _send(url, ua):
     thread.start()
 
 
-def publish(video_id, path):
-    """From the plugin: tell the service which video it is about to play."""
-    xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'video_id': video_id, 'path': path}))
+def publish(video_id, path, report=True):
+    """From the plugin: tell the service which video it is about to play, and whether to report it to
+    history (the service also follows it to ask for a rating once it stops)."""
+    xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'video_id': video_id, 'path': path,
+                                                            'report': report}))
 
 
 def _account_stats(video_id):
@@ -113,12 +115,13 @@ def _account_stats(video_id):
 class Tracker(xbmc.Player):
     """Lives in the service; watches Kodi's player for videos the plugin started."""
 
-    def __init__(self, stats=None):
+    def __init__(self, stats=None, stopped=None):
         xbmc.Player.__init__(self)
         self.session = None
         self.paused = False
         self.playing = None  # the claimed playback, so a late answer for an old one is dropped
         self.stats = stats or _account_stats
+        self.stopped = stopped  # stopped(video_id) once a claimed video stops (see rating.after_playback)
 
     def _claim(self):
         window = xbmcgui.Window(10000)
@@ -143,11 +146,12 @@ class Tracker(xbmc.Player):
             return None
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
-        self.finish()
+        # Moving on to the next video of a playlist may not end the last one first.
+        self._end_claimed()
         self.paused = False
         claimed = self._claim()
         self.playing = claimed
-        if claimed:
+        if claimed and claimed.get('report', True):
             thread = threading.Thread(target=self._begin, args=(claimed, self._time() or 0.0),
                                       name='youtube-history')
             thread.daemon = True
@@ -179,13 +183,20 @@ class Tracker(xbmc.Player):
         self.paused = False
 
     def onPlayBackStopped(self):  # noqa: N802
-        self.finish()
+        self._end_claimed()
 
     def onPlayBackEnded(self):  # noqa: N802
-        self.finish()
+        self._end_claimed()
 
     def onPlayBackError(self):  # noqa: N802
         self.finish()
+
+    def _end_claimed(self):
+        """Close the report of the video that was playing and tell the listener it stopped."""
+        claimed = self.playing
+        self.finish()
+        if claimed and self.stopped:
+            self.stopped(claimed['video_id'])
 
     def tick(self):
         if self.session and not self.paused and self.isPlaying():

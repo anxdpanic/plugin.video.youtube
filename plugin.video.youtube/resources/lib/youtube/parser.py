@@ -132,6 +132,22 @@ def _unquote(value):
     return unquote(value) if value and '%' in value else value
 
 
+def like_state(resp):
+    """The like button of a TV next response: {'status': 'LIKE' | 'DISLIKE' | 'INDIFFERENT', 'LIKE': params,
+    'DISLIKE': params}, where the params are what its like and dislike commands send. None when the page
+    has no like button."""
+    button = next((d['likeButtonRenderer'] for d in walk_dicts(resp) if 'likeButtonRenderer' in d), None)
+    if not button:
+        return None
+    state = {'status': button.get('likeStatus') or 'INDIFFERENT'}
+    for d in walk_dicts(button):
+        endpoint = d.get('likeEndpoint')
+        if isinstance(endpoint, dict) and endpoint.get('status') in ('LIKE', 'DISLIKE'):
+            params = endpoint.get('likeParams') or endpoint.get('dislikeParams')
+            state[endpoint['status']] = _unquote(params)
+    return state
+
+
 def endpoint_target(command):
     """Map an InnerTube command to a navigation target dict, or None."""
     if not isinstance(command, dict):
