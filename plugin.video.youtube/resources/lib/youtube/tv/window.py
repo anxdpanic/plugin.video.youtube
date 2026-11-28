@@ -399,7 +399,7 @@ class TVWindow(xbmcgui.WindowXML):
 
         def playing_this():
             try:
-                playing = player.getPlayingFile() if player.isPlayingVideo() else ''
+                playing = player.getPlayingFile() if player.isPlaying() else ''  # audio only counts too
             except RuntimeError:
                 return False
             # A live stream plays YouTube's own manifest, whose address doesn't name the video.

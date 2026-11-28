@@ -44,6 +44,10 @@ def test_clear_temp_keeps_the_playing_video(stored):
     xbmc.Player.PLAYING = 'http://127.0.0.1:61152/mpd/aaaaaaaaaaa.mpd'
     assert maintenance.clear_temp() > 0
     assert temp_names() == ['aaaaaaaaaaa.mpd', 'aaaaaaaaaaa.subs.json']
+    xbmc.Player.AUDIO_ONLY = True  # played as audio only: the manifest is still in use
+    maintenance.clear_temp()
+    assert 'aaaaaaaaaaa.mpd' in temp_names()
+    xbmc.Player.AUDIO_ONLY = False
     xbmc.Player.PLAYING = ''
     maintenance.clear_temp()
     assert temp_names() == []
