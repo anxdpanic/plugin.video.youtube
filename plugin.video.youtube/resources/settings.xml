@@ -199,6 +199,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="remove_similar_streams" type="boolean" label="30254" help="30255">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="playback_audio" label="30219">
                 <setting id="audio_track" type="string" label="30024">

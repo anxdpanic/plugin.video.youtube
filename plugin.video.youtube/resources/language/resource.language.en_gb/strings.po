@@ -784,3 +784,11 @@ msgstr ""
 msgctxt "#30253"
 msgid "Rate"
 msgstr ""
+
+msgctxt "#30254"
+msgid "Remove similar/duplicate streams"
+msgstr ""
+
+msgctxt "#30255"
+msgid "Offer each video quality and audio track once, in the preferred codec. Turn off to also offer the same quality or track in every other codec YouTube has."
+msgstr ""

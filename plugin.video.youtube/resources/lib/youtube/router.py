@@ -1060,7 +1060,8 @@ class Plugin(pages.Pages):
         """(path, mime) of a manifest with only the audio, else what _stream_source would play."""
         manifest = mpd.build_audio(resp, audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
                                    audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
-                                   surround=kodi.setting_bool('audio_surround'))
+                                   surround=kodi.setting_bool('audio_surround'),
+                                   remove_similar=kodi.setting_bool('remove_similar_streams'))
         path = self._write_manifest(video_id, manifest) if manifest else None
         if path:
             return path, DASH_MIME
@@ -1133,7 +1134,8 @@ class Plugin(pages.Pages):
                              audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
                              subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None,
                              audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
-                             surround=kodi.setting_bool('audio_surround'))
+                             surround=kodi.setting_bool('audio_surround'),
+                             remove_similar=kodi.setting_bool('remove_similar_streams'))
         if not manifest:
             return None
         return self._write_manifest(video_id, manifest)

@@ -350,3 +350,36 @@ def test_build_audio_follows_the_audio_settings():
     player = {'streamingData': {'adaptiveFormats': FORMATS + SURROUND}, 'videoDetails': {'lengthSeconds': '60'}}
     root = ET.fromstring(mpd.build_audio(player, audio_codecs=['mp4a', 'ec-3'], audio_codec='mp4a', surround=False))
     assert [s.get('name') for s in root.findall('.//d:AdaptationSet', NS)] == ['MP4A']
+
+
+def representations(manifest, content):
+    root = ET.fromstring(manifest)
+    return [[r.get('id') for r in s.findall('d:Representation', NS)]
+            for s in root.findall('.//d:AdaptationSet[@contentType="%s"]' % content, NS)]
+
+
+def test_remove_similar_keeps_each_quality_once_in_the_preferred_codec():
+    """1080p is in H.264, VP9 and AV1: only AV1, the preferred codec, keeps it. VP9 still brings the 2160p
+    SDR and HDR streams nothing else has."""
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}}
+    every = representations(mpd.build(resp, codec='av01'), 'video')
+    assert every == [['399'], ['248', '313'], ['337'], ['137']]
+    assert representations(mpd.build(resp, codec='av01', remove_similar=True), 'video') == [['399'], ['313'], ['337']]
+
+
+def test_remove_similar_keeps_each_audio_track_once():
+    """Opus and AAC both carry the stereo original: only the preferred format stays. A track only AAC has
+    (another language) stays too."""
+    formats = FORMATS + [fmt(139, 'audio/mp4; codecs="mp4a.40.5"', audioChannels=2,
+                             audioTrack={'id': 'de.4', 'displayName': 'German', 'audioIsDefault': False})]
+    resp = {'streamingData': {'adaptiveFormats': formats}}
+    assert representations(mpd.build(resp, remove_similar=True), 'audio') == [['251'], ['139']]
+    assert representations(mpd.build_audio(resp, audio_codec='mp4a', remove_similar=True), 'audio') == \
+        [['140'], ['139']]
+
+
+def test_remove_similar_keeps_surround_next_to_stereo():
+    formats = FORMATS + [fmt(328, 'audio/mp4; codecs="ec-3"', audioChannels=6)]
+    resp = {'streamingData': {'adaptiveFormats': formats}}
+    kept = representations(mpd.build(resp, remove_similar=True), 'audio')
+    assert ['328'] in kept and ['251'] in kept and ['140'] not in kept
