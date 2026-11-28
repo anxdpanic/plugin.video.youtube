@@ -598,7 +598,7 @@ msgid "Proxy"
 msgstr ""
 
 msgctxt "#30207"
-msgid "Send everything the add-on fetches from the internet (YouTube, sign-in, subtitles, SponsorBlock) through a proxy, for example where YouTube is blocked. Video itself is fetched by InputStream Adaptive, which only uses Kodi's own proxy (Settings > System > Internet access)."
+msgid "Send everything the add-on fetches from the internet (YouTube, sign-in, subtitles, SponsorBlock, and video unless turned off below) through a proxy, for example where YouTube is blocked."
 msgstr ""
 
 msgctxt "#30208"
@@ -637,3 +637,10 @@ msgctxt "#30216"
 msgid "Leave empty when the proxy needs no sign-in."
 msgstr ""
 
+msgctxt "#30217"
+msgid "Send video through the proxy"
+msgstr ""
+
+msgctxt "#30218"
+msgid "Video is played by InputStream Adaptive, which can't use an add-on's proxy, so the add-on's background service fetches it through the proxy and passes it on. Turn off if video plays fine without the proxy: passing it on takes some of the device's processor."
+msgstr ""

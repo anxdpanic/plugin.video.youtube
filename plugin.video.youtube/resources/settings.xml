@@ -418,6 +418,16 @@
                         <hidden>true</hidden>
                     </control>
                 </setting>
+                <setting id="proxy_video" type="boolean" label="30217" help="30218">
+                    <level>2</level>
+                    <default>true</default>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="!is" setting="proxy_type">0</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
     </section>

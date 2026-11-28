@@ -6,6 +6,7 @@ HTTP proxies use urllib's own support (CONNECT for https). Stock Kodi's Python h
 SOCKS5 connections are opened here (RFC 1928, with RFC 1929 username/password sign-in) and urllib's
 connections are given those sockets. The target's host name is sent to the SOCKS proxy rather than
 looked up here, so a blocked or poisoned local DNS doesn't matter."""
+import base64
 import collections
 import http.client
 import socket
@@ -47,6 +48,21 @@ def opener(proxy):
     # An empty ProxyHandler keeps urllib from also applying proxies named in the environment.
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _SocksHTTPHandler(proxy),
                                        _SocksHTTPSHandler(proxy))
+
+
+def https_connection(proxy, host, port=443, timeout=None):
+    """An http.client connection to https://host:port through `proxy`, which can be kept open and reused
+    for one request after another (the video relay does, so each byte range doesn't pay for a new
+    proxy handshake and TLS)."""
+    if proxy.kind == SOCKS5:
+        return _SocksHTTPSConnection(host, port, timeout=timeout, proxy=proxy)
+    connection = http.client.HTTPSConnection(proxy.host, proxy.port, timeout=timeout)
+    headers = {}
+    if proxy.username:
+        credentials = ('%s:%s' % (proxy.username, proxy.password)).encode('utf-8')
+        headers['Proxy-Authorization'] = 'Basic ' + base64.b64encode(credentials).decode('ascii')
+    connection.set_tunnel(host, port, headers=headers)
+    return connection
 
 
 def _http_url(proxy):

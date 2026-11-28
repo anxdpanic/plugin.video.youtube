@@ -28,6 +28,7 @@ from . import (
     parser,
     playback,
     qr,
+    relay,
     sponsorblock,
 )
 from .innertube import InnerTube, InnerTubeError
@@ -324,6 +325,14 @@ def _stream_item(path, mime, ua, live):
     if live:
         li.setProperty(ISA + '.play_timeshift_buffer', 'true')
     return li
+
+
+def _relayed(address, video_id):
+    """YouTube's HLS address, or the service's relay address for it when video goes through the proxy."""
+    port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
+    if port and relay.enabled():
+        return relay.url(address, port, video_id)
+    return address
 
 
 def _cap_resolution(li):
@@ -1021,7 +1030,7 @@ class Plugin(pages.Pages):
                 return path, DASH_MIME
         hls = resp.get('streamingData', {}).get('hlsManifestUrl')
         if hls:
-            return hls, HLS_MIME
+            return _relayed(hls, video_id), HLS_MIME
         return None, None
 
     def _chosen_source(self, video_id, resp, ua, live):
@@ -1036,7 +1045,7 @@ class Plugin(pages.Pages):
                 index = _select_quality([quality_label(height, fps, bitrate=rate) for height, fps, _, rate in options])
                 if index < 0:
                     return False, None
-                path = self._serve_hls(video_id, hls.keep_variant(playlist, url, options[index][2]))
+                path = self._serve_hls(video_id, hls.keep_variant(playlist, url, options[index][2]), url)
                 if path:
                     return path, HLS_MIME
         else:
@@ -1065,12 +1074,15 @@ class Plugin(pages.Pages):
         return body.decode('utf-8', 'replace')
 
     @staticmethod
-    def _serve_hls(video_id, playlist):
-        """Write an HLS master playlist for the local server and return its URL, or None without the server."""
+    def _serve_hls(video_id, playlist, base_url):
+        """Write an HLS master playlist for the local server and return its URL, or None without the server.
+        `base_url` is where the playlist came from, for its relative addresses."""
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         if not port:
             kodi.log('manifest server not running, playing every quality')
             return None
+        if relay.enabled():
+            playlist = relay.rewrite_playlist(playlist, base_url, port)
         with open(kodi.temp_file('%s.m3u8' % video_id), 'w', encoding='utf-8') as handle:
             handle.write(playlist)
         return 'http://127.0.0.1:%s/hls/%s.m3u8' % (port, video_id)
@@ -1092,6 +1104,8 @@ class Plugin(pages.Pages):
         if not port:
             kodi.log('manifest server not running, falling back to HLS')
             return None
+        if relay.enabled():
+            manifest = relay.rewrite_mpd(manifest, port)
         with open(kodi.temp_file('%s.mpd' % video_id), 'w', encoding='utf-8') as handle:
             handle.write(manifest)
         return 'http://127.0.0.1:%s/mpd/%s.mpd' % (port, video_id)
