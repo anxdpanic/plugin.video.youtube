@@ -216,10 +216,6 @@ msgctxt "#30104"
 msgid "Related videos"
 msgstr ""
 
-msgctxt "#30105"
-msgid "Full details"
-msgstr ""
-
 msgctxt "#30106"
 msgid "Pin to main menu"
 msgstr ""

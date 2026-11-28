@@ -105,8 +105,8 @@ def channel_of(item):
 
 
 def video_plot(item, known, threshold):
-    """The info panel's text, laid out like Full details: channel, subscribers, age, views and likes,
-    then status, then the description."""
+    """The info panel's text: channel, subscribers, age, views and likes, then status, then the
+    description."""
     known = known or {}
     lines = [' • '.join(x for x in _plot_facts(item, known) if x), ' • '.join(_plot_status(item, threshold))]
     if known.get('d'):
@@ -462,7 +462,6 @@ def _video_menu(item, video_id, channel_id, signed_in=False):
         menu.append((kodi.string(30103), 'Container.Update(%s)' % url_for(
             'browse', id=channel_id, title=item['channel'])))
     menu.append((kodi.string(30104), 'Container.Update(%s)' % url_for('related', v=video_id)))
-    menu.append((kodi.string(30105), 'RunPlugin(%s)' % url_for('details', v=video_id)))
     if not item['live'] and not item['short']:
         menu.append((kodi.string(30139), 'RunPlugin(%s)' % url_for('chapters', v=video_id)))
     if signed_in and not item.get('upcoming'):
@@ -1287,17 +1286,10 @@ class Plugin(pages.Pages):
             player.play(url_for('play', v=video_id, t='%.3f' % start), li)
 
     def details(self):
+        """The info dialog for a channel or playlist page's header. Videos use Kodi's own Information,
+        whose list item already carries the watch page's details."""
         if self.params.get('header'):
             self._header_details(json.loads(self.params['header']))
-            return
-        video_id = self.params['v']
-        info = parser.video_details(*self._fetch_details(video_id))
-        info['video_id'] = info['video_id'] or video_id
-        li = xbmcgui.ListItem(info['title'], offscreen=True)
-        self._apply_details(li, info)
-        li.setPath(url_for('play', v=video_id))
-        li.setProperty('IsPlayable', 'true')
-        xbmcgui.Dialog().info(li)
 
     def _header_details(self, header):
         li = xbmcgui.ListItem(header['title'], offscreen=True)
@@ -1310,19 +1302,6 @@ class Plugin(pages.Pages):
         if self.params.get('list'):
             li.setPath(url_for('play_playlist', list=self.params['list']))
         xbmcgui.Dialog().info(li)
-
-    def _fetch_details(self, video_id):
-        """(player response, watch page) for a video, behind a busy dialog. The player response only
-        adds details (duration, tags), so the dialog still opens when YouTube refuses it."""
-        xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
-        try:
-            try:
-                player_resp, _ = self.api.player(video_id)
-            except InnerTubeError:
-                player_resp = None
-            return player_resp or {}, self.api.watch_page(video_id)
-        finally:
-            xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
 
     def tv_interface(self):
         from .tv import open_window
