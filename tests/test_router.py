@@ -407,6 +407,24 @@ def test_channel_rows_pointing_back_at_the_channel_open_the_row(monkeypatch):
     assert urls[1] == router.url_for('browse', id='VLPLx', title='A playlist')
 
 
+
+def test_rows_with_a_page_of_their_own_can_be_pinned(monkeypatch):
+    """Library's Liked videos and Watch later rows open their own page, so they can go in the main menu;
+    a row that only lists its own items can't."""
+    def shelf(title, endpoint):
+        return {'title': title, 'items': [video(title[:11].ljust(11, 'x'))], 'continuation': None,
+                'shorts': False, 'endpoint': endpoint}
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        shelf('Liked videos', {'type': 'browse', 'browse_id': 'VLLL', 'params': None}),
+        shelf('Featured', None)]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=FElibrary').dispatch()
+    liked, featured = (li for _, li, _ in xbmcplugin.ITEMS)
+    pin = router.url_for('pin', id='VLLL', title='Liked videos')
+    assert liked.context_menu == [('str30106', 'RunPlugin(%s)' % pin)]
+    assert featured.context_menu == []
+
 def playlist_items(monkeypatch, ids):
     items = []
     for video_id in ids:
