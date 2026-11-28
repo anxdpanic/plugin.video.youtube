@@ -18,7 +18,7 @@ import urllib.request
 
 import xbmcgui
 
-from . import broker, kodi
+from . import broker, kodi, proxy
 
 FOREGROUND, BACKGROUND = broker.FOREGROUND, broker.BACKGROUND
 PORT_PROPERTY = 'youtube.port'
@@ -86,7 +86,7 @@ def send(url, data=None, headers=None, method=None, timeout=20):
     headers.setdefault('Accept-Encoding', 'gzip')
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _open(req, timeout) as resp:
             body = resp.read()
             if resp.headers.get('Content-Encoding') == 'gzip':
                 body = gzip.decompress(body)
@@ -104,6 +104,14 @@ def send(url, data=None, headers=None, method=None, timeout=20):
         # No HTTP response at all (DNS, refused, timed out): status 0 so callers can tell.
         kodi.log('network error for %s: %s' % (url.split('?')[0], exc))
         raise HTTPError(0, b'', url) from exc
+
+
+def _open(req, timeout):
+    """Open the request through the proxy in the settings, when there is one."""
+    configured = proxy.configured()
+    if configured is None:
+        return urllib.request.urlopen(req, timeout=timeout)
+    return proxy.opener(configured).open(req, timeout=timeout)
 
 
 def _via_service(port, url, data, headers, method, timeout, priority):

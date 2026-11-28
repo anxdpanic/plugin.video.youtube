@@ -588,3 +588,52 @@ msgstr ""
 msgctxt "#30204"
 msgid "New uploads"
 msgstr ""
+
+msgctxt "#30205"
+msgid "Network"
+msgstr ""
+
+msgctxt "#30206"
+msgid "Proxy"
+msgstr ""
+
+msgctxt "#30207"
+msgid "Send everything the add-on fetches from the internet (YouTube, sign-in, subtitles, SponsorBlock) through a proxy, for example where YouTube is blocked. Video itself is fetched by InputStream Adaptive, which only uses Kodi's own proxy (Settings > System > Internet access)."
+msgstr ""
+
+msgctxt "#30208"
+msgid "None"
+msgstr ""
+
+msgctxt "#30209"
+msgid "HTTP"
+msgstr ""
+
+msgctxt "#30210"
+msgid "SOCKS5"
+msgstr ""
+
+msgctxt "#30211"
+msgid "Proxy server"
+msgstr ""
+
+msgctxt "#30212"
+msgid "The proxy's host name or IP address. With SOCKS5, YouTube's addresses are looked up by the proxy."
+msgstr ""
+
+msgctxt "#30213"
+msgid "Proxy port"
+msgstr ""
+
+msgctxt "#30214"
+msgid "Proxy username"
+msgstr ""
+
+msgctxt "#30215"
+msgid "Proxy password"
+msgstr ""
+
+msgctxt "#30216"
+msgid "Leave empty when the proxy needs no sign-in."
+msgstr ""
+
