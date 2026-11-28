@@ -32,8 +32,8 @@ def test_video_plot_lists_info_then_description(english):
     assert plots[1] == 'Chan • 2 days ago • 1,234,567 watching\nstr30127\nExtra line'
 
 
-def test_video_plot_leads_like_full_details():
-    """Channel • subscribers • age • views • likes, as Full details shows it."""
+def test_video_plot_leads_with_facts():
+    """Channel • subscribers • age • views • likes, then the description."""
     descriptions.Descriptions().remember_details({
         'video_id': 'aaaaaaaaaaa', 'plot': 'Watch page text.', 'date': '2023-05-01',
         'subscribers': '1.2M subscribers', 'likes': '456789', 'published': '3 years ago'})
