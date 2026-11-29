@@ -30,6 +30,7 @@ class ListItem:
         self.properties = {}
         self.context_menu = []
         self.tag = InfoTagVideo()
+        self.has_video_tag = False  # Kodi only gives the item a video info tag once it is asked for
         self.mime = None
         self.datetime = ''
 
@@ -49,6 +50,7 @@ class ListItem:
         self.context_menu.extend(items)
 
     def getVideoInfoTag(self):  # noqa: N802
+        self.has_video_tag = True
         return self.tag
 
     def setPath(self, path):  # noqa: N802

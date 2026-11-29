@@ -344,6 +344,16 @@ def test_window_entries_are_folders_for_shortcut_pickers(monkeypatch):
     assert folders[router.url_for('accounts')] is True
 
 
+def test_window_entries_are_not_video_items(monkeypatch):
+    """Kodi offers Mark as watched, Play and Queue on a non-folder item that has a video info tag (#1554)."""
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    run('').dispatch()
+    items = {url: li for url, li, _ in xbmcplugin.ITEMS}
+    for url in (router.url_for('tv'), router.url_for('accounts')):
+        assert not items[url].has_video_tag
+        assert items[url].getProperty('IsPlayable') != 'true'
+
+
 def test_accounts_entry_can_be_hidden(monkeypatch):
     xbmcaddon.SETTINGS['show_accounts'] = False
     monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())

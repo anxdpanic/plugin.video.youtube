@@ -659,9 +659,8 @@ class Plugin(pages.Pages):
     def _add_accounts_entry(self):
         _, account = auth.active_account()
         li = xbmcgui.ListItem(kodi.string(30108), offscreen=True)
+        # No video info tag: on a non-folder it makes Kodi treat the entry as a video (Mark as watched, Play).
         li.setLabel2(account.get('name') or '' if account else kodi.string(30123))
-        li.getVideoInfoTag().setPlot(kodi.formatted(30112, account.get('name') or '') if account
-                                     else kodi.string(30123))
         relay.set_art(li, {'icon': icons.media('user.png'), 'thumb': icons.media('user.png')})
         # Only opens a dialog: as a folder its failed listing made Kodi leave the add-on (and re-run it on Back).
         self._add(url_for('accounts'), li, self._browsed_from_outside())
