@@ -820,3 +820,11 @@ msgstr ""
 msgctxt "#30263"
 msgid "Couldn't change Watch later"
 msgstr ""
+
+msgctxt "#30264"
+msgid "Show channel and video fanart"
+msgstr ""
+
+msgctxt "#30265"
+msgid "Use channel banners and video pictures as the background of listed videos, channels and playlists. Turn off to keep the add-on's own fanart; channel banners are then not looked up."
+msgstr ""

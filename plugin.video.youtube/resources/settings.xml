@@ -107,6 +107,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="content_fanart" type="boolean" label="30264" help="30265">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="image_quality" type="integer" label="30178" help="30179">
                     <level>0</level>
                     <default>2</default>
