@@ -221,6 +221,24 @@ def test_flattened_search_keeps_next_page_and_rows_open_as_searches(monkeypatch)
     assert run('')._state()['search_history'] == ['cats']
 
 
+
+def test_search_lists_results_with_side_rows_as_folders(monkeypatch):
+    """With rows as folders (the default), the results still list directly; Shorts opens from a folder."""
+    results = {'title': 'Search results for cats', 'items': [video('aaaaaaaaaaa')], 'continuation': 'MORE',
+               'shorts': False, 'endpoint': None}
+    shorts = {'title': 'Shorts', 'items': [video('sssssssssss', short=True)], 'continuation': None,
+              'shorts': True, 'endpoint': None}
+    page = {'header': None, 'tabs': [], 'shelves': [shorts, results], 'continuation': None}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+
+    run('search', '?q=cats').dispatch()
+    urls = [u for u, _, _ in xbmcplugin.ITEMS]
+    assert urls[0].startswith(router.url_for('shelf')) and xbmcplugin.ITEMS[0][2]  # the Shorts folder
+    assert xbmcplugin.ITEMS[0][1].properties.get('SpecialSort') == 'top'
+    assert urls[1:] == [router.url_for('play', v='aaaaaaaaaaa'),
+                        router.url_for('page', ep='search', ctoken='MORE', n=2)]
+
 def feed_page():
     def shelf(title, ids, shorts=False):
         return {'title': title, 'items': [video(i, short=shorts) for i in ids], 'continuation': None,
