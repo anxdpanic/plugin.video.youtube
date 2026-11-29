@@ -450,8 +450,8 @@ def test_rows_with_a_page_of_their_own_can_be_pinned(monkeypatch):
     run('browse', '?id=FElibrary').dispatch()
     liked, featured = (li for _, li, _ in xbmcplugin.ITEMS)
     pin = router.url_for('pin', id='VLLL', title='Liked videos')
-    assert liked.context_menu == [('str30106', 'RunPlugin(%s)' % pin)]
-    assert featured.context_menu == []
+    assert liked.context_menu == [('str30106', 'RunPlugin(%s)' % pin), router._refresh_entry()]
+    assert featured.context_menu == [router._refresh_entry()]
 
 def playlist_items(monkeypatch, ids):
     items = []
@@ -984,3 +984,21 @@ def test_related_videos_load_several_pages_as_one_list(monkeypatch):
     urls = [u for u, _, _ in xbmcplugin.ITEMS]
     assert sum('/play/' in u for u in urls) == 6 * router.RELATED_PAGES
     assert urls[-1] == router.url_for('related', v='abcdefghijk', ctoken='T6', n=2)
+
+
+def test_every_listed_item_offers_refresh_which_reloads_from_youtube(monkeypatch):
+    """Pages are cached for a while, so Refresh drops the cache before reloading the listing."""
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        {'title': '', 'items': [video('aaaaaaaaaaa')], 'continuation': 'MORE', 'shorts': False, 'endpoint': None}]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=FEsubscriptions').dispatch()
+    assert len(xbmcplugin.ITEMS) == 2  # the video and Next page
+    assert all(li.context_menu[-1] == ('str30272', 'RunPlugin(%s)' % router.url_for('refresh'))
+               for _, li, _ in xbmcplugin.ITEMS)
+
+    pruned, builtins = [], []
+    monkeypatch.setattr(router.kodi.Cache, 'prune', lambda max_age=86400: pruned.append(max_age))
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    run('refresh').dispatch()
+    assert pruned == [0] and builtins == ['Container.Refresh']

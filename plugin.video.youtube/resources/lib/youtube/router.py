@@ -520,6 +520,11 @@ def subscription_entry(channel_id, name, subscribed):
     return kodi.string(30266), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name)
 
 
+def _refresh_entry():
+    """'Refresh', on every listed item: loads the listing again from YouTube."""
+    return kodi.string(30272), 'RunPlugin(%s)' % url_for('refresh')
+
+
 def _watch_later_entry(video_id, remove=False):
     """'Save to Watch later', or 'Remove from Watch later' for a video listed in it."""
     if remove:
@@ -563,6 +568,7 @@ ROUTES = {
     'chapters': 'chapters',
     'rate': 'rate',
     'watch_later': 'watch_later',
+    'refresh': 'refresh',
     'subscribe': 'subscribe',
     'pin': 'pin',
     'unpin': 'unpin',
@@ -632,7 +638,10 @@ class Plugin(pages.Pages):
         xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), message,
                                       xbmcgui.NOTIFICATION_ERROR if error else xbmcgui.NOTIFICATION_INFO, 4000)
 
-    def _add(self, url, li, folder):
+    def _add(self, url, li, folder, menu=()):
+        """List an item with its context menu and Refresh. The menu is set in one call: Kodi numbers the
+        entries of each call from the first, so a second call would write over the first call's."""
+        li.addContextMenuItems(list(menu) + [_refresh_entry()])
         xbmcplugin.addDirectoryItem(self.handle, url, li, isFolder=folder)
 
     def root(self):
@@ -695,10 +704,9 @@ class Plugin(pages.Pages):
             menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
                 'pin', id=entry['id'], title=entry['title'], thumb=entry.get('thumb'))))
         menu.append((kodi.string(30011), 'RunPlugin(%s)' % url_for('menu/customise')))
-        li.addContextMenuItems(menu)
         # Shorts starts playback rather than listing anything: as a folder its failed listing made Kodi
         # leave the add-on, so run it as a script.
-        self._add(url, li, entry['id'] != 'shorts')
+        self._add(url, li, entry['id'] != 'shorts', menu)
 
     def _maybe_whos_watching(self):
         if not kodi.setting_bool('whos_watching') or not auth.accounts():
@@ -950,18 +958,19 @@ class Plugin(pages.Pages):
         tag.setPlot('\n'.join('• ' + i['title'] for i in shelf['items'][:12]))
         endpoint = shelf.get('endpoint') or {}
         page = _shelf_page(desc, shelf)
+        menu = []
         if page:
             browse_id, params = page
             url = url_for('browse', id=browse_id, params=params, title=title)
             # A row with a page of its own (Library's Liked videos, Watch later, History) can go in the main menu,
             # without a picture: its first video's says nothing about the row, and the menu has icons for these.
-            li.addContextMenuItems([(kodi.string(30106), 'RunPlugin(%s)' % url_for(
-                'pin', id=browse_id, params=params, title=title))])
+            menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
+                'pin', id=browse_id, params=params, title=title)))
         elif endpoint.get('type') == 'search' and endpoint.get('query'):
             url = url_for('search', q=endpoint['query'], params=endpoint.get('params'))
         else:
             url = url_for('shelf', src=json.dumps(desc, sort_keys=True), i=index)
-        self._add(url, li, True)
+        self._add(url, li, True, menu)
 
     def _add_header(self, header, playlist_id=None):
         li = xbmcgui.ListItem('[B]%s[/B]' % header['title'], offscreen=True)
@@ -1063,9 +1072,9 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
-        li.addContextMenuItems(_video_menu(item, video_id, channel_id, self._signed_in(),
-                                           self.params.get('id') == 'VL' + WATCH_LATER, self._subscribed()))
-        self._add(url_for('play', v=video_id), li, False)
+        menu = _video_menu(item, video_id, channel_id, self._signed_in(),
+                           self.params.get('id') == 'VL' + WATCH_LATER, self._subscribed())
+        self._add(url_for('play', v=video_id), li, False, menu)
 
     def _add_folder_item(self, item):
         url = _folder_url(item)
@@ -1078,10 +1087,7 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        menu = _folder_menu(item, self._subscribed())
-        if menu:
-            li.addContextMenuItems(menu)
-        self._add(url, li, True)
+        self._add(url, li, True, _folder_menu(item, self._subscribed()))
 
     def search(self):
         query = self.params.get('q')
@@ -1098,8 +1104,8 @@ class Plugin(pages.Pages):
         for past in self._searches():
             li = xbmcgui.ListItem(past, offscreen=True)
             relay.set_art(li, {'icon': icons.media('search.png'), 'thumb': icons.media('search.png')})
-            li.addContextMenuItems([(kodi.string(30128), 'RunPlugin(%s)' % url_for('search/remove', q=past))])
-            self._add(url_for('search', q=past), li, True)
+            self._add(url_for('search', q=past), li, True,
+                      [(kodi.string(30128), 'RunPlugin(%s)' % url_for('search/remove', q=past))])
         self._add_sort_methods(_sort_methods([], False))
         self._end()
 
@@ -1372,6 +1378,11 @@ class Plugin(pages.Pages):
     def rate(self):
         """Rate in a video's context menu."""
         rating.from_menu(self.params['v'], self.api)
+
+    def refresh(self):
+        """Load the listing again from YouTube: pages are cached for a while, so drop the cache first."""
+        kodi.Cache.prune(0)
+        xbmc.executebuiltin('Container.Refresh')
 
     def watch_later(self):
         """Save a video to Watch later, or take it off with remove=1 (and show Watch later without it)."""

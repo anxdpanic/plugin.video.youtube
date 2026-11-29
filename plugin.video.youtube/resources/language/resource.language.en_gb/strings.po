@@ -852,3 +852,7 @@ msgstr ""
 msgctxt "#30271"
 msgid "Unsubscribe from %s?"
 msgstr ""
+
+msgctxt "#30272"
+msgid "Refresh"
+msgstr ""
