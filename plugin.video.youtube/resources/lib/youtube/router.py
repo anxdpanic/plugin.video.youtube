@@ -31,6 +31,7 @@ from . import (
     rating,
     relay,
     sponsorblock,
+    watchlater,
 )
 from .innertube import WATCH_LATER, InnerTube, InnerTubeError
 
@@ -1072,9 +1073,9 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
-        menu = _video_menu(item, video_id, channel_id, self._signed_in(),
-                           self.params.get('id') == 'VL' + WATCH_LATER, self._subscribed())
-        self._add(url_for('play', v=video_id), li, False, menu)
+        in_watch_later = self.params.get('id') == 'VL' + WATCH_LATER
+        menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed())
+        self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
     def _add_folder_item(self, item):
         url = _folder_url(item)
@@ -1156,8 +1157,9 @@ class Plugin(pages.Pages):
             li.setProperty('StartOffset', self.params['t'])
             playback.request(video_id, self.params['t'])
         report = kodi.setting_bool('report_history')
-        if self.api.signed_in() and (report or rating.enabled()):
-            history.publish(video_id, path, report=report)
+        watch_later = bool(self.params.get('wl')) and watchlater.wanted()
+        if self.api.signed_in() and (report or rating.enabled() or watch_later):
+            history.publish(video_id, path, report=report, watch_later=watch_later)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def _wants_audio_only(self, live):
@@ -1302,7 +1304,7 @@ class Plugin(pages.Pages):
         start = self.params.get('v')
         _order_videos(videos, self.params.get('order'), start)
         position = next((i for i, video in enumerate(videos) if video[0] == start), 0)
-        self._play_videos(videos, position)
+        self._play_videos(videos, position, watch_later=playlist_id == WATCH_LATER)
 
     def _playlist_videos(self, playlist_id):
         """A playlist's video tiles. Mixes (RD...) have no playlist page; they come from the watch page."""
@@ -1321,8 +1323,9 @@ class Plugin(pages.Pages):
         self._play_videos((video_id, video_id, thumb) for video_id, thumb in videos)
 
     @staticmethod
-    def _play_videos(videos, position=0):
-        """Play (video_id, title, thumb) entries as Kodi's video playlist, from the one at `position`."""
+    def _play_videos(videos, position=0, watch_later=False):
+        """Play (video_id, title, thumb) entries as Kodi's video playlist, from the one at `position`
+        (watch_later: they are Watch later's, so watched ones can be taken off it)."""
         playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
         playlist.clear()
         for video_id, title, thumb in videos:
@@ -1330,7 +1333,7 @@ class Plugin(pages.Pages):
             relay.set_art(li, {'thumb': thumb, 'icon': thumb})
             li.getVideoInfoTag().setTitle(title)
             li.setProperty('IsPlayable', 'true')
-            playlist.add(url_for('play', v=video_id), li)
+            playlist.add(url_for('play', v=video_id, wl=1 if watch_later else None), li)
         xbmc.Player().play(playlist, startpos=position)
 
     def _apply_details(self, li, info):

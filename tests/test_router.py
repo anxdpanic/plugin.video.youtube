@@ -1002,3 +1002,46 @@ def test_every_listed_item_offers_refresh_which_reloads_from_youtube(monkeypatch
     monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
     run('refresh').dispatch()
     assert pruned == [0] and builtins == ['Container.Refresh']
+
+
+def test_videos_from_watch_later_play_flagged_for_removal_once_watched(monkeypatch):
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        {'title': '', 'items': [video('aaaaaaaaaaa')], 'continuation': None, 'shorts': False, 'endpoint': None}]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=VLWL').dispatch()
+    assert xbmcplugin.ITEMS[-1][0] == router.url_for('play', v='aaaaaaaaaaa', wl=1)
+    xbmcplugin.reset()
+    run('browse', '?id=VLPLx').dispatch()
+    assert xbmcplugin.ITEMS[-1][0] == router.url_for('play', v='aaaaaaaaaaa')
+
+    # Play all of Watch later queues them flagged too.
+    playlist_items(monkeypatch, ['a', 'b'])
+    router.Plugin(['plugin://plugin.video.youtube/play_playlist', '1', '?list=WL']).dispatch()
+    queue = [url for url, _ in xbmc.Player.PLAYED[-1].items]
+    assert queue == [router.url_for('play', v=v, wl=1) for v in 'ab']
+
+
+@pytest.mark.parametrize('setting, flagged, expected', [(True, True, True), (False, True, False),
+                                                         (True, False, False)])
+def test_play_tells_the_service_it_came_from_watch_later(monkeypatch, setting, flagged, expected):
+    from test_mpd import FORMATS
+
+    from resources.lib.youtube import history
+
+    class SignedIn(PlayerApi):
+        def signed_in(self):
+            return True
+    xbmcaddon.SETTINGS.update(report_history=True, watch_later_remove_watched=setting)
+    published = []
+    monkeypatch.setattr(history, 'publish', lambda *args, **kwargs: published.append(kwargs))
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    plugin = run('play', '?v=abcdefghijk' + ('&wl=1' if flagged else ''))
+    plugin.api = SignedIn({'streamingData': {'adaptiveFormats': FORMATS},
+                           'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}})
+    from resources.lib.youtube import http
+    monkeypatch.setattr(http, 'request', lambda url, headers=None, **kwargs: (_ for _ in ()).throw(
+        http.HTTPError(0, b'', url)))
+    plugin.play()
+    assert published == [{'report': True, 'watch_later': expected}]
+

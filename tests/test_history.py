@@ -108,3 +108,40 @@ def test_something_else_playing_stops_the_video(monkeypatch):
     monkeypatch.setattr(xbmc.Player, 'PLAYING', 'smb://nas/movie.mkv')
     tracker.onAVStarted()
     assert stopped == ['abcdefghijk'] and tracker.playing is None
+
+
+def test_progress_counts_as_watched_past_the_threshold_or_at_the_end():
+    assert history.Progress(300.0, 250.0).watched()  # 83% with the default 80
+    assert not history.Progress(300.0, 200.0).watched()
+    assert not history.Progress(0.0, 200.0).watched()  # length unknown
+    ended = history.Progress(300.0, 10.0)
+    ended.ended = True
+    assert ended.watched()
+
+
+def test_tracker_reports_videos_played_from_watch_later_once_watched(monkeypatch):
+    monkeypatch.setattr(history.threading, 'Thread', lambda target, args, name: type(
+        'T', (), {'daemon': False, 'start': lambda self: None})())
+    watched = []
+    tracker = history.Tracker(stats=lambda video_id: None, watched=watched.append)
+    path = 'http://127.0.0.1:1/mpd/abcdefghijk.mpd'
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', path)
+    monkeypatch.setattr(xbmc.Player, 'TOTAL', 300.0)
+
+    def play_to(position, watch_later=True, ended=False):
+        monkeypatch.setattr(xbmc.Player, 'TIME', 0.0)
+        history.publish('abcdefghijk', path, watch_later=watch_later)
+        tracker.onAVStarted()
+        monkeypatch.setattr(xbmc.Player, 'TIME', position)
+        tracker.tick()
+        if ended:
+            tracker.onPlayBackEnded()
+        else:
+            tracker.onPlayBackStopped()
+
+    play_to(100.0)  # stopped a third of the way in
+    play_to(290.0, watch_later=False)  # watched, but not played from Watch later
+    assert watched == []
+    play_to(290.0)
+    play_to(50.0, ended=True)  # Kodi ended it (played to the end)
+    assert watched == ['abcdefghijk', 'abcdefghijk']

@@ -46,6 +46,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="watch_later_remove_watched" type="boolean" label="30273" help="30274">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="rate_after_playback" type="boolean" label="30241" help="30242">
                     <level>0</level>
                     <default>false</default>
