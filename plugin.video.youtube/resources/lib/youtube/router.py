@@ -838,7 +838,9 @@ class Plugin(pages.Pages):
             self._add_channels_folder([t for t in tabs if not t.get('selected')], browse_id, desc.get('params'))
         shelves = self._listing_shelves(desc, page)
         if pages.is_feed(browse_id):
-            shelves = self._feed_rows(desc, page, shelves)
+            shelves = self._main_rows(desc, page, pages.split_feed(shelves))
+        elif desc['ep'] == 'search':
+            shelves = self._main_rows(desc, page, pages.split_search(shelves))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
         if not tabs and not shelves and not page['header']:
             self._notify(self._empty_message(page, browse_id))
@@ -862,15 +864,16 @@ class Plugin(pages.Pages):
         li.setProperty('SpecialSort', 'top')
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True)
 
-    def _feed_rows(self, desc, page, shelves):
-        """A feed's own rows, to list as one list of the newest uploads. Its side rows (Most relevant,
-        Shorts) become folders next to the channels folder, on the first page only."""
-        feed, side = pages.split_feed(shelves)
+    def _main_rows(self, desc, page, split):
+        """The rows to list as one list (a feed's newest uploads, search results), from split =
+        (main rows, side rows). The side rows (Most relevant, Shorts) become folders at the top, on the
+        first page only."""
+        main, side = split
         if not desc.get('ctoken'):
             visible = pages.visible_shelves(page)
             for shelf in side:
                 self._add_shelf_folder(desc, visible.index(shelf), shelf, top=True)
-        return feed
+        return main
 
     @staticmethod
     def _listing_shelves(desc, page):

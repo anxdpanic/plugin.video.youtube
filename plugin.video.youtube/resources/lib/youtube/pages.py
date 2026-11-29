@@ -53,6 +53,14 @@ def split_feed(shelves):
     return feed, side
 
 
+def split_search(shelves):
+    """(results, side rows) of a search page: the row of results, which is the one that pages (else the
+    first row), and the rows beside it such as Shorts, Recently uploaded and Shows, each in page order."""
+    paged = [s for s in shelves if s['continuation']]
+    results = paged[:1] if len(paged) == 1 else shelves[:1]
+    return results, [s for s in shelves if s not in results]
+
+
 def paged_token(shelves, page):
     """The token that continues these rows as one list: the one row that pages, else the page's own."""
     paged = [s for s in shelves if s['continuation']]
