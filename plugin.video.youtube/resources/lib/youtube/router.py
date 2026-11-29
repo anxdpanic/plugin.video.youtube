@@ -258,7 +258,9 @@ def _related_batch(page):
     return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
-def _folder_menu(item):
+def _folder_menu(item, subscribed=None):
+    """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids) for
+    channels, Play all for playlists."""
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     menu = []
@@ -266,6 +268,8 @@ def _folder_menu(item):
         menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
             'pin', id=browse_id or item.get('id'), params=target.get('params'), title=item['title'],
             thumb=item.get('thumb'))))
+        if subscribed is not None and browse_id.startswith('UC'):
+            menu.append(subscription_entry(browse_id, item['title'], browse_id in subscribed))
     if item['kind'] == 'playlist':
         playlist_id = browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
         menu.append((kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id)))
@@ -484,10 +488,11 @@ def _other_mode_entry(video_id):
     return other_mode_label(), 'RunPlugin(%s)' % url_for('play_as', v=video_id, mode=other_mode())
 
 
-def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False):
+def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None):
     """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
-    setting), its channel, related videos, details,
-    chapters, and rating it and saving it to (or, listed there, removing it from) Watch later when signed in."""
+    setting), its channel, related videos, details, chapters, and when signed in: rating it, saving it to
+    (or, listed there, removing it from) Watch later, and subscribing to its channel or unsubscribing
+    (`subscribed` is the account's channel ids)."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
@@ -503,7 +508,16 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
         menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
     if signed_in:
         menu.append(_watch_later_entry(video_id, in_watch_later))
+    if signed_in and channel_id and subscribed is not None:
+        menu.append(subscription_entry(channel_id, item['channel'], channel_id in subscribed))
     return menu
+
+
+def subscription_entry(channel_id, name, subscribed):
+    """'Subscribe', or 'Unsubscribe' for a channel the account already subscribes to."""
+    if subscribed:
+        return kodi.string(30267), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name, remove=1)
+    return kodi.string(30266), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name)
 
 
 def _watch_later_entry(video_id, remove=False):
@@ -549,6 +563,7 @@ ROUTES = {
     'chapters': 'chapters',
     'rate': 'rate',
     'watch_later': 'watch_later',
+    'subscribe': 'subscribe',
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
@@ -577,6 +592,7 @@ class Plugin(pages.Pages):
         self.dated = False  # a listed video's upload date is known, so sorting by date means something
         self.descriptions = descriptions.Descriptions()
         self.signed_in = None  # read when first needed (see _signed_in)
+        self.subscriptions = None  # the account's channel ids, read when first needed (see _subscribed)
         self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
     def dispatch(self):
@@ -589,7 +605,7 @@ class Plugin(pages.Pages):
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
-                    'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'maintenance': 'what'}
+                    'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'subscribe': 'id', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1046,7 +1062,7 @@ class Plugin(pages.Pages):
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
         li.addContextMenuItems(_video_menu(item, video_id, channel_id, self._signed_in(),
-                                           self.params.get('id') == 'VL' + WATCH_LATER))
+                                           self.params.get('id') == 'VL' + WATCH_LATER, self._subscribed()))
         self._add(url_for('play', v=video_id), li, False)
 
     def _add_folder_item(self, item):
@@ -1060,7 +1076,7 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        menu = _folder_menu(item)
+        menu = _folder_menu(item, self._subscribed())
         if menu:
             li.addContextMenuItems(menu)
         self._add(url, li, True)
@@ -1322,6 +1338,34 @@ class Plugin(pages.Pages):
         if self.signed_in is None:
             self.signed_in = self.api.signed_in()
         return self.signed_in
+
+    def _subscribed(self):
+        """The account's channel ids, read once per listing; None when signed out (no Subscribe items)."""
+        if self.subscriptions is None and self._signed_in():
+            try:
+                self.subscriptions = self.subscribed()
+            except (InnerTubeError, http.HTTPError) as exc:
+                kodi.log('no subscriptions for the menus: %s' % exc)
+                self.subscriptions = set()
+        return self.subscriptions
+
+    def subscribe(self):
+        """Subscribe to a channel, or unsubscribe with remove=1 after asking."""
+        channel_id, name, remove = self.params['id'], self.params.get('name') or '', bool(self.params.get('remove'))
+        if remove and not xbmcgui.Dialog().yesno(kodi.ADDON.getAddonInfo('name'), kodi.formatted(30271, name)):
+            return
+        try:
+            if remove:
+                self.api.unsubscribe(channel_id)
+            else:
+                self.api.subscribe(channel_id)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log_error('could not change the subscription to %s: %s' % (channel_id, exc))
+            self._notify(kodi.string(30270), error=True)
+            return
+        self._notify(kodi.formatted(30269 if remove else 30268, name))
+        kodi.Cache.prune(0)  # the cached subscriptions (for the menus) and Subscriptions page are out of date
+        xbmc.executebuiltin('Container.Refresh')
 
     def rate(self):
         """Rate in a video's context menu."""

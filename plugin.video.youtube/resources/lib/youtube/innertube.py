@@ -261,6 +261,14 @@ class InnerTube:
             body['params'] = params
         return self._post(RATE_ENDPOINTS[status], body, TV)
 
+    def subscribe(self, channel_id):
+        """Subscribe the signed-in account to a channel, as the TV app's Subscribe button does. The button
+        also sends params, but they only record where it was pressed (channel page or watch page)."""
+        return self._post('subscription/subscribe', {'channelIds': [channel_id]}, TV)
+
+    def unsubscribe(self, channel_id):
+        return self._post('subscription/unsubscribe', {'channelIds': [channel_id]}, TV)
+
     def add_to_playlist(self, playlist_id, video_id):
         """Add a video to one of the signed-in account's playlists (WATCH_LATER for Watch later)."""
         return self._edit_playlist(playlist_id, {'action': 'ACTION_ADD_VIDEO', 'addedVideoId': video_id})

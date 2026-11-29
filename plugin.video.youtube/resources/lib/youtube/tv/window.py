@@ -475,11 +475,19 @@ class TVWindow(xbmcgui.WindowXML):
         if channel_id and channel_id != (self.screen.desc.get('id') if self.screen else None):
             choices.append((kodi.string(30103),
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
+        if channel_id and auth.active_account()[0]:
+            choices.append(self._subscription_choice(channel_id, item['channel'] or item['title']))
         if not choices:
             return
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
         if choice >= 0:
             self._guarded(choices[choice][1])
+
+    def _subscription_choice(self, channel_id, name):
+        """Subscribe or Unsubscribe, run by the plugin so it asks, says what it did and drops the cached
+        subscriptions."""
+        label, action = router.subscription_entry(channel_id, name, channel_id in self.pages.subscribed())
+        return label, lambda: xbmc.executebuiltin(action)
 
     def _describe_soon(self):
         """Read the watch pages of the shown rows' videos in the background, then fill in their details."""
