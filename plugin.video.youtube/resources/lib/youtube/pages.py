@@ -134,6 +134,17 @@ class Pages:
             kodi.Cache.set(key, entries)
         return entries
 
+    def subscribed(self):
+        """Ids of the channels the signed-in account subscribes to. The Subscriptions page has a tab for
+        each (the TV guide lists none); only the ids are kept, for as long as the guide."""
+        key = 'subscriptions:' + self._account_key()
+        ids = kodi.Cache.get(key, GUIDE_TTL)
+        if ids is None:
+            page = parser.parse_page(self.fetch({'ep': 'browse', 'id': 'FEsubscriptions'}))
+            ids = [tab['channel_id'] for tab in page['tabs'] if tab.get('channel_id')]
+            kodi.Cache.set(key, ids)
+        return set(ids)
+
     def menu_entries(self, include_hidden=False):
         """Sidebar entries after the user's customisation (order, hidden, pinned channels)."""
         state = self._state().get('menu', {})

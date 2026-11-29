@@ -850,6 +850,62 @@ def test_watch_later_edits_the_wl_playlist(monkeypatch, query, action):
     assert sent == [('browse/edit_playlist', {'playlistId': 'WL', 'actions': [action]})]
 
 
+def test_subscribe_is_offered_for_the_channel_when_signed_in():
+    item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C'}
+    channel = 'UCaaaaaaaaaaaaaaaaaaaaaa'
+    subscribe = 'RunPlugin(%s)' % router.url_for('subscribe', id=channel, name='C')
+    unsubscribe = 'RunPlugin(%s)' % router.url_for('subscribe', id=channel, name='C', remove=1)
+    assert subscribe not in [a for _, a in router._video_menu(item, 'abcdefghijk', channel)]
+    assert router._video_menu(item, 'abcdefghijk', channel, signed_in=True, subscribed=set())[-1][1] == subscribe
+    assert router._video_menu(item, 'abcdefghijk', channel, signed_in=True,
+                              subscribed={channel})[-1][1] == unsubscribe
+
+
+def test_channel_tiles_offer_subscribe_when_signed_in():
+    channel = 'UCaaaaaaaaaaaaaaaaaaaaaa'
+    tile = {'kind': 'channel', 'title': 'C', 'target': {'type': 'browse', 'browse_id': channel}}
+    labels = [label for label, _ in router._folder_menu(tile)]
+    assert 'str30266' not in labels and 'str30267' not in labels
+    assert router._folder_menu(tile, set())[-1][1] == 'RunPlugin(%s)' % router.url_for(
+        'subscribe', id=channel, name='C')
+    assert router._folder_menu(tile, {channel})[-1][0] == 'str30267'
+
+
+def test_subscriptions_come_from_the_subscriptions_pages_channel_tabs(monkeypatch):
+    from resources.lib.youtube import kodi, pages
+    kodi.Cache.prune(0)
+    fetched = []
+    monkeypatch.setattr(pages.Pages, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or {})
+    monkeypatch.setattr(pages.parser, 'parse_page', lambda resp: {'tabs': [
+        {'title': 'All', 'channel_id': ''}, {'title': 'C', 'channel_id': 'UCaaaaaaaaaaaaaaaaaaaaaa'}]})
+    p = pages.Pages(router.InnerTube())
+    assert p.subscribed() == {'UCaaaaaaaaaaaaaaaaaaaaaa'}
+    assert p.subscribed() == {'UCaaaaaaaaaaaaaaaaaaaaaa'}  # kept: the big page is read once
+    assert fetched == [{'ep': 'browse', 'id': 'FEsubscriptions'}]
+
+
+@pytest.mark.parametrize('query, endpoint', [
+    ('?id=UCaaaaaaaaaaaaaaaaaaaaaa&name=C', 'subscription/subscribe'),
+    ('?id=UCaaaaaaaaaaaaaaaaaaaaaa&name=C&remove=1', 'subscription/unsubscribe'),
+])
+def test_subscribe_sends_the_channel(monkeypatch, query, endpoint):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        (endpoint, body)) or {})
+    monkeypatch.setattr(xbmcgui.Dialog, 'yesno', lambda self, *args, **kwargs: True)
+    run('subscribe', query).dispatch()
+    assert sent == [(endpoint, {'channelIds': ['UCaaaaaaaaaaaaaaaaaaaaaa']})]
+
+
+def test_unsubscribe_asks_first(monkeypatch):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        endpoint) or {})
+    monkeypatch.setattr(xbmcgui.Dialog, 'yesno', lambda self, *args, **kwargs: False)
+    run('subscribe', '?id=UCaaaaaaaaaaaaaaaaaaaaaa&name=C&remove=1').dispatch()
+    assert sent == []
+
+
 def test_play_as_plays_the_listed_url_so_the_resume_point_is_shared(monkeypatch):
     """Kodi keeps a resume point per play URL; audio or video, the video plays its listed URL from where it
     was left off, and the way to play it goes beside it."""

@@ -828,3 +828,27 @@ msgstr ""
 msgctxt "#30265"
 msgid "Use channel banners and video pictures as the background of listed videos, channels and playlists. Turn off to keep the add-on's own fanart; channel banners are then not looked up."
 msgstr ""
+
+msgctxt "#30266"
+msgid "Subscribe"
+msgstr ""
+
+msgctxt "#30267"
+msgid "Unsubscribe"
+msgstr ""
+
+msgctxt "#30268"
+msgid "Subscribed to %s"
+msgstr ""
+
+msgctxt "#30269"
+msgid "Unsubscribed from %s"
+msgstr ""
+
+msgctxt "#30270"
+msgid "Couldn't change the subscription"
+msgstr ""
+
+msgctxt "#30271"
+msgid "Unsubscribe from %s?"
+msgstr ""
