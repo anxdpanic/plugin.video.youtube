@@ -47,7 +47,12 @@ class ListItem:
         return self.properties.get(key, '')
 
     def addContextMenuItems(self, items):  # noqa: N802
-        self.context_menu.extend(items)
+        # As Kodi does: each call numbers its entries from the first, writing over an earlier call's.
+        for index, item in enumerate(items):
+            if index < len(self.context_menu):
+                self.context_menu[index] = item
+            else:
+                self.context_menu.append(item)
 
     def getVideoInfoTag(self):  # noqa: N802
         self.has_video_tag = True
