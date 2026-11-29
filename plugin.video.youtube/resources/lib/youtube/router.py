@@ -573,6 +573,7 @@ class Plugin(pages.Pages):
         super().__init__(InnerTube())
         self.banners = art.Banners()
         self.fanart = ''  # a channel page's banner, for everything listed on it
+        self.show_fanart = kodi.setting_bool('content_fanart')
         self.dated = False  # a listed video's upload date is known, so sorting by date means something
         self.descriptions = descriptions.Descriptions()
         self.signed_in = None  # read when first needed (see _signed_in)
@@ -925,7 +926,7 @@ class Plugin(pages.Pages):
             li.setProperty('SpecialSort', 'top')
         first = shelf['items'][0]
         art = first.get('thumb') or 'DefaultFolder.png'
-        relay.set_art(li, {'icon': 'DefaultFolder.png', 'thumb': art, 'fanart': self.fanart or art})
+        self._set_art(li, {'icon': 'DefaultFolder.png', 'thumb': art, 'fanart': self.fanart or art})
         tag = li.getVideoInfoTag()
         tag.setTitle(title)
         tag.setPlot('\n'.join('• ' + i['title'] for i in shelf['items'][:12]))
@@ -951,7 +952,7 @@ class Plugin(pages.Pages):
         tag.setPlot('\n\n'.join(line for line in header['plot_lines'] if line))
         art = {'thumb': header.get('thumb'), 'icon': header.get('thumb'),
                'fanart': header.get('fanart') or header.get('thumb')}
-        relay.set_art(li, {k: v for k, v in art.items() if v})
+        self._set_art(li, {k: v for k, v in art.items() if v})
         li.setProperty('SpecialSort', 'top')
         li.setProperty('IsPlayable', 'false')
         self._add(url_for('details', header=json.dumps({'title': header['title'], 'plot': tag.getPlot(),
@@ -983,13 +984,13 @@ class Plugin(pages.Pages):
             self._fetch_descriptions(items, hide_shorts)
         if banner_lookup:
             banner_lookup.join()
-        if not self.fanart:
+        if self.show_fanart and not self.fanart:
             self._fetch_banners_named_by_descriptions(items)
 
     def _start_banner_lookup(self, channels):
         """Look up unknown channels' banners in the background. Returns the thread, or None when there's
         nothing to look up or a channel page's own banner already covers everything."""
-        if self.fanart or not self.banners.unknown(channels):
+        if not self.show_fanart or self.fanart or not self.banners.unknown(channels):
             return None
         lookup = threading.Thread(target=self.banners.fetch_all, args=(channels,), name='youtube-art')
         lookup.start()
@@ -1010,6 +1011,12 @@ class Plugin(pages.Pages):
                  for item in items if item['kind'] == 'video' and not item.get('channel_id')]
         if self.banners.unknown(named):
             self.banners.fetch_all(named)
+
+    def _set_art(self, li, art):
+        """Set a listed item's art; without content fanart, the skin shows the add-on's own instead."""
+        if not self.show_fanart:
+            art = {kind: address for kind, address in art.items() if kind != 'fanart'}
+        relay.set_art(li, art)
 
     def _use_channel_fanart(self, browse_id, header):
         """On a channel's pages, its banner is the fanart for everything listed."""
@@ -1034,7 +1041,7 @@ class Plugin(pages.Pages):
         if uploaded:
             li.setDateTime(uploaded)  # what Kodi's Date sort orders by
             self.dated = True
-        relay.set_art(li, {'thumb': item['thumb'], 'icon': item['thumb'],
+        self._set_art(li, {'thumb': item['thumb'], 'icon': item['thumb'],
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
@@ -1051,7 +1058,7 @@ class Plugin(pages.Pages):
         tag.setTitle(item['title'])
         tag.setPlot(_folder_plot(item))
         thumb = item.get('thumb') or 'DefaultFolder.png'
-        relay.set_art(li, {'thumb': thumb, 'icon': thumb,
+        self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
         menu = _folder_menu(item)
         if menu:
@@ -1307,7 +1314,7 @@ class Plugin(pages.Pages):
         self.descriptions.remember_details(info)
         _set_details_tag(li.getVideoInfoTag(), info)
         thumb = 'https://i.ytimg.com/vi/%s/maxresdefault.jpg' % info['video_id'] if info['video_id'] else info['thumb']
-        relay.set_art(li, {'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
+        self._set_art(li, {'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
                    'fanart': self._channel_fanart(info.get('channel_id')) or thumb})
 
     def _signed_in(self):
@@ -1378,7 +1385,7 @@ class Plugin(pages.Pages):
         tag = li.getVideoInfoTag()
         tag.setTitle(header['title'])
         tag.setPlot(header['plot'])
-        relay.set_art(li, {k: v for k, v in (('thumb', header.get('thumb')), ('fanart', header.get('fanart'))) if v})
+        self._set_art(li, {k: v for k, v in (('thumb', header.get('thumb')), ('fanart', header.get('fanart'))) if v})
         # The info dialog always has a Play button; without a path it fails with "One or more items
         # failed to play". On a playlist or channel page it plays everything, like "Play all".
         if self.params.get('list'):

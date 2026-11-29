@@ -197,3 +197,22 @@ def test_a_failed_lookup_stays_queued():
 
     art.Backfill(refuse).tick()
     assert kodi.load_json(art.QUEUE, []) == ids
+
+
+def test_without_content_fanart_items_keep_the_add_on_fanart_and_banners_are_not_looked_up(monkeypatch):
+    import xbmcaddon
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'content_fanart', False)
+    looked_up = []
+    monkeypatch.setattr(art.Banners, 'fetch_all', lambda self, channel_ids, fetch=None: looked_up.append(channel_ids))
+    art.Banners().remember('UCcccccccccccccccccccccc', 'https://yt3/banner')
+    item = parser._item_base('video', 'A', 'https://i.ytimg.com/a.jpg', {'type': 'video', 'video_id': 'aaaaaaaaaaa'})
+    item.update(id='aaaaaaaaaaa', channel_id='UCcccccccccccccccccccccc', duration=10)
+    other = dict(item, id='bbbbbbbbbbb', target={'type': 'video', 'video_id': 'bbbbbbbbbbb'},
+                 channel_id='UCdddddddddddddddddddddd')
+    channel = parser._item_base('channel', 'C', 'https://yt3/c.jpg',
+                                {'type': 'browse', 'browse_id': 'UCdddddddddddddddddddddd'})
+    router.Plugin(['plugin://plugin.video.youtube/browse', '1', ''])._render_items([item, other, channel])
+    assert [li.art.get('fanart') for _, li, _ in xbmcplugin.ITEMS] == [None, None, None]
+    assert [li.art['thumb'] for _, li, _ in xbmcplugin.ITEMS] == [
+        'https://i.ytimg.com/a.jpg', 'https://i.ytimg.com/a.jpg', 'https://yt3/c.jpg']
+    assert looked_up == []
