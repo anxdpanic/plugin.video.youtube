@@ -61,6 +61,7 @@ class Player:
     PLAYING = ''  # file the stub reports as playing
     AUDIO_ONLY = False  # playing sound without video, as an audio-only manifest does
     TIME = 0.0
+    TOTAL = 0.0
     SEEKS = []
     PLAYED = []
     START_POSITIONS = []
@@ -80,6 +81,9 @@ class Player:
 
     def getTime(self):  # noqa: N802
         return Player.TIME
+
+    def getTotalTime(self):  # noqa: N802
+        return Player.TOTAL
 
     def seekTime(self, seconds):  # noqa: N802
         Player.SEEKS.append(seconds)

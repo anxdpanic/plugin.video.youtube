@@ -13,6 +13,7 @@ import xbmc
 import xbmcgui
 
 from . import auth, http, innertube, kodi
+from .tv import model
 
 PROPERTY = 'youtube.tracking'
 INTERVAL = 30
@@ -115,13 +116,17 @@ def _account_stats(video_id):
 class Tracker(xbmc.Player):
     """Lives in the service; watches Kodi's player for videos the plugin started."""
 
-    def __init__(self, stats=None, stopped=None):
+    def __init__(self, stats=None, stopped=None, watched=None):
         xbmc.Player.__init__(self)
         self.session = None
         self.paused = False
         self.playing = None  # the claimed playback, so a late answer for an old one is dropped
         self.stats = stats or _account_stats
         self.stopped = stopped  # stopped(video_id) once a claimed video stops (see rating.after_playback)
+        # watched(video_id, percent) once a claimed video stops (see watch_later.after_playback)
+        self.watched = watched
+        self.position = 0.0  # where the claimed video was last seen playing, and its length
+        self.total = 0.0
 
     def _claim(self):
         window = xbmcgui.Window(10000)
@@ -157,6 +162,9 @@ class Tracker(xbmc.Player):
         self._end_claimed()
         self.paused = False
         self.playing = claimed
+        self.position = self.total = 0.0
+        if claimed:
+            self._follow_progress()
         if claimed and claimed.get('report', True):
             thread = threading.Thread(target=self._begin, args=(claimed, self._time() or 0.0),
                                       name='youtube-history')
@@ -192,19 +200,33 @@ class Tracker(xbmc.Player):
         self._end_claimed()
 
     def onPlayBackEnded(self):  # noqa: N802
-        self._end_claimed()
+        self._end_claimed(ended=True)
 
     def onPlayBackError(self):  # noqa: N802
         self.finish()
 
-    def _end_claimed(self):
-        """Close the report of the video that was playing and tell the listener it stopped."""
+    def _end_claimed(self, ended=False):
+        """Close the report of the video that was playing and tell the listeners it stopped."""
         claimed = self.playing
+        # The player has let go of the video by now, so this is where it was last seen (see tick).
+        percent = 100 if ended else model.watched_percent(self.position, self.total)
         self.finish()
         if claimed and self.stopped:
             self.stopped(claimed['video_id'])
+        if claimed and self.watched:
+            self.watched(claimed['video_id'], percent)
+
+    def _follow_progress(self):
+        try:
+            position, total = self.getTime(), self.getTotalTime()
+        except RuntimeError:
+            return
+        if total > 0:
+            self.position, self.total = position, total
 
     def tick(self):
+        if self.playing and not self.paused and self.isPlaying():
+            self._follow_progress()
         if self.session and not self.paused and self.isPlaying():
             self.session.update(self._time())
 

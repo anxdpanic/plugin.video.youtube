@@ -856,3 +856,11 @@ msgstr ""
 msgctxt "#30272"
 msgid "Refresh"
 msgstr ""
+
+msgctxt "#30273"
+msgid "Remove from Watch later after watching"
+msgstr ""
+
+msgctxt "#30274"
+msgid "When signed in, take a video off Watch later once it stops playing past the watched threshold (Hide watched videos)."
+msgstr ""

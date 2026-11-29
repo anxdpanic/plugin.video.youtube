@@ -64,6 +64,11 @@
                     </dependencies>
                     <control type="toggle"/>
                 </setting>
+                <setting id="watch_later_autoremove" type="boolean" label="30273" help="30274">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
         <category id="menu" label="30010">
