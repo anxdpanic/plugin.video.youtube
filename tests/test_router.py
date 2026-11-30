@@ -436,6 +436,32 @@ def test_channel_rows_pointing_back_at_the_channel_open_the_row(monkeypatch):
 
 
 
+def test_channel_lists_its_videos_with_other_rows_as_folders_on_top(monkeypatch):
+    """A channel opens on its Videos row's videos; For You, Popular videos and Past live streams are folders above
+    them, and the Videos row's continuation pages on."""
+    def shelf(title, ids, endpoint=None, continuation=None):
+        return {'title': title, 'items': [video(i) for i in ids], 'continuation': continuation, 'shorts': False,
+                'endpoint': endpoint}
+    tab = {'type': 'browse', 'browse_id': 'UCchan'}
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        shelf('For You', ['foryouxxxxx']),
+        shelf('Popular videos', ['popularxxxx'], dict(tab, params='EgZ2aWRlb3MYASAAcAbyBg0KCzoEIgIIAqIBAggB')),
+        shelf('Videos', ['newestxxxxx', 'olderxxxxxx'], dict(tab, params='EgZ2aWRlb3MYAyAAcALyBg0KCzoEIgIIBKIBAggB'),
+              continuation='MORE'),
+        shelf('Past live streams', ['livexxxxxxx'], dict(tab, params='EgZ2aWRlb3MYAyACOARwAPIGCQoHegCiAQIIAQ=='))]}
+    xbmcaddon.SETTINGS['pages_per_listing'] = 1
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=UCchan').dispatch()
+    folders = [li.label for _, li, folder in xbmcplugin.ITEMS if folder and li.getProperty('SpecialSort') == 'top']
+    assert folders == ['For You', 'Popular videos', 'Past live streams']
+    videos = [urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['v'][0]
+              for url, _, folder in xbmcplugin.ITEMS if not folder]
+    assert videos == ['newestxxxxx', 'olderxxxxxx']
+    next_url = xbmcplugin.ITEMS[-1][0]
+    assert next_url.startswith(router.url_for('page')) and 'ctoken=MORE' in next_url
+
+
 def test_rows_with_a_page_of_their_own_can_be_pinned(monkeypatch):
     """Library's Liked videos and Watch later rows open their own page, so they can go in the main menu;
     a row that only lists its own items can't."""

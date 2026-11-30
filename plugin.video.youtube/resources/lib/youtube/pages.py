@@ -13,6 +13,9 @@ NO_WATCHED_FILTER = ('FEhistory', 'FElibrary', 'FEmy_youtube', 'FEplaylist_aggre
 # Pages whose untitled rows are one feed, newest first, cut into rows of three, with titled side rows
 # (Most relevant, Shorts) mixed in among them.
 FEEDS = ('FEsubscriptions',)
+# How a channel's Videos row points at its web Videos tab: the tab 'videos', newest first, uploads only.
+# Its Popular videos and Past live streams rows point at the same tab, sorted or filtered otherwise.
+VIDEOS_ROW_PARAMS = 'EgZ2aWRlb3MYAyAA'
 
 
 def watched_threshold():
@@ -59,6 +62,22 @@ def split_search(shelves):
     paged = [s for s in shelves if s['continuation']]
     results = paged[:1] if len(paged) == 1 else shelves[:1]
     return results, [s for s in shelves if s not in results]
+
+
+def videos_row(shelves, channel_id):
+    """A channel page's Videos row (its uploads, newest first), or None."""
+    for shelf in shelves:
+        endpoint = shelf.get('endpoint') or {}
+        if endpoint.get('browse_id') == channel_id and (endpoint.get('params') or '').startswith(VIDEOS_ROW_PARAMS):
+            return shelf
+    return None
+
+
+def split_channel(shelves, channel_id):
+    """(Videos row, side rows) of a channel page that has a Videos row: its uploads, and the rows
+    beside it such as For You, Shorts and Playlists, each in page order."""
+    videos = videos_row(shelves, channel_id)
+    return [videos], [s for s in shelves if s is not videos]
 
 
 def paged_token(shelves, page):

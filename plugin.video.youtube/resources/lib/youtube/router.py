@@ -851,6 +851,9 @@ class Plugin(pages.Pages):
             shelves = self._main_rows(desc, page, pages.split_feed(shelves))
         elif desc['ep'] == 'search':
             shelves = self._main_rows(desc, page, pages.split_search(shelves))
+        elif not desc.get('ctoken') and pages.videos_row(shelves, browse_id):
+            # A channel opens on its uploads, its other rows as folders above them.
+            shelves = self._main_rows(desc, page, pages.split_channel(shelves, browse_id))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
         if not tabs and not shelves and not page['header']:
             self._notify(self._empty_message(page, browse_id))
@@ -880,9 +883,9 @@ class Plugin(pages.Pages):
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True, menu)
 
     def _main_rows(self, desc, page, split):
-        """The rows to list as one list (a feed's newest uploads, search results), from split =
-        (main rows, side rows). The side rows (Most relevant, Shorts) become folders at the top, on the
-        first page only."""
+        """The rows to list as one list (a feed's newest uploads, search results, a channel's uploads),
+        from split = (main rows, side rows). The side rows (Most relevant, Shorts) become folders at the
+        top, on the first page only."""
         main, side = split
         if not desc.get('ctoken'):
             visible = pages.visible_shelves(page)
