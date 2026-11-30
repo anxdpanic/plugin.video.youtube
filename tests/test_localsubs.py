@@ -49,8 +49,13 @@ def test_reads_a_csv_given_as_bytes_with_a_bom():
     assert [c['id'] for c in localsubs.from_export(b'\xef\xbb\xbf' + CSV.encode())] == [A, B]
 
 
-def test_a_file_that_is_not_an_export_has_no_channels():
-    assert localsubs.from_export(b'\x00\x01 not a takeout') == []
+def test_a_text_file_that_is_not_an_export_has_no_channels():
+    assert localsubs.from_export(b'not, a, takeout\n') == []
+
+
+def test_a_binary_file_that_is_not_a_zip_is_an_error():
+    with pytest.raises(localsubs.ExportError):
+        localsubs.from_export(b'\x00\x01 not a takeout')
 
 
 def test_an_empty_file_is_an_error(tmp_path):

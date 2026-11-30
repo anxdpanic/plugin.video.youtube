@@ -69,6 +69,8 @@ def from_export(data):
     try:
         if zipfile.is_zipfile(io.BytesIO(data)):
             return from_zip(data)
+        if b'\x00' in data:  # a binary file: Python 3.9's csv refuses it, later ones read it as text
+            raise ExportError('neither a zip nor a CSV')
         return from_csv(data.decode('utf-8-sig', 'replace'))
     except (zipfile.BadZipFile, csv.Error, OSError, RuntimeError) as exc:  # RuntimeError: an encrypted zip
         raise ExportError(str(exc)) from exc
