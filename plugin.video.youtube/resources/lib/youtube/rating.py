@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
 """Rating videos for the signed-in account: Rate in a video's context menu, and Rate video after watching,
-which asks when a video the plugin started stops.
+which asks when a video the plugin started stops, once nothing else is playing.
 
 After playback it only asks about a video that has no rating yet, and only for a single video unless Rate
 videos in playlists is on too. The current rating and the like button's own parameters come from the TV
@@ -15,6 +15,10 @@ from . import http, innertube, kodi, parser
 
 # (status sent, its label in the dialog, what the notification says once it's saved)
 CHOICES = (('LIKE', 30245, 30247), ('DISLIKE', 30246, 30248), ('INDIFFERENT', 30250, 30251))
+# Ask once nothing has played for this long, so the dialog never covers a video that's playing: the
+# tracked video stops as soon as the next one starts, and a playlist takes a moment to move on.
+IDLE_SECONDS = 3
+ASKING = threading.Lock()  # one dialog at a time when several videos of a playlist are waiting
 
 
 def enabled():
@@ -93,8 +97,29 @@ def from_menu(video_id, api=None):
         notify(30252)
 
 
+def wait_until_idle(monitor=None, player=None):
+    """Wait until Kodi has played nothing for IDLE_SECONDS in a row, so a playlist's next video (or one the
+    user picked) has had time to start and finish first. False when Kodi is shutting down."""
+    monitor = monitor or xbmc.Monitor()
+    player = player or xbmc.Player()
+    idle = 0
+    while idle < IDLE_SECONDS:
+        idle = 0 if player.isPlaying() else idle + 1
+        if monitor.waitForAbort(1):
+            return False
+    return True
+
+
+def ask_when_idle(video_id):
+    """Ask about the video once nothing is playing, one video at a time."""
+    if not wait_until_idle():
+        return
+    with ASKING:
+        ask(video_id)
+
+
 def after_playback(video_id):
     """Called by the service when a video the plugin started stops. Asks in its own thread, so the player
-    callbacks aren't held up by the request or the dialog."""
+    callbacks aren't held up by the wait, the request or the dialog."""
     if wanted():
-        threading.Thread(target=ask, args=(video_id,), name='youtube-rating', daemon=True).start()
+        threading.Thread(target=ask_when_idle, args=(video_id,), name='youtube-rating', daemon=True).start()
