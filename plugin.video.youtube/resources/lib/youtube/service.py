@@ -16,7 +16,8 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from . import art, broker, history, http, kodi, migrate, playback, rating, relay, sponsorblock, watchlater
+from . import art, broker, history, http, kodi, migrate, playback, proxy, rating, relay, sponsorblock, watchlater
+from .innertube import InnerTubeError
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -30,6 +31,7 @@ HLS_PLAYLIST = re.compile(r'^/hls/([A-Za-z0-9_-]{11})\.m3u8$')
 SERVED = ((MANIFEST, '%s.mpd', 'application/dash+xml'),
           (HLS_PLAYLIST, '%s.m3u8', 'application/vnd.apple.mpegurl'))
 SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)\.(vtt|ttml)$')
+AVATAR = re.compile(r'^%s(UC[\w-]{22})$' % art.AVATAR_PATH)
 # Per subtitle format: (Content-Type, how a real track starts, the empty track sent instead of an error).
 SUBTITLE_REPLIES = {
     'vtt': ('text/vtt; charset=utf-8', (b'WEBVTT',), b'WEBVTT\n\n'),
@@ -70,6 +72,10 @@ class _Handler(BaseHTTPRequestHandler):
         if sub:
             self._reply(_subtitle(sub.group(1), int(sub.group(2)), sub.group(3)), SUBTITLE_REPLIES[sub.group(3)][0])
             return
+        avatar = AVATAR.match(path)
+        if avatar:
+            self._redirect_to_avatar(avatar.group(1))
+            return
         for pattern, name, content_type in SERVED:
             match = pattern.match(path)
             if match:
@@ -82,6 +88,24 @@ class _Handler(BaseHTTPRequestHandler):
             relay.serve(self, 'HEAD')
             return
         self.send_error(404)
+
+    def _redirect_to_avatar(self, channel_id):
+        """Send Kodi on to a channel's avatar, looked up now if it isn't known (see art.avatar_address)."""
+        try:
+            address = art.Banners().look_up_avatar(channel_id)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('no avatar for %s: %s' % (channel_id, exc))
+            self.send_error(503)
+            return
+        if not address:
+            self.send_error(404)
+            return
+        if proxy.configured():
+            address = relay.image(address, self.server.server_address[1])
+        self.send_response(302)
+        self.send_header('Location', address)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def _reply_file(self, path, content_type):
         if not os.path.isfile(path):

@@ -803,6 +803,13 @@ def channel_banner(resp):
     return (parse_page(resp).get('header') or {}).get('fanart', '')
 
 
+def channel_avatar(resp):
+    """The avatar from a channel page, the largest offered; '' when it has none."""
+    header = _find_renderer(resp, 'c4TabbedHeaderRenderer') or {}
+    url = best_thumb(header.get('avatar', {}).get('thumbnails'))
+    return url or (parse_page(resp).get('header') or {}).get('thumb', '')
+
+
 def description_text(node):
     """A description's text with its links in full: the runs show them shortened ("https://ex.com/a...")."""
     if not isinstance(node, dict) or 'runs' not in node:

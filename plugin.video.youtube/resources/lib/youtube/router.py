@@ -1097,7 +1097,7 @@ class Plugin(pages.Pages):
         if not (browse_id or '').startswith('UC'):
             return
         if header and header['kind'] == 'channel':
-            self.banners.remember(browse_id, header.get('fanart'))
+            self.banners.remember(browse_id, header.get('fanart'), header.get('thumb'))
         self.fanart = self.banners.get(browse_id)
 
     def _channel_fanart(self, channel_id):

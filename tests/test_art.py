@@ -58,7 +58,7 @@ def test_banners_are_looked_up_before_drawing(monkeypatch):
 
     def fetch_all(self, channel_ids, fetch=None):
         looked_up.append(list(channel_ids))
-        return REAL_FETCH_ALL(self, channel_ids, lambda c: 'https://yt3/%s' % c[-4:])
+        return REAL_FETCH_ALL(self, channel_ids, lambda c: {'banner': 'https://yt3/%s' % c[-4:], 'avatar': ''})
 
     monkeypatch.setattr(art.Banners, 'fetch_all', fetch_all)
     art.Banners().remember('UCcccccccccccccccccccccc', 'https://yt3/known')
@@ -76,7 +76,7 @@ def test_fetch_all_skips_known_channels_and_remembers_ones_without_a_banner():
     asked = []
     banners = art.Banners()
     found = REAL_FETCH_ALL(banners, ['UCaaaaaaaaaaaaaaaaaaaaaa', 'UCbbbbbbbbbbbbbbbbbbbbbb', 'not-a-channel'],
-                           lambda c: asked.append(c) or '')
+                           lambda c: asked.append(c) or {'banner': '', 'avatar': ''})
     assert asked == ['UCbbbbbbbbbbbbbbbbbbbbbb'] and found == 0
     assert art.Banners().unknown(['UCbbbbbbbbbbbbbbbbbbbbbb']) == []  # no banner, but not looked up again
 
@@ -115,8 +115,8 @@ def test_tiles_without_a_channel_take_it_from_the_watch_page(monkeypatch):
         return len(video_ids)
 
     monkeypatch.setattr(describe, 'fetch_all', fetch_all)
-    monkeypatch.setattr(art.Banners, 'fetch_all',
-                        lambda self, ids, fetch=None: REAL_FETCH_ALL(self, ids, lambda c: 'https://yt3/' + c[-4:]))
+    monkeypatch.setattr(art.Banners, 'fetch_all', lambda self, ids, fetch=None: REAL_FETCH_ALL(
+        self, ids, lambda c: {'banner': 'https://yt3/' + c[-4:], 'avatar': ''}))
     item = parser._item_base('video', 'A', 'https://i.ytimg.com/a.jpg', {'type': 'video', 'video_id': 'aaaaaaaaaaa'})
     item.update(id='aaaaaaaaaaa', channel_id='', duration=10)
     router.Plugin(['plugin://plugin.video.youtube/browse', '1', ''])._render_items([item])
@@ -141,7 +141,7 @@ def test_banners_remembered_small_are_given_at_full_width():
 def test_subscribed_channels_use_their_banner_as_fanart(monkeypatch):
     """Subscriptions > Channels: each channel's backdrop is its banner, as its videos' is."""
     def fetch_all(self, channel_ids, fetch=None):
-        return REAL_FETCH_ALL(self, channel_ids, lambda c: 'https://yt3/%s' % c[-4:])
+        return REAL_FETCH_ALL(self, channel_ids, lambda c: {'banner': 'https://yt3/%s' % c[-4:], 'avatar': ''})
 
     monkeypatch.setattr(art.Banners, 'fetch_all', fetch_all)
     tabs = [parser._item_base('channel', name, 'https://yt3/avatar-%s' % name,
@@ -162,7 +162,7 @@ def test_a_long_channel_list_looks_up_one_batch_and_queues_the_rest(monkeypatch)
 
     def fetch_all(self, channel_ids, fetch=None):
         asked.extend(channel_ids)
-        return REAL_FETCH_ALL(self, channel_ids, lambda c: 'https://yt3/' + c)
+        return REAL_FETCH_ALL(self, channel_ids, lambda c: {'banner': 'https://yt3/' + c, 'avatar': ''})
 
     monkeypatch.setattr(art.Banners, 'fetch_all', fetch_all)
     ids = _channel_ids(art.BATCH + 5)
@@ -177,13 +177,15 @@ def test_the_service_works_through_the_queue_a_few_at_a_time():
     ids = _channel_ids(art.PER_TICK * 2)
     art.queue_lookups(ids)
     fetched = []
-    backfill = art.Backfill(lambda c: fetched.append(c) or 'https://yt3/' + c)
+    backfill = art.Backfill(
+        lambda c: fetched.append(c) or {'banner': 'https://yt3/' + c, 'avatar': 'https://yt3/a' + c})
     backfill.tick()
     assert fetched == ids[:art.PER_TICK]
     assert kodi.load_json(art.QUEUE, []) == ids[art.PER_TICK:]
     backfill.tick()
     assert fetched == ids and kodi.load_json(art.QUEUE, []) == []
     assert art.Banners().get(ids[-1]) == 'https://yt3/' + ids[-1]
+    assert art.Banners().avatar(ids[-1]) == 'https://yt3/a' + ids[-1]
     backfill.tick()  # an empty queue: nothing to do
     assert len(fetched) == len(ids)
 
