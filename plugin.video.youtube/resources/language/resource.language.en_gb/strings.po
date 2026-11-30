@@ -864,3 +864,11 @@ msgstr ""
 msgctxt "#30274"
 msgid "When a video played from Watch later is watched, take it off Watch later. YouTube itself keeps watched videos there until they are removed."
 msgstr ""
+
+msgctxt "#30275"
+msgid "Include videos watched from anywhere"
+msgstr ""
+
+msgctxt "#30276"
+msgid "Also take a watched video off Watch later when it was played from another page (Subscriptions, search, a channel, the TV interface), once Watch later is found to hold it. Only its first pages are looked through."
+msgstr ""
