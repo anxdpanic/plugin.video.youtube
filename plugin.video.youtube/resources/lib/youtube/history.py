@@ -12,7 +12,7 @@ import urllib.parse
 import xbmc
 import xbmcgui
 
-from . import auth, http, innertube, kodi
+from . import auth, http, innertube, kodi, pages
 
 PROPERTY = 'youtube.tracking'
 INTERVAL = 30
@@ -100,11 +100,12 @@ def _send(url, ua):
     thread.start()
 
 
-def publish(video_id, path, report=True):
-    """From the plugin: tell the service which video it is about to play, and whether to report it to
-    history (the service also follows it to ask for a rating once it stops)."""
+def publish(video_id, path, report=True, watch_later=False):
+    """From the plugin: tell the service which video it is about to play, whether to report it to
+    history, and whether it was played from Watch later (the service also follows it to ask for a rating
+    once it stops, and to take it off Watch later once watched)."""
     xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'video_id': video_id, 'path': path,
-                                                            'report': report}))
+                                                            'report': report, 'watch_later': watch_later}))
 
 
 def _account_stats(video_id):
@@ -112,16 +113,38 @@ def _account_stats(video_id):
     return tracking_info(resp, innertube.TV['ua'])
 
 
+class Progress:
+    """How far the claimed video got, to tell once it stops whether it was watched."""
+
+    def __init__(self, length=0.0, position=None):
+        self.length = length or 0.0
+        self.position = position or 0.0
+        self.ended = False  # played to the end
+
+    def at(self, position):
+        if position is not None:
+            self.position = position
+
+    def watched(self):
+        """Played to the end, or past the watched percentage (as listings mark videos watched)."""
+        if self.ended:
+            return True
+        return bool(self.length) and self.position * 100.0 / self.length >= pages.watched_threshold()
+
+
 class Tracker(xbmc.Player):
     """Lives in the service; watches Kodi's player for videos the plugin started."""
 
-    def __init__(self, stats=None, stopped=None):
+    def __init__(self, stats=None, stopped=None, watched=None):
         xbmc.Player.__init__(self)
         self.session = None
         self.paused = False
         self.playing = None  # the claimed playback, so a late answer for an old one is dropped
         self.stats = stats or _account_stats
         self.stopped = stopped  # stopped(video_id) once a claimed video stops (see rating.after_playback)
+        # watched(video_id) once a claimed video played from Watch later stops watched (see watchlater)
+        self.watched = watched
+        self.progress = Progress()
 
     def _claim(self):
         window = xbmcgui.Window(10000)
@@ -147,6 +170,12 @@ class Tracker(xbmc.Player):
         except RuntimeError:
             return None
 
+    def _total_time(self):
+        try:
+            return self.getTotalTime()
+        except RuntimeError:
+            return 0.0
+
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         claimed = self._claim()
         if not claimed and self.playing and self._is_playing(self.playing):
@@ -157,6 +186,7 @@ class Tracker(xbmc.Player):
         self._end_claimed()
         self.paused = False
         self.playing = claimed
+        self.progress = Progress(self._total_time(), self._time())
         if claimed and claimed.get('report', True):
             thread = threading.Thread(target=self._begin, args=(claimed, self._time() or 0.0),
                                       name='youtube-history')
@@ -192,6 +222,7 @@ class Tracker(xbmc.Player):
         self._end_claimed()
 
     def onPlayBackEnded(self):  # noqa: N802
+        self.progress.ended = True
         self._end_claimed()
 
     def onPlayBackError(self):  # noqa: N802
@@ -203,10 +234,15 @@ class Tracker(xbmc.Player):
         self.finish()
         if claimed and self.stopped:
             self.stopped(claimed['video_id'])
+        if claimed and claimed.get('watch_later') and self.watched and self.progress.watched():
+            self.watched(claimed['video_id'])
 
     def tick(self):
-        if self.session and not self.paused and self.isPlaying():
-            self.session.update(self._time())
+        if self.playing and not self.paused and self.isPlaying():
+            position = self._time()
+            self.progress.at(position)
+            if self.session:
+                self.session.update(position)
 
     def finish(self):
         self.playing = None

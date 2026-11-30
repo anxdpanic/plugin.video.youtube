@@ -856,3 +856,11 @@ msgstr ""
 msgctxt "#30272"
 msgid "Refresh"
 msgstr ""
+
+msgctxt "#30273"
+msgid "Remove videos from Watch later after watching them"
+msgstr ""
+
+msgctxt "#30274"
+msgid "When a video played from Watch later is watched, take it off Watch later. YouTube itself keeps watched videos there until they are removed."
+msgstr ""
