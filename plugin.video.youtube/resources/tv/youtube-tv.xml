@@ -46,13 +46,14 @@
                 <height>302</height>
                 <texture colordiffuse="FF0B0F1A">@media@/fade_v.png</texture>
             </control>
-            <control type="textbox">
-                <!-- Kodi scrolls a long text by itself, half lines and all; show it from the top instead. -->
-                <autoscroll>false</autoscroll>
+            <control type="label">
+                <!-- One line, centred in the space above the details; a title too long for it scrolls. -->
                 <left>180</left>
                 <top>70</top>
                 <width>900</width>
                 <height>120</height>
+                <aligny>center</aligny>
+                <scroll>true</scroll>
                 <font>@font:hero_title@</font>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(200).ListItem.Label]</label>
