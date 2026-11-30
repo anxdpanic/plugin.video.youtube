@@ -212,3 +212,39 @@ def test_rate_is_in_the_video_menu_only_when_signed_in():
     rate = 'RunPlugin(plugin://plugin.video.youtube/rate/?v=abcdefghijk)'
     assert rate not in [action for _, action in signed_out]
     assert rate in [action for _, action in signed_in]
+
+
+class Playing:
+    """A player that reports these playing states in turn, and a monitor that counts its waits."""
+    def __init__(self, states, abort=False):
+        self.states = list(states)
+        self.abort = abort
+        self.waits = 0
+
+    def isPlaying(self):  # noqa: N802
+        return self.states.pop(0)
+
+    def waitForAbort(self, timeout=0):  # noqa: N802
+        self.waits += 1
+        return self.abort
+
+
+def test_waits_until_nothing_has_played_for_a_while():
+    # The next video starts after a second's gap, so the count starts again.
+    steps = Playing([True, False, True, False, False, False])
+    assert rating.wait_until_idle(steps, steps)
+    assert steps.waits == 6
+
+
+def test_stops_waiting_when_kodi_shuts_down():
+    steps = Playing([False], abort=True)
+    assert not rating.wait_until_idle(steps, steps)
+
+
+@pytest.mark.parametrize('idle', [True, False])
+def test_asks_only_once_nothing_is_playing(monkeypatch, idle):
+    asked = []
+    monkeypatch.setattr(rating, 'wait_until_idle', lambda: idle)
+    monkeypatch.setattr(rating, 'ask', asked.append)
+    rating.ask_when_idle('abcdefghijk')
+    assert asked == (['abcdefghijk'] if idle else [])
