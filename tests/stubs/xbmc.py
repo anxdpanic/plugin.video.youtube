@@ -27,6 +27,18 @@ def executebuiltin(command, wait=False):
     BUILTINS.append(command)
 
 
+RPC = []  # the JSON-RPC requests sent, decoded
+# method -> result to answer with: Kodi's own players only, unless a test adds some
+RPC_REPLIES = {'Player.GetPlayers': [{'name': 'VideoPlayer', 'type': 'video', 'playsvideo': True}]}
+
+
+def executeJSONRPC(request):  # noqa: N802
+    import json
+    call = json.loads(request)
+    RPC.append(call)
+    return json.dumps({'jsonrpc': '2.0', 'id': call.get('id'), 'result': RPC_REPLIES.get(call['method'], 'OK')})
+
+
 CONDITIONS = {'Window.IsMedia': True}  # browsed in the Videos window unless a test says otherwise
 
 
