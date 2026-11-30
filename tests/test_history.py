@@ -146,3 +146,28 @@ def test_tracker_reports_videos_played_from_watch_later_once_watched(monkeypatch
     play_to(50.0, ended=True)  # Kodi ended it (played to the end)
     play_to(290.0, watch_later='check')  # played from elsewhere, to be looked up in Watch later
     assert watched == [('abcdefghijk', True), ('abcdefghijk', True), ('abcdefghijk', 'check')]
+
+
+# The TV player's answer when YouTube won't give an account stats URLs (seen in a report, 2026-11-29).
+REFUSED = {'playabilityStatus': {
+    'status': 'UNPLAYABLE', 'reason': 'The page needs to be reloaded.',
+    'errorScreen': {'playerErrorMessageRenderer': {'subreason': {'simpleText': 'The YouTube app needs to restart.'}}}}}
+
+
+def test_refusal_names_the_status_and_reason():
+    assert history.refusal(REFUSED) == 'UNPLAYABLE (The page needs to be reloaded.)'
+    assert history.refusal(None) == 'None (None)'
+
+
+def test_account_stats_logs_why_there_are_none(monkeypatch):
+    logged = []
+    monkeypatch.setattr(history.kodi, 'log', logged.append)
+    monkeypatch.setattr(history.innertube.InnerTube, 'player_tracking', lambda self, video_id: REFUSED)
+    assert history._account_stats('abcdefghijk') is None
+    assert logged == ['no history stats for abcdefghijk: the TV player gave '
+                      'UNPLAYABLE (The page needs to be reloaded.)']
+
+    logged.clear()
+    monkeypatch.setattr(history.innertube.InnerTube, 'player_tracking', lambda self, video_id: resp())
+    assert history._account_stats('abcdefghijk')['length'] == 300
+    assert logged == []

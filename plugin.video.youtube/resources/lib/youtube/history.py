@@ -110,7 +110,17 @@ def publish(video_id, path, report=True, watch_later=False):
 
 def _account_stats(video_id):
     resp = innertube.InnerTube(priority=http.BACKGROUND).player_tracking(video_id)
-    return tracking_info(resp, innertube.TV['ua'])
+    info = tracking_info(resp, innertube.TV['ua'])
+    if info is None:
+        kodi.log('no history stats for %s: the TV player gave %s' % (video_id, refusal(resp)))
+    return info
+
+
+def refusal(player_resp):
+    """Why a player response came without stats URLs: its playability status and YouTube's reason. The
+    stats URLs carry the account (in their vm parameter), so no other response can stand in for them."""
+    status = (player_resp or {}).get('playabilityStatus', {})
+    return '%s (%s)' % (status.get('status'), innertube.unplayable_reason(status))
 
 
 class Progress:
