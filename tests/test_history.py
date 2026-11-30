@@ -123,7 +123,7 @@ def test_tracker_reports_videos_played_from_watch_later_once_watched(monkeypatch
     monkeypatch.setattr(history.threading, 'Thread', lambda target, args, name: type(
         'T', (), {'daemon': False, 'start': lambda self: None})())
     watched = []
-    tracker = history.Tracker(stats=lambda video_id: None, watched=watched.append)
+    tracker = history.Tracker(stats=lambda video_id: None, watched=lambda *args: watched.append(args))
     path = 'http://127.0.0.1:1/mpd/abcdefghijk.mpd'
     monkeypatch.setattr(xbmc.Player, 'PLAYING', path)
     monkeypatch.setattr(xbmc.Player, 'TOTAL', 300.0)
@@ -144,4 +144,5 @@ def test_tracker_reports_videos_played_from_watch_later_once_watched(monkeypatch
     assert watched == []
     play_to(290.0)
     play_to(50.0, ended=True)  # Kodi ended it (played to the end)
-    assert watched == ['abcdefghijk', 'abcdefghijk']
+    play_to(290.0, watch_later='check')  # played from elsewhere, to be looked up in Watch later
+    assert watched == [('abcdefghijk', True), ('abcdefghijk', True), ('abcdefghijk', 'check')]

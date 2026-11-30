@@ -1157,7 +1157,7 @@ class Plugin(pages.Pages):
             li.setProperty('StartOffset', self.params['t'])
             playback.request(video_id, self.params['t'])
         report = kodi.setting_bool('report_history')
-        watch_later = bool(self.params.get('wl')) and watchlater.wanted()
+        watch_later = watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
         xbmcplugin.setResolvedUrl(self.handle, True, li)

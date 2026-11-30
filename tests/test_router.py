@@ -1022,9 +1022,10 @@ def test_videos_from_watch_later_play_flagged_for_removal_once_watched(monkeypat
     assert queue == [router.url_for('play', v=v, wl=1) for v in 'ab']
 
 
-@pytest.mark.parametrize('setting, flagged, expected', [(True, True, True), (False, True, False),
-                                                         (True, False, False)])
-def test_play_tells_the_service_it_came_from_watch_later(monkeypatch, setting, flagged, expected):
+@pytest.mark.parametrize('setting, anywhere, flagged, expected', [
+    (True, False, True, True), (False, False, True, False), (True, False, False, False),
+    (True, True, False, 'check'), (True, True, True, True), (False, True, False, False)])
+def test_play_tells_the_service_it_came_from_watch_later(monkeypatch, setting, anywhere, flagged, expected):
     from test_mpd import FORMATS
 
     from resources.lib.youtube import history
@@ -1032,7 +1033,8 @@ def test_play_tells_the_service_it_came_from_watch_later(monkeypatch, setting, f
     class SignedIn(PlayerApi):
         def signed_in(self):
             return True
-    xbmcaddon.SETTINGS.update(report_history=True, watch_later_remove_watched=setting)
+    xbmcaddon.SETTINGS.update(report_history=True, watch_later_remove_watched=setting,
+                              watch_later_remove_anywhere=anywhere)
     published = []
     monkeypatch.setattr(history, 'publish', lambda *args, **kwargs: published.append(kwargs))
     monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')

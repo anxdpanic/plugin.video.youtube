@@ -102,8 +102,8 @@ def _send(url, ua):
 
 def publish(video_id, path, report=True, watch_later=False):
     """From the plugin: tell the service which video it is about to play, whether to report it to
-    history, and whether it was played from Watch later (the service also follows it to ask for a rating
-    once it stops, and to take it off Watch later once watched)."""
+    history, and whether to take it off Watch later once watched (watchlater.how: played from Watch later,
+    or to be looked up there first). The service also follows it to ask for a rating once it stops."""
     xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'video_id': video_id, 'path': path,
                                                             'report': report, 'watch_later': watch_later}))
 
@@ -142,7 +142,8 @@ class Tracker(xbmc.Player):
         self.playing = None  # the claimed playback, so a late answer for an old one is dropped
         self.stats = stats or _account_stats
         self.stopped = stopped  # stopped(video_id) once a claimed video stops (see rating.after_playback)
-        # watched(video_id) once a claimed video played from Watch later stops watched (see watchlater)
+        # watched(video_id, watch_later) once a claimed video published with watch_later stops watched,
+        # with that value (see watchlater.after_watching)
         self.watched = watched
         self.progress = Progress()
 
@@ -235,7 +236,7 @@ class Tracker(xbmc.Player):
         if claimed and self.stopped:
             self.stopped(claimed['video_id'])
         if claimed and claimed.get('watch_later') and self.watched and self.progress.watched():
-            self.watched(claimed['video_id'])
+            self.watched(claimed['video_id'], claimed['watch_later'])
 
     def tick(self):
         if self.playing and not self.paused and self.isPlaying():

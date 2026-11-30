@@ -51,6 +51,19 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="watch_later_remove_anywhere" type="boolean" label="30275" help="30276" parent="watch_later_remove_watched">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="watch_later_remove_watched" operator="is">true</condition>
+                        </dependency>
+                        <dependency type="visible">
+                            <condition setting="watch_later_remove_watched" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="rate_after_playback" type="boolean" label="30241" help="30242">
                     <level>0</level>
                     <default>false</default>

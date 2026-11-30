@@ -325,3 +325,20 @@ def test_window_draws_playback_under_its_background():
     # Kodi only presents video through a videowindow outside fullscreen: without one, playback stalls
     assert first.get('type') == 'videowindow' and first.findtext('visible') == 'Player.HasVideo'
     assert second.get('type') == 'image'
+
+
+def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
+    import xbmc
+
+    from resources.lib.youtube import router
+    from resources.lib.youtube.tv import window
+
+    builtins = []
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    win = window.TVWindow()
+    win.stack = [model.Screen({'ep': 'browse', 'id': 'VLWL'}, 'Watch later', lambda desc: page([]))]
+    win._play(video('aaaaaaaaaaa'))
+    win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
+    win._play(video('bbbbbbbbbbb'))
+    assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', wl=1),
+                        'PlayMedia(%s)' % router.url_for('play', v='bbbbbbbbbbb')]
