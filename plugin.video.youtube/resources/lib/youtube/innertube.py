@@ -359,7 +359,7 @@ class InnerTube:
                 resp, status = self._player_on(api, video_id, cpn, client)
                 if resp:
                     return resp, client
-        reason = _unplayable_reason(status)
+        reason = unplayable_reason(status)
         raise InnerTubeError(reason or 'unplayable', bot_check=_is_bot_check(status))
 
     def _player_on(self, api, video_id, cpn, client):
@@ -376,7 +376,7 @@ class InnerTube:
             kodi.log('player: %s ok (%d direct formats, hls=%s)'
                      % (client['key'], len(direct), bool(data.get('hlsManifestUrl'))))
             return resp, None
-        kodi.log('player: %s gave %s (%s)' % (client['key'], status.get('status'), _unplayable_reason(status)))
+        kodi.log('player: %s gave %s (%s)' % (client['key'], status.get('status'), unplayable_reason(status)))
         return None, status
 
 
@@ -393,7 +393,7 @@ def _player_body(video_id, cpn, client):
     return body
 
 
-def _unplayable_reason(status):
+def unplayable_reason(status):
     """YouTube's reason a player response has no streams, as plain text."""
     subreason = status.get('errorScreen', {}).get('playerErrorMessageRenderer', {}).get('subreason')
     return status.get('reason') or text(subreason) or status.get('status')
