@@ -3,7 +3,7 @@
 """Fetching YouTube's pages and the main menu, shared by the plugin's listings and the TV interface."""
 import json
 
-from . import auth, kodi, parser
+from . import auth, icons, kodi, parser
 from .innertube import InnerTube, InnerTubeError
 
 PAGE_TTL = 600
@@ -96,6 +96,12 @@ def continued_rows(page):
     return paged[:1] if len(paged) == 1 else shelves[:1]
 
 
+def local_subscriptions_entry():
+    """The main menu's Local subscriptions, after YouTube's own entries."""
+    return {'id': icons.LOCAL_SUBSCRIPTIONS, 'title': kodi.string(30283), 'thumb': '', 'target': {'type': 'local'},
+            'channel': False}
+
+
 def list_batch(page):
     """A continuation page as one list: its items and the token that continues them."""
     shelves = continued_rows(page)
@@ -176,7 +182,7 @@ class Pages:
         """Sidebar entries after the user's customisation (order, hidden, pinned channels)."""
         state = self._state().get('menu', {})
         guide = self.guide()
-        entries = [e for e in guide if not e['channel']]
+        entries = [e for e in guide if not e['channel']] + [local_subscriptions_entry()]
         channels = [e for e in guide if e['channel']]
         for pin in state.get('pinned', []):
             if not any(e['id'] == pin['id'] for e in entries):

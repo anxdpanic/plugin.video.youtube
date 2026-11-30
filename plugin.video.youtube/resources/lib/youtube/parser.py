@@ -184,6 +184,13 @@ def _item_base(kind, title, thumb='', target=None):
             'published': '', 'watched_pct': 0, 'short': False, 'live': False, 'upcoming': '', 'badges': []}
 
 
+def channel_item(channel_id, title, thumb=''):
+    """A channel tile for a channel known only by id and name (a local subscription)."""
+    item = _item_base('channel', title, thumb, {'type': 'browse', 'browse_id': channel_id})
+    item['id'] = channel_id
+    return item
+
+
 def _resolve_kind(kind, target):
     """The item kind from its content type, or from where it leads when the type is unknown."""
     if not kind:
@@ -801,6 +808,13 @@ def channel_banner(resp):
         if url:
             return url
     return (parse_page(resp).get('header') or {}).get('fanart', '')
+
+
+def channel_avatar(resp):
+    """The avatar from a channel page, the largest offered; '' when it has none."""
+    header = _find_renderer(resp, 'c4TabbedHeaderRenderer') or {}
+    url = best_thumb(header.get('avatar', {}).get('thumbnails'))
+    return url or (parse_page(resp).get('header') or {}).get('thumb', '')
 
 
 def description_text(node):

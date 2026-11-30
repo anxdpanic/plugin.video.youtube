@@ -22,6 +22,7 @@ from . import (
     http,
     icons,
     kodi,
+    localsubs,
     maintenance,
     mpd,
     pages,
@@ -259,9 +260,10 @@ def _related_batch(page):
     return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
-def _folder_menu(item, subscribed=None):
-    """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids) for
-    channels, Play all for playlists."""
+def _folder_menu(item, subscribed=None, local=None):
+    """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids, and
+    adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all for
+    playlists."""
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     menu = []
@@ -271,6 +273,8 @@ def _folder_menu(item, subscribed=None):
             thumb=item.get('thumb'))))
         if subscribed is not None and browse_id.startswith('UC'):
             menu.append(subscription_entry(browse_id, item['title'], browse_id in subscribed))
+        if local is not None and browse_id.startswith('UC'):
+            menu.append(local_subscription_entry(browse_id, item['title'], browse_id in local))
     if item['kind'] == 'playlist':
         playlist_id = browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
         menu.append((kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id)))
@@ -489,12 +493,14 @@ def _other_mode_entry(video_id):
     return other_mode_label(), 'RunPlugin(%s)' % url_for('play_as', v=video_id, mode=other_mode())
 
 
-def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None):
+def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None,
+                local=None):
     """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
     setting), its channel, related videos, details, chapters, and when signed in: rating it, saving it to
     (or, listed there, removing it from) Watch later, saving it to the account's playlists, removing it from
     the account's own playlist it's listed in, and subscribing to its channel or unsubscribing (`subscribed`
-    is the account's channel ids)."""
+    is the account's channel ids); then adding its channel to the local subscriptions or removing it
+    (`local` is their ids)."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
@@ -516,6 +522,8 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
         menu.append(remove_from_playlist_entry(entry))
     if signed_in and channel_id and subscribed is not None:
         menu.append(subscription_entry(channel_id, item['channel'], channel_id in subscribed))
+    if channel_id and local is not None:
+        menu.append(local_subscription_entry(channel_id, item['channel'], channel_id in local))
     return menu
 
 
@@ -524,6 +532,50 @@ def subscription_entry(channel_id, name, subscribed):
     if subscribed:
         return kodi.string(30267), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name, remove=1)
     return kodi.string(30266), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name)
+
+
+def local_subscription_entry(channel_id, name, listed):
+    """'Add to local subscriptions', or 'Remove from local subscriptions' for a channel already there."""
+    if listed:
+        return kodi.string(30291), 'RunPlugin(%s)' % url_for('local/remove', id=channel_id, name=name)
+    return kodi.string(30290), 'RunPlugin(%s)' % url_for('local/add', id=channel_id, name=name)
+
+
+def add_local_subscription(channel_id, name):
+    """Add a channel to the local subscriptions and say so."""
+    localsubs.add([{'id': channel_id, 'title': name or channel_id}])
+    _notify(kodi.formatted(30292, name))
+
+
+def remove_local_subscription(channel_id, name):
+    """Take a channel off the local subscriptions after asking. Returns whether it was taken off."""
+    if not xbmcgui.Dialog().yesno(kodi.ADDON.getAddonInfo('name'), kodi.formatted(30293, name)):
+        return False
+    localsubs.remove(channel_id)
+    return True
+
+
+def import_local_subscriptions():
+    """Ask for a Takeout export and add its channels to the local subscriptions. Returns how many were
+    added."""
+    path = xbmcgui.Dialog().browse(1, kodi.string(30286), 'files', '.zip|.csv')
+    if not path:
+        return 0
+    try:
+        found = localsubs.read_export(path)
+    except localsubs.ExportError as exc:
+        kodi.log_error('could not read %s as a Takeout export: %s' % (path, exc))
+        _notify(kodi.string(30289), error=True)
+        return 0
+    added = localsubs.add(found)
+    kodi.log('imported %d of the %d channels in %s' % (added, len(found), path))
+    _notify(kodi.formatted(30287, added) if added else kodi.string(30288))
+    return added
+
+
+def _notify(message, error=False):
+    xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), message,
+                                  xbmcgui.NOTIFICATION_ERROR if error else xbmcgui.NOTIFICATION_INFO, 4000)
 
 
 def _refresh_entry():
@@ -607,6 +659,10 @@ ROUTES = {
     'playlist/remove': 'playlist_remove',
     'refresh': 'refresh',
     'subscribe': 'subscribe',
+    'local': 'local_subscriptions',
+    'local/import': 'local_import',
+    'local/add': 'local_add',
+    'local/remove': 'local_remove',
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
@@ -636,6 +692,7 @@ class Plugin(pages.Pages):
         self.descriptions = descriptions.Descriptions()
         self.signed_in = None  # read when first needed (see _signed_in)
         self.subscriptions = None  # the account's channel ids, read when first needed (see _subscribed)
+        self.local_ids = None  # the local subscriptions' channel ids, read when first needed (see _local)
         self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
     def dispatch(self):
@@ -649,7 +706,7 @@ class Plugin(pages.Pages):
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v', 'playlist/remove': 'sv',
-                    'subscribe': 'id', 'maintenance': 'what'}
+                    'subscribe': 'id', 'local/add': 'id', 'local/remove': 'id', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -673,8 +730,7 @@ class Plugin(pages.Pages):
 
     @staticmethod
     def _notify(message, error=False):
-        xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), message,
-                                      xbmcgui.NOTIFICATION_ERROR if error else xbmcgui.NOTIFICATION_INFO, 4000)
+        _notify(message, error)
 
     def _add(self, url, li, folder, menu=()):
         """List an item with its context menu and Refresh. The menu is set in one call: Kodi numbers the
@@ -730,6 +786,9 @@ class Plugin(pages.Pages):
         elif target['type'] == 'browse':
             url = url_for('browse', id=target['browse_id'], params=target.get('params'), tabs=target.get('tabs'),
                           title=entry['title'])
+            default = 'DefaultFolder.png'
+        elif target['type'] == 'local':
+            url = url_for('local')
             default = 'DefaultFolder.png'
         else:
             return
@@ -1097,7 +1156,7 @@ class Plugin(pages.Pages):
         if not (browse_id or '').startswith('UC'):
             return
         if header and header['kind'] == 'channel':
-            self.banners.remember(browse_id, header.get('fanart'))
+            self.banners.remember(browse_id, header.get('fanart'), header.get('thumb'))
         self.fanart = self.banners.get(browse_id)
 
     def _channel_fanart(self, channel_id):
@@ -1120,7 +1179,8 @@ class Plugin(pages.Pages):
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
         in_watch_later = self.params.get('id') == 'VL' + WATCH_LATER
-        menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed())
+        menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
+                           self._local())
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
     def _add_folder_item(self, item):
@@ -1134,7 +1194,7 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        self._add(url, li, True, _folder_menu(item, self._subscribed()))
+        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local()))
 
     def search(self):
         query = self.params.get('q')
@@ -1405,6 +1465,40 @@ class Plugin(pages.Pages):
                 kodi.log('no subscriptions for the menus: %s' % exc)
                 self.subscriptions = set()
         return self.subscriptions
+
+    def _local(self):
+        """The local subscriptions' channel ids, read once per listing."""
+        if self.local_ids is None:
+            self.local_ids = localsubs.ids()
+        return self.local_ids
+
+    def local_subscriptions(self):
+        """Import at the top, then a folder per channel followed here, by name."""
+        self._add_import_item()
+        for channel in localsubs.channels():
+            self._add_folder_item(parser.channel_item(channel['id'], channel['title'],
+                                                      self.banners.avatar_address(channel['id'])))
+        self._finish_listing([{'kind': 'folder'}])
+
+    def _add_import_item(self):
+        li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30284), offscreen=True)
+        li.getVideoInfoTag().setPlot(kodi.string(30285))
+        relay.set_art(li, {'icon': icons.media('channels.png'), 'thumb': icons.media('channels.png')})
+        li.setProperty('SpecialSort', 'top')
+        # Not a folder: it only opens dialogs (see search/new).
+        self._add(url_for('local/import'), li, False)
+
+    def local_import(self):
+        if import_local_subscriptions():
+            xbmc.executebuiltin('Container.Refresh')
+
+    def local_add(self):
+        add_local_subscription(self.params['id'], self.params.get('name') or '')
+        xbmc.executebuiltin('Container.Refresh')
+
+    def local_remove(self):
+        if remove_local_subscription(self.params['id'], self.params.get('name') or ''):
+            xbmc.executebuiltin('Container.Refresh')
 
     def subscribe(self):
         """Subscribe to a channel, or unsubscribe with remove=1 after asking."""

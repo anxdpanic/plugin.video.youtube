@@ -14,7 +14,8 @@ ICONS = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media')
 # Guide entries by id, then by words in their icon type -> rail icon.
 ICON_BY_ID = {'search': 'search', 'shorts': 'shorts', 'FEwhat_to_watch': 'home', 'FEtopics': 'home',
               'FEsubscriptions': 'subscriptions', 'FElibrary': 'library', 'FEmy_youtube': 'library',
-              'FEhistory': 'history', icons.SUBSCRIBED_CHANNELS: 'subscriptions'}
+              'FEhistory': 'history', icons.SUBSCRIBED_CHANNELS: 'subscriptions',
+              icons.LOCAL_SUBSCRIPTIONS: 'subscriptions'}
 ICON_BY_TYPE = (('WHAT_TO_WATCH', 'home'), ('HOME', 'home'), ('SUBSCRIPTION', 'subscriptions'),
                 ('BOOKMARK', 'library'), ('LIBRARY', 'library'), ('HISTORY', 'history'), ('MUSIC', 'music'),
                 ('BROADCAST', 'podcasts'), ('PODCAST', 'podcasts'), ('GAMING', 'gaming'), ('NEWS', 'news'),

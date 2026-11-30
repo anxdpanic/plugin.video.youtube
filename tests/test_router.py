@@ -52,7 +52,7 @@ def test_menu_customisation_order_hidden_pinned_and_shorts(monkeypatch):
     plugin._save_state({'menu': {'order': ['FEtopics', 'search'], 'hidden': ['search'],
                                  'pinned': [{'id': 'UCpinned', 'title': 'Pinned', 'thumb': ''}]}})
     entries, channels = plugin.menu_entries()
-    assert [e['id'] for e in entries] == ['FEtopics', 'shorts', 'UCpinned']
+    assert [e['id'] for e in entries] == ['FEtopics', 'shorts', 'local_subscriptions', 'UCpinned']
     assert [c['id'] for c in channels] == ['UCgrian']
     xbmcaddon.SETTINGS['hide_shorts'] = True
     entries, _ = plugin.menu_entries()

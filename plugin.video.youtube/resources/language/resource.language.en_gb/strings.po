@@ -896,3 +896,47 @@ msgstr ""
 msgctxt "#30282"
 msgid "Couldn't change the playlist"
 msgstr ""
+
+msgctxt "#30283"
+msgid "Local subscriptions"
+msgstr ""
+
+msgctxt "#30284"
+msgid "Import subscriptions"
+msgstr ""
+
+msgctxt "#30285"
+msgid "Add the channels in a Google Takeout export of a YouTube account's subscriptions: the .zip, or the subscriptions.csv in it. Channels already here are kept."
+msgstr ""
+
+msgctxt "#30286"
+msgid "Choose a Takeout .zip or subscriptions.csv"
+msgstr ""
+
+msgctxt "#30287"
+msgid "Added %d channels"
+msgstr ""
+
+msgctxt "#30288"
+msgid "No new channels in that file"
+msgstr ""
+
+msgctxt "#30289"
+msgid "Couldn't read that file"
+msgstr ""
+
+msgctxt "#30290"
+msgid "Add to local subscriptions"
+msgstr ""
+
+msgctxt "#30291"
+msgid "Remove from local subscriptions"
+msgstr ""
+
+msgctxt "#30292"
+msgid "Added %s to local subscriptions"
+msgstr ""
+
+msgctxt "#30293"
+msgid "Remove %s from local subscriptions?"
+msgstr ""

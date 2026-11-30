@@ -207,6 +207,29 @@ def test_serves_the_files_written_for_the_player(httpd, name, path, content_type
         urllib.request.urlopen('http://127.0.0.1:%d/hls/zzzzzzzzzzz.m3u8' % httpd.port, timeout=5)
 
 
+def test_an_avatar_is_looked_up_when_kodi_asks_for_it(httpd, monkeypatch):
+    import http.client
+
+    from resources.lib.youtube import art
+    channel_id = 'UC' + 'a' * 22
+    asked = []
+
+    def about(api_channel_id):
+        asked.append(api_channel_id)
+        return {'banner': 'https://yt3.ggpht.com/banner', 'avatar': 'https://yt3.ggpht.com/avatar'}
+
+    monkeypatch.setattr(art, 'about_art_fetcher', lambda priority=None: about)
+    assert httpd.start(free_port())
+    for _ in range(2):
+        connection = http.client.HTTPConnection('127.0.0.1', httpd.port, timeout=5)
+        connection.request('GET', art.AVATAR_PATH + channel_id)
+        resp = connection.getresponse()
+        assert resp.status == 302 and resp.headers['Location'] == 'https://yt3.ggpht.com/avatar'
+        connection.close()
+    assert asked == [channel_id]  # remembered after the first time
+    assert art.Banners().get(channel_id) == 'https://yt3.ggpht.com/banner'
+
+
 @pytest.fixture
 def one_subtitle(monkeypatch):
     import json
