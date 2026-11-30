@@ -277,6 +277,16 @@ class InnerTube:
         return self._edit_playlist(playlist_id, {'action': 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID',
                                                  'removedVideoId': video_id})
 
+    def remove_playlist_entry(self, playlist_id, set_video_id):
+        """Take one entry off a playlist by its setVideoId, as the TV app's "Remove from" menu item does
+        (the same video can be in a playlist more than once)."""
+        return self._edit_playlist(playlist_id, {'action': 'ACTION_REMOVE_VIDEO', 'setVideoId': set_video_id})
+
+    def playlist_options(self, video_id):
+        """The signed-in account's playlists, and which of them hold the video, as the TV app's
+        "Save to playlist" dialog lists them."""
+        return self._post('playlist/get_add_to_playlist', {'videoIds': [video_id]}, TV)
+
     def _edit_playlist(self, playlist_id, action):
         return self._post('browse/edit_playlist', {'playlistId': playlist_id, 'actions': [action]}, TV)
 

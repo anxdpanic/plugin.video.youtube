@@ -72,6 +72,25 @@ def test_parse_tile_live_and_shorts():
     assert short['short']
 
 
+def _menu_item(endpoint):
+    return {'menuServiceItemRenderer': {'text': {'simpleText': 'x'}, 'serviceEndpoint': endpoint}}
+
+
+def test_parse_tile_keeps_its_entry_in_an_own_playlist():
+    """The account's own playlists list each video with "Remove from <playlist>" in its long-press menu;
+    other menu items edit playlists too (Save to Watch later)."""
+    save = {'playlistEditEndpoint': {'playlistId': 'WL', 'actions': [
+        {'addedVideoId': 'abcdefghijk', 'action': 'ACTION_ADD_VIDEO'}]}}
+    remove = {'playlistEditEndpoint': {'playlistId': 'PLmine', 'params': 'CAFAAQ%3D%3D', 'actions': [
+        {'setVideoId': '6C7A39AC43F44BD2', 'action': 'ACTION_REMOVE_VIDEO'}]}}
+    own = parser.parse_item(tile(onLongPressCommand={'showMenuCommand': {'menu': {'menuRenderer': {
+        'items': [_menu_item(save), _menu_item(remove)]}}}}))
+    assert own['playlist_entry'] == {'playlist_id': 'PLmine', 'set_video_id': '6C7A39AC43F44BD2'}
+    other = parser.parse_item(tile(onLongPressCommand={'showMenuCommand': {'menu': {'menuRenderer': {
+        'items': [_menu_item(save)]}}}}))
+    assert other['playlist_entry'] is None
+
+
 def test_parse_carousel_tile_uses_long_press_menu():
     item = parser.parse_item(tile(onLongPressCommand={'showMenuCommand': {
         'title': {'simpleText': 'Carousel title'}, 'subtitle': {'simpleText': 'Some Artist • @artist'}}}))

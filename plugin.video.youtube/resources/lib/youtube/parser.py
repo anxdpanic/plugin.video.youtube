@@ -262,6 +262,20 @@ def _long_press_line(tile):
     return text(menu.get('title')), line if subtitle else None
 
 
+def _playlist_entry(tile):
+    """{'playlist_id', 'set_video_id'} when the tile's long-press menu can take it off the playlist it's
+    listed in, which YouTube offers only in the account's own playlists; otherwise None."""
+    menu = (tile.get('onLongPressCommand') or {}).get('showMenuCommand', {})
+    for value in walk_dicts(menu):
+        edit = value.get('playlistEditEndpoint')
+        if not isinstance(edit, dict):
+            continue
+        for action in edit.get('actions') or []:
+            if action.get('action') == 'ACTION_REMOVE_VIDEO' and action.get('setVideoId'):
+                return {'playlist_id': edit.get('playlistId'), 'set_video_id': action['setVideoId']}
+    return None
+
+
 def parse_tile(tile):
     header = tile.get('header', {}).get('tileHeaderRenderer', {})
     meta = tile.get('metadata', {}).get('tileMetadataRenderer', {})
@@ -278,7 +292,21 @@ def parse_tile(tile):
         if line and not lines:
             lines.append(line)
     _apply_lines(item, lines)
+    if kind == 'video':
+        item['playlist_entry'] = _playlist_entry(tile)
     return item
+
+
+def add_to_playlist_options(resp):
+    """The account's playlists from playlist/get_add_to_playlist: [{'id', 'title', 'contains'}], where
+    `contains` says the asked-about video is already in it."""
+    options = []
+    for value in walk_dicts(resp):
+        option = value.get('playlistAddToOptionRenderer')
+        if isinstance(option, dict) and option.get('playlistId'):
+            options.append({'id': option['playlistId'], 'title': text(option.get('title')),
+                            'contains': option.get('containsSelectedVideos') == 'ALL'})
+    return options
 
 
 LOCKUP_KINDS = {

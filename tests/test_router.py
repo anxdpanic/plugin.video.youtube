@@ -912,8 +912,9 @@ def test_watch_later_is_offered_when_signed_in():
     save = 'RunPlugin(%s)' % router.url_for('watch_later', v='abcdefghijk')
     remove = 'RunPlugin(%s)' % router.url_for('watch_later', v='abcdefghijk', remove=1)
     assert save not in [a for _, a in router._video_menu(item, 'abcdefghijk', None)]
-    assert router._video_menu(item, 'abcdefghijk', None, signed_in=True)[-1][1] == save
-    assert router._video_menu(item, 'abcdefghijk', None, signed_in=True, in_watch_later=True)[-1][1] == remove
+    assert save in [a for _, a in router._video_menu(item, 'abcdefghijk', None, signed_in=True)]
+    assert remove in [a for _, a in router._video_menu(item, 'abcdefghijk', None, signed_in=True,
+                                                       in_watch_later=True)]
 
 
 @pytest.mark.parametrize('query, action', [
@@ -926,6 +927,101 @@ def test_watch_later_edits_the_wl_playlist(monkeypatch, query, action):
         (endpoint, body)) or {})
     run('watch_later', query).dispatch()
     assert sent == [('browse/edit_playlist', {'playlistId': 'WL', 'actions': [action]})]
+
+
+def test_save_to_playlist_is_offered_when_signed_in():
+    item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C'}
+    save = 'RunPlugin(%s)' % router.url_for('playlist/save', v='abcdefghijk')
+    assert save not in [a for _, a in router._video_menu(item, 'abcdefghijk', None)]
+    assert save in [a for _, a in router._video_menu(item, 'abcdefghijk', None, signed_in=True)]
+
+
+@pytest.mark.parametrize('playlist_id, offered', [('PLmine', True), ('WL', False)])
+def test_remove_from_playlist_is_offered_for_an_entry_of_an_own_playlist(playlist_id, offered):
+    """Watch later keeps its own Remove entry, so only other playlists get this one."""
+    item = {'upcoming': None, 'live': False, 'short': False, 'channel': 'C',
+            'playlist_entry': {'playlist_id': playlist_id, 'set_video_id': 'ABC123'}}
+    remove = 'RunPlugin(%s)' % router.url_for('playlist/remove', list=playlist_id, sv='ABC123')
+    assert remove not in [a for _, a in router._video_menu(item, 'abcdefghijk', None)]
+    assert (remove in [a for _, a in router._video_menu(item, 'abcdefghijk', None, signed_in=True)]) == offered
+
+
+def _playlist_options(*playlists):
+    """A playlist/get_add_to_playlist reply: (id, title, contains) for each playlist."""
+    return {'contents': [{'addToPlaylistRenderer': {'playlists': [
+        {'playlistAddToOptionRenderer': {'playlistId': pid, 'title': {'simpleText': title},
+                                         'containsSelectedVideos': 'ALL' if contains else 'NONE'}}
+        for pid, title, contains in playlists]}}]}
+
+
+def test_add_to_playlist_options_are_parsed():
+    resp = _playlist_options(('WL', 'Watch later', False), ('PLa', 'A', True))
+    assert parser.add_to_playlist_options(resp) == [
+        {'id': 'WL', 'title': 'Watch later', 'contains': False}, {'id': 'PLa', 'title': 'A', 'contains': True}]
+
+
+def test_save_to_playlist_adds_and_removes_by_the_ticks(monkeypatch):
+    """PLa holds it and stays ticked, PLb holds it and is unticked, PLc lacks it and is ticked; Watch later
+    isn't offered (it has its own entry)."""
+    sent = []
+    offered = []
+
+    def post(self, endpoint, body, client, **kw):
+        sent.append((endpoint, body))
+        if endpoint == 'playlist/get_add_to_playlist':
+            return _playlist_options(('WL', 'Watch later', False), ('PLa', 'A', True), ('PLb', 'B', True),
+                                     ('PLc', 'C', False))
+        return {}
+
+    def multiselect(self, heading, options, preselect=None, **kwargs):
+        offered.append((options, preselect))
+        return [0, 2]
+
+    monkeypatch.setattr(router.InnerTube, '_post', post)
+    monkeypatch.setattr(xbmcgui.Dialog, 'multiselect', multiselect)
+    run('playlist/save', '?v=abcdefghijk').dispatch()
+    assert offered == [(['A', 'B', 'C'], [0, 1])]
+    assert sent[1:] == [
+        ('browse/edit_playlist', {'playlistId': 'PLc', 'actions': [
+            {'action': 'ACTION_ADD_VIDEO', 'addedVideoId': 'abcdefghijk'}]}),
+        ('browse/edit_playlist', {'playlistId': 'PLb', 'actions': [
+            {'action': 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', 'removedVideoId': 'abcdefghijk'}]}),
+    ]
+
+
+def test_save_to_playlist_says_nothing_when_the_ticks_are_unchanged(monkeypatch):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        endpoint) or _playlist_options(('PLa', 'A', True), ('PLb', 'B', False)))
+    monkeypatch.setattr(xbmcgui.Dialog, 'multiselect', lambda self, heading, options, preselect=None, **kw: [0])
+    run('playlist/save', '?v=abcdefghijk').dispatch()
+    assert sent == ['playlist/get_add_to_playlist']
+    assert xbmcgui.NOTIFICATIONS == []
+
+
+def test_save_to_playlist_changes_nothing_when_cancelled(monkeypatch):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        endpoint) or _playlist_options(('PLa', 'A', False)))
+    run('playlist/save', '?v=abcdefghijk').dispatch()  # the stub's multiselect is cancelled
+    assert sent == ['playlist/get_add_to_playlist']
+
+
+def test_save_to_playlist_says_so_when_there_are_no_playlists(monkeypatch):
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: _playlist_options(
+        ('WL', 'Watch later', False)))
+    del xbmcgui.NOTIFICATIONS[:]
+    run('playlist/save', '?v=abcdefghijk').dispatch()
+    assert [message for _, message, _ in xbmcgui.NOTIFICATIONS] == ['str30279']
+
+
+def test_remove_from_playlist_removes_the_listed_entry(monkeypatch):
+    sent = []
+    monkeypatch.setattr(router.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        (endpoint, body)) or {})
+    run('playlist/remove', '?list=PLmine&sv=ABC123').dispatch()
+    assert sent == [('browse/edit_playlist', {'playlistId': 'PLmine', 'actions': [
+        {'action': 'ACTION_REMOVE_VIDEO', 'setVideoId': 'ABC123'}]})]
 
 
 def test_subscribe_is_offered_for_the_channel_when_signed_in():
