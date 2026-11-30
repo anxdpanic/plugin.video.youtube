@@ -691,7 +691,8 @@ class Plugin(pages.Pages):
             url = url_for('shorts', params=target.get('params'))
             default = 'DefaultVideo.png'
         elif target['type'] == 'browse':
-            url = url_for('browse', id=target['browse_id'], params=target.get('params'), title=entry['title'])
+            url = url_for('browse', id=target['browse_id'], params=target.get('params'), tabs=target.get('tabs'),
+                          title=entry['title'])
             default = 'DefaultFolder.png'
         else:
             return
@@ -871,7 +872,12 @@ class Plugin(pages.Pages):
         relay.set_art(li, {'icon': icons.media('channels.png'), 'thumb': icons.media('channels.png')})
         li.getVideoInfoTag().setPlot(', '.join(t['title'] for t in others[:40]))
         li.setProperty('SpecialSort', 'top')
-        self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True)
+        menu = []
+        if browse_id == 'FEsubscriptions' and not params:
+            # The subscribed channels can go in the main menu, apart from the Subscriptions feed.
+            menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
+                'pin', id=icons.SUBSCRIBED_CHANNELS, browse=browse_id, tabs=1, title=label)))
+        self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True, menu)
 
     def _main_rows(self, desc, page, split):
         """The rows to list as one list (a feed's newest uploads, search results), from split =
@@ -1472,6 +1478,11 @@ class Plugin(pages.Pages):
             # Library's Featured tiles share a browse id with other pages; their params pick the page
             # (Watch later is FEmy_youtube with params cAc=).
             pin['params'] = self.params['params']
+        if self.params.get('browse'):
+            # An entry with an id of its own that opens another page's list (Subscriptions' channels).
+            pin['browse_id'] = self.params['browse']
+        if self.params.get('tabs'):
+            pin['tabs'] = 1
         pinned.append(pin)
         menu['pinned'] = pinned
         self._save_state(state)

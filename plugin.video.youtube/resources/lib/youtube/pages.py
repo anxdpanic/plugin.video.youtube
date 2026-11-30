@@ -161,10 +161,11 @@ class Pages:
         channels = [e for e in guide if e['channel']]
         for pin in state.get('pinned', []):
             if not any(e['id'] == pin['id'] for e in entries):
+                target = {'type': 'browse', 'browse_id': pin.get('browse_id') or pin['id'], 'params': pin.get('params')}
+                if pin.get('tabs'):
+                    target['tabs'] = 1  # opens the page's tabs (Subscriptions' channels)
                 entries.append({'id': pin['id'], 'title': pin['title'], 'thumb': pin.get('thumb', ''),
-                                'target': {'type': 'browse', 'browse_id': pin['id'], 'params': pin.get('params')},
-                                'channel': False,
-                                'pinned': True})
+                                'target': target, 'channel': False, 'pinned': True})
         order = state.get('order', [])
         if order:
             rank = {entry_id: index for index, entry_id in enumerate(order)}

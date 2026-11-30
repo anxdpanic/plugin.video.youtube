@@ -453,6 +453,30 @@ def test_rows_with_a_page_of_their_own_can_be_pinned(monkeypatch):
     assert liked.context_menu == [('str30106', 'RunPlugin(%s)' % pin), router._refresh_entry()]
     assert featured.context_menu == [router._refresh_entry()]
 
+
+def test_subscribed_channels_folder_can_be_pinned(monkeypatch):
+    """Subscriptions' Channels folder goes in the main menu as an entry of its own, opening the channel list."""
+    tabs = [{'title': 'All', 'selected': True}] + [
+        {'title': name, 'selected': False, 'channel_id': 'UC' + name} for name in ('a', 'b', 'c')]
+    page = {'header': None, 'tabs': tabs, 'continuation': None, 'shelves': []}
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=FEsubscriptions').dispatch()
+    _, folder, _ = xbmcplugin.ITEMS[0]
+    pin_action = next(action for _, action in folder.context_menu if 'pin/?' in action)
+    path, query = pin_action[len('RunPlugin('):-1].split('?', 1)
+    run(path.rstrip('/').rsplit('/', 1)[1], '?' + query).dispatch()
+    entries, _ = run('').menu_entries()
+    pinned = next(e for e in entries if e['id'] == 'subscribed_channels')
+    assert pinned['target'] == {'type': 'browse', 'browse_id': 'FEsubscriptions', 'params': None, 'tabs': 1}
+    xbmcplugin.ITEMS[:] = []
+    run('')._add_menu_entry(pinned)
+    url, _, folder = xbmcplugin.ITEMS[-1]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    assert folder and query['id'] == ['FEsubscriptions'] and query['tabs'] == ['1']
+
+
 def playlist_items(monkeypatch, ids):
     items = []
     for video_id in ids:
