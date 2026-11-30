@@ -7,11 +7,14 @@ from . import kodi
 
 TV_INTERFACE = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media', 'icon.png')
 
+# The pinned main menu entry for Subscriptions' channels: an id of its own, as it opens FEsubscriptions' tabs.
+SUBSCRIBED_CHANNELS = 'subscribed_channels'
+
 # Guide entries by id, then by words in their icon type -> image in resources/media.
 BY_ID = {'search': 'search.png', 'shorts': 'shorts.png', 'FEwhat_to_watch': 'home.png', 'FEtopics': 'home.png',
          'FEsubscriptions': 'new_uploads.png', 'FEhistory': 'history.png', 'FElibrary': 'playlist.png',
          'FEmy_youtube': 'playlist.png', 'FEplaylist_aggregation': 'playlist.png', 'FEtrending': 'trending.png',
-         'VLWL': 'watch_later.png', 'VLLL': 'likes.png'}
+         'VLWL': 'watch_later.png', 'VLLL': 'likes.png', SUBSCRIBED_CHANNELS: 'channels.png'}
 BY_TYPE = (('WHAT_TO_WATCH', 'home.png'), ('HOME', 'home.png'), ('SUBSCRIPTION', 'new_uploads.png'),
            ('HISTORY', 'history.png'), ('WATCH_LATER', 'watch_later.png'), ('LIKE', 'likes.png'),
            ('LIBRARY', 'playlist.png'), ('PLAYLIST', 'playlist.png'), ('BOOKMARK', 'playlist.png'),
