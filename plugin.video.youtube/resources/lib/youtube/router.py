@@ -492,8 +492,9 @@ def _other_mode_entry(video_id):
 def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None):
     """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
     setting), its channel, related videos, details, chapters, and when signed in: rating it, saving it to
-    (or, listed there, removing it from) Watch later, and subscribing to its channel or unsubscribing
-    (`subscribed` is the account's channel ids)."""
+    (or, listed there, removing it from) Watch later, saving it to the account's playlists, removing it from
+    the account's own playlist it's listed in, and subscribing to its channel or unsubscribing (`subscribed`
+    is the account's channel ids)."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
@@ -509,6 +510,10 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
         menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
     if signed_in:
         menu.append(_watch_later_entry(video_id, in_watch_later))
+        menu.append(save_to_playlist_entry(video_id))
+    entry = item.get('playlist_entry')
+    if signed_in and entry and entry['playlist_id'] != WATCH_LATER:  # Watch later has its own entry
+        menu.append(remove_from_playlist_entry(entry))
     if signed_in and channel_id and subscribed is not None:
         menu.append(subscription_entry(channel_id, item['channel'], channel_id in subscribed))
     return menu
@@ -531,6 +536,35 @@ def _watch_later_entry(video_id, remove=False):
     if remove:
         return kodi.string(30260), 'RunPlugin(%s)' % url_for('watch_later', v=video_id, remove=1)
     return kodi.string(30259), 'RunPlugin(%s)' % url_for('watch_later', v=video_id)
+
+
+def save_to_playlist_entry(video_id):
+    """'Save to playlist': pick which of the account's playlists hold the video."""
+    return kodi.string(30277), 'RunPlugin(%s)' % url_for('playlist/save', v=video_id)
+
+
+def remove_from_playlist_entry(entry):
+    """'Remove from playlist', for a video listed in one of the account's own playlists (`entry` is the
+    tile's playlist_entry)."""
+    return kodi.string(30278), 'RunPlugin(%s)' % url_for('playlist/remove', list=entry['playlist_id'],
+                                                          sv=entry['set_video_id'])
+
+
+def choose_playlists(playlists):
+    """Ask which playlists should hold the video, those holding it already ticked: the chosen ids, or None
+    when cancelled."""
+    picked = xbmcgui.Dialog().multiselect(kodi.string(30277), [p['title'] for p in playlists],
+                                          preselect=[i for i, p in enumerate(playlists) if p['contains']])
+    if picked is None:
+        return None
+    return {playlists[i]['id'] for i in picked}
+
+
+def playlist_changes(playlists, chosen):
+    """([ids to add the video to], [ids to take it off]) for the playlists ticked in `chosen`."""
+    adds = [p['id'] for p in playlists if p['id'] in chosen and not p['contains']]
+    removes = [p['id'] for p in playlists if p['contains'] and p['id'] not in chosen]
+    return adds, removes
 
 
 def _device_code_message(code):
@@ -569,6 +603,8 @@ ROUTES = {
     'chapters': 'chapters',
     'rate': 'rate',
     'watch_later': 'watch_later',
+    'playlist/save': 'playlist_save',
+    'playlist/remove': 'playlist_remove',
     'refresh': 'refresh',
     'subscribe': 'subscribe',
     'pin': 'pin',
@@ -612,7 +648,8 @@ class Plugin(pages.Pages):
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
                     'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
-                    'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'subscribe': 'id', 'maintenance': 'what'}
+                    'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v', 'playlist/remove': 'sv',
+                    'subscribe': 'id', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1409,6 +1446,57 @@ class Plugin(pages.Pages):
         kodi.Cache.prune(0)  # a cached Watch later page would still show it as it was
         if remove:
             xbmc.executebuiltin('Container.Refresh')
+
+    def playlist_save(self):
+        """Save to playlist: tick the account's playlists that should hold the video, then add it to or take
+        it off each one whose tick changed."""
+        video_id = self.params['v']
+        playlists = self.own_playlists(video_id)
+        if not playlists:
+            self._notify(kodi.string(30279))
+            return
+        chosen = choose_playlists(playlists)
+        if chosen is None:
+            return
+        adds, removes = playlist_changes(playlists, chosen)
+        if not adds and not removes:
+            return
+        try:
+            self.edit_playlists(video_id, adds, removes)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log_error('could not change the playlists for %s: %s' % (video_id, exc))
+            self._notify(kodi.string(30282), error=True)
+            return
+        self._notify(kodi.string(30280))
+        kodi.Cache.prune(0)  # cached playlist pages would still list it as they were
+        if removes:
+            xbmc.executebuiltin('Container.Refresh')
+
+    def own_playlists(self, video_id):
+        """The account's playlists apart from Watch later (it has its own menu entry), each saying whether
+        it holds the video."""
+        options = parser.add_to_playlist_options(self.api.playlist_options(video_id))
+        return [p for p in options if p['id'] != WATCH_LATER]
+
+    def edit_playlists(self, video_id, adds, removes):
+        """Add the video to the playlists in `adds` and take it off those in `removes`."""
+        for playlist_id in adds:
+            self.api.add_to_playlist(playlist_id, video_id)
+        for playlist_id in removes:
+            self.api.remove_from_playlist(playlist_id, video_id)
+
+    def playlist_remove(self):
+        """Remove from playlist: take the listed entry off the account's playlist, then show it without."""
+        playlist_id, set_video_id = self.params.get('list'), self.params['sv']
+        try:
+            self.api.remove_playlist_entry(playlist_id, set_video_id)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log_error('could not remove %s from %s: %s' % (set_video_id, playlist_id, exc))
+            self._notify(kodi.string(30282), error=True)
+            return
+        self._notify(kodi.string(30281))
+        kodi.Cache.prune(0)  # a cached page of the playlist would still list it
+        xbmc.executebuiltin('Container.Refresh')
 
     def chapters(self):
         """Pick a chapter: seek to it when this video is playing, otherwise start the video there."""

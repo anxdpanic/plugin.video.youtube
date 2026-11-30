@@ -26,7 +26,7 @@ from .. import (
     router,
     watchlater,
 )
-from ..innertube import InnerTubeError
+from ..innertube import WATCH_LATER, InnerTubeError
 from . import items, model
 
 RAIL = 100
@@ -162,6 +162,10 @@ class TVWindow(xbmcgui.WindowXML):
         kodi.refresh()
         self.threshold = pages.watched_threshold()
         self._load_rail()
+        self._rebuild_screen()
+
+    def _rebuild_screen(self):
+        """Build the shown page again (from the cache when it holds it) and show it."""
         screen = self.screen
         if not screen:
             return
@@ -488,6 +492,12 @@ class TVWindow(xbmcgui.WindowXML):
             if auth.active_account()[0]:
                 choices.append((kodi.string(30259), lambda: xbmc.executebuiltin(
                     'RunPlugin(%s)' % router.url_for('watch_later', v=video_id))))
+                label, action = router.save_to_playlist_entry(video_id)
+                choices.append((label, lambda: xbmc.executebuiltin(action)))
+            entry = item.get('playlist_entry')
+            if auth.active_account()[0] and entry and entry['playlist_id'] != WATCH_LATER:
+                choices.append((router.remove_from_playlist_entry(entry)[0],
+                                lambda: self._remove_from_playlist(entry)))
         if channel_id and channel_id != (self.screen.desc.get('id') if self.screen else None):
             choices.append((kodi.string(30103),
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
@@ -498,6 +508,14 @@ class TVWindow(xbmcgui.WindowXML):
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
         if choice >= 0:
             self._guarded(choices[choice][1])
+
+    def _remove_from_playlist(self, entry):
+        """Take a tile's video off the account's playlist shown, then show the playlist without it."""
+        self.pages.api.remove_playlist_entry(entry['playlist_id'], entry['set_video_id'])
+        xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), kodi.string(30281),
+                                      xbmcgui.NOTIFICATION_INFO, 3000)
+        kodi.Cache.prune(0)  # the cached page still lists it
+        self._rebuild_screen()
 
     def _subscription_choice(self, channel_id, name):
         """Subscribe or Unsubscribe, run by the plugin so it asks, says what it did and drops the cached

@@ -872,3 +872,27 @@ msgstr ""
 msgctxt "#30276"
 msgid "Also take a watched video off Watch later when it was played from another page (Subscriptions, search, a channel, the TV interface), once Watch later is found to hold it. Only its first pages are looked through."
 msgstr ""
+
+msgctxt "#30277"
+msgid "Save to playlist"
+msgstr ""
+
+msgctxt "#30278"
+msgid "Remove from playlist"
+msgstr ""
+
+msgctxt "#30279"
+msgid "This account has no playlists of its own"
+msgstr ""
+
+msgctxt "#30280"
+msgid "Playlists updated"
+msgstr ""
+
+msgctxt "#30281"
+msgid "Removed from the playlist"
+msgstr ""
+
+msgctxt "#30282"
+msgid "Couldn't change the playlist"
+msgstr ""
