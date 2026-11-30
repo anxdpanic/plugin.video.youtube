@@ -18,6 +18,7 @@ from .. import (
     descriptions,
     http,
     kodi,
+    localsubs,
     maintenance,
     pages,
     parser,
@@ -151,6 +152,8 @@ class TVWindow(xbmcgui.WindowXML):
         elif kind == 'settings':
             kodi.ADDON.openSettings()
             self._settings_changed()
+        elif kind == 'local':
+            self._push(model.LocalScreen(entry['title'], self._local_rows), replace=True, entry=entry['id'])
         elif kind == 'browse':
             desc = {'ep': 'browse', 'id': target['browse_id'], 'params': target.get('params')}
             self._push(model.Screen(desc, entry['title'], self._load_page, self._keep(target['browse_id']),
@@ -323,7 +326,7 @@ class TVWindow(xbmcgui.WindowXML):
         target = item['target'] or {}
         kind = item['kind']
         if kind == 'action':
-            self._search_action(target['type'])
+            self._run_action(target['type'])
         elif kind == 'query':
             self._search(target['query'])
         elif kind == 'video':
@@ -360,7 +363,18 @@ class TVWindow(xbmcgui.WindowXML):
                  'plot': kodi.formatted(30176, query)} for query in past]))
         return rows
 
-    def _search_action(self, action):
+    def _local_rows(self):
+        """The local subscriptions screen: Import, then the channels followed here, GRID_COLUMNS to a row."""
+        rows = [model.Row('', [{'kind': 'action', 'title': kodi.string(30284), 'icon': 'subscriptions',
+                                'target': {'type': 'import_local'}, 'plot': kodi.string(30285)}])]
+        tiles = [parser.channel_item(c['id'], c['title'], self.banners.avatar_address(c['id']))
+                 for c in localsubs.channels()]
+        for start in range(0, len(tiles), model.GRID_COLUMNS):
+            rows.append(model.Row(kodi.string(30134) if start == 0 else '', tiles[start:start + model.GRID_COLUMNS],
+                                  grid=True, avatars=True))
+        return rows
+
+    def _run_action(self, action):
         if action == 'new_search':
             query = xbmcgui.Dialog().input(kodi.string(30100))
             if query:
@@ -369,7 +383,10 @@ class TVWindow(xbmcgui.WindowXML):
             if xbmcgui.Dialog().yesno(kodi.string(30171),
                                       kodi.string(30173)):
                 maintenance.clear_search_history()
-                self._refresh_search()
+                self._refresh_screen()
+        elif action == 'import_local':
+            if router.import_local_subscriptions():
+                self._refresh_screen()
 
     def _search(self, query):
         self.pages._remember_search(query)
@@ -377,9 +394,9 @@ class TVWindow(xbmcgui.WindowXML):
 
     def _forget(self, query):
         self.pages._forget_search(query)
-        self._refresh_search()
+        self._refresh_screen()
 
-    def _refresh_search(self):
+    def _refresh_screen(self):
         screen = self.screen
         if hasattr(screen, 'refresh'):
             screen.refresh()
@@ -466,7 +483,7 @@ class TVWindow(xbmcgui.WindowXML):
         item = row.items[position]
         if item['kind'] == 'query':
             choices = [(kodi.string(30128), lambda: self._forget(item['title'])),
-                       (kodi.string(30171), lambda: self._search_action('clear_searches'))]
+                       (kodi.string(30171), lambda: self._run_action('clear_searches'))]
             choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
             if choice >= 0:
                 choices[choice][1]()
@@ -503,6 +520,8 @@ class TVWindow(xbmcgui.WindowXML):
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
         if channel_id and auth.active_account()[0]:
             choices.append(self._subscription_choice(channel_id, item['channel'] or item['title']))
+        if channel_id:
+            choices.append(self._local_choice(channel_id, item['channel'] or item['title']))
         if not choices:
             return
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
@@ -522,6 +541,18 @@ class TVWindow(xbmcgui.WindowXML):
         subscriptions."""
         label, action = router.subscription_entry(channel_id, name, channel_id in self.pages.subscribed())
         return label, lambda: xbmc.executebuiltin(action)
+
+    def _local_choice(self, channel_id, name):
+        """Add to local subscriptions, or Remove from them (then show the local screen without it)."""
+        listed = channel_id in localsubs.ids()
+        label = router.local_subscription_entry(channel_id, name, listed)[0]
+        if listed:
+            return label, lambda: self._remove_local(channel_id, name)
+        return label, lambda: router.add_local_subscription(channel_id, name)
+
+    def _remove_local(self, channel_id, name):
+        if router.remove_local_subscription(channel_id, name):
+            self._refresh_screen()
 
     def _describe_soon(self):
         """Read the watch pages of the shown rows' videos in the background, then fill in their details."""

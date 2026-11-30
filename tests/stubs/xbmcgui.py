@@ -87,6 +87,9 @@ class Dialog:
     def yesno(self, heading, message, **kwargs):
         return False
 
+    def browse(self, browse_type, heading, shares, mask='', *args, **kwargs):
+        return ''
+
     def info(self, listitem):
         return True
 

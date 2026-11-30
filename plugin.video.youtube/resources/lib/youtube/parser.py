@@ -184,6 +184,13 @@ def _item_base(kind, title, thumb='', target=None):
             'published': '', 'watched_pct': 0, 'short': False, 'live': False, 'upcoming': '', 'badges': []}
 
 
+def channel_item(channel_id, title, thumb=''):
+    """A channel tile for a channel known only by id and name (a local subscription)."""
+    item = _item_base('channel', title, thumb, {'type': 'browse', 'browse_id': channel_id})
+    item['id'] = channel_id
+    return item
+
+
 def _resolve_kind(kind, target):
     """The item kind from its content type, or from where it leads when the type is unknown."""
     if not kind:
