@@ -38,6 +38,15 @@ TV = {
     'referer': 'https://www.youtube.com/tv',
 }
 
+# Only for the history's stats addresses (player_tracking): on 2026-11-29 TV's own player request answered
+# UNPLAYABLE ("The page needs to be reloaded."), without them, while the same request as an older TV app on a
+# Samsung TV answered OK with them. yt-dlp's tv_samsung client uses the same identity.
+TV_HISTORY = dict(TV, key='tv_history',
+                  context=dict(TV['context'], clientVersion='5.20260707', deviceMake='Samsung', deviceModel='UKS9800',
+                               osName='Tizen', osVersion='2.4.0'),
+                  ua='Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) '
+                     'Version/2.4.0 TV Safari/538.1')
+
 # Only for a video's upload date: the mobile web player's microformat has it exactly (publishDate), even for
 # videos it won't play, where the watch page only says "3 months ago" in the viewer's language. About 10 KB.
 MWEB = {
@@ -329,9 +338,9 @@ class InnerTube:
         return '%s (%s)' % (name, handle) if handle and handle != name else name
 
     def player_tracking(self, video_id):
-        """The TV client's player response for the signed-in account. Its streams need signature
+        """A TV player response (TV_HISTORY's) for the signed-in account. Its streams need signature
         solving and go unused, but its stats URLs are the ones YouTube counts towards history."""
-        return self._post('player', {'videoId': video_id, 'contentCheckOk': True, 'racyCheckOk': True}, TV)
+        return self._post('player', {'videoId': video_id, 'contentCheckOk': True, 'racyCheckOk': True}, TV_HISTORY)
 
     def player(self, video_id):
         """Returns (player_response, client). Raises InnerTubeError when nothing is playable."""
