@@ -940,3 +940,27 @@ msgstr ""
 msgctxt "#30293"
 msgid "Remove %s from local subscriptions?"
 msgstr ""
+
+msgctxt "#30294"
+msgid "External player"
+msgstr ""
+
+msgctxt "#30295"
+msgid "Offer Play with external player"
+msgstr ""
+
+msgctxt "#30296"
+msgid "When an external player such as MPV is set up in Kodi (in playercorefactory.xml), a video's menu offers to play it there. The player is given the video's YouTube address, which MPV plays with yt-dlp."
+msgstr ""
+
+msgctxt "#30297"
+msgid "Kodi's default player is an external player"
+msgstr ""
+
+msgctxt "#30298"
+msgid "Turn on when Kodi plays everything with an external player such as MPV. Videos are then handed to it as their YouTube address, which MPV plays with yt-dlp, rather than as a stream it can't start quickly. Progress, chapters and SponsorBlock are left to that player."
+msgstr ""
+
+msgctxt "#30299"
+msgid "Play with external player"
+msgstr ""

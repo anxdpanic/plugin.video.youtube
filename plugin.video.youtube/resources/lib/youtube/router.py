@@ -17,6 +17,7 @@ from . import (
     compat,
     describe,
     descriptions,
+    external,
     history,
     hls,
     http,
@@ -494,18 +495,20 @@ def _other_mode_entry(video_id):
 
 
 def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None,
-                local=None):
+                local=None, external_player=False):
     """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
-    setting), its channel, related videos, details, chapters, and when signed in: rating it, saving it to
-    (or, listed there, removing it from) Watch later, saving it to the account's playlists, removing it from
-    the account's own playlist it's listed in, and subscribing to its channel or unsubscribing (`subscribed`
-    is the account's channel ids); then adding its channel to the local subscriptions or removing it
-    (`local` is their ids)."""
+    setting), with an external player (when Kodi has one), its channel, related videos, details, chapters,
+    and when signed in: rating it, saving it to (or, listed there, removing it from) Watch later, saving it
+    to the account's playlists, removing it from the account's own playlist it's listed in, and subscribing
+    to its channel or unsubscribing (`subscribed` is the account's channel ids); then adding its channel to
+    the local subscriptions or removing it (`local` is their ids)."""
     menu = []
     if not item.get('upcoming'):
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
     if not item.get('upcoming') and not item['live']:
         menu.append(_other_mode_entry(video_id))
+    if external_player and not item.get('upcoming'):
+        menu.append(external_player_entry(video_id))
     if channel_id:
         menu.append((kodi.string(30103), 'Container.Update(%s)' % url_for(
             'browse', id=channel_id, title=item['channel'])))
@@ -525,6 +528,16 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
     if channel_id and local is not None:
         menu.append(local_subscription_entry(channel_id, item['channel'], channel_id in local))
     return menu
+
+
+def external_player_entry(video_id):
+    """'Play with external player': hands the video to one of Kodi's external players (see external)."""
+    return kodi.string(30299), 'RunPlugin(%s)' % url_for('play_external', v=video_id)
+
+
+def offers_external_player():
+    """Whether videos' menus offer an external player: the setting is on and Kodi has one."""
+    return kodi.setting_bool('external_menu') and bool(external.players())
 
 
 def subscription_entry(channel_id, name, subscribed):
@@ -650,6 +663,7 @@ ROUTES = {
     'play': 'play',
     'play_as': 'play_as',
     'play_playlist': 'play_playlist',
+    'play_external': 'play_external',
     'shorts': 'shorts',
     'details': 'details',
     'chapters': 'chapters',
@@ -693,6 +707,7 @@ class Plugin(pages.Pages):
         self.signed_in = None  # read when first needed (see _signed_in)
         self.subscriptions = None  # the account's channel ids, read when first needed (see _subscribed)
         self.local_ids = None  # the local subscriptions' channel ids, read when first needed (see _local)
+        self.external_player = None  # whether to offer an external player, found when first needed
         self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
     def dispatch(self):
@@ -704,7 +719,7 @@ class Plugin(pages.Pages):
         # When Kodi loses its navigation history (e.g. after playback) it builds a ".." path by
         # dropping the query string, e.g. plugin://.../browse/. Show the main menu instead of failing.
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
-                    'play_playlist': 'list', 'pin': 'id', 'unpin': 'id',
+                    'play_playlist': 'list', 'play_external': 'v', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v', 'playlist/remove': 'sv',
                     'subscribe': 'id', 'local/add': 'id', 'local/remove': 'id', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
@@ -1180,7 +1195,7 @@ class Plugin(pages.Pages):
         li.setProperty('youtube.video_id', video_id)
         in_watch_later = self.params.get('id') == 'VL' + WATCH_LATER
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
-                           self._local())
+                           self._local(), self._external_player())
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
     def _add_folder_item(self, item):
@@ -1233,8 +1248,22 @@ class Plugin(pages.Pages):
         playback.request_mode(video_id, 'audio' if self.params.get('mode') == 'audio' else 'video')
         xbmc.executebuiltin('PlayMedia(%s,resume)' % url_for('play', v=video_id))
 
+    def _external_player(self):
+        """Whether videos' menus offer an external player, found once per listing."""
+        if self.external_player is None:
+            self.external_player = offers_external_player()
+        return self.external_player
+
+    def play_external(self):
+        """Play with an external player, from the video's YouTube address."""
+        player = external.choose(external.players())
+        if player:
+            external.play(self.params['v'], player)
+
     def play(self):
         video_id = self.params['v']
+        if kodi.setting_bool('external_default'):
+            return self._resolve_for_external_player(video_id)
         self.mode = playback.take_mode(video_id)
         try:
             resp, client = self.api.player(video_id)
@@ -1266,6 +1295,14 @@ class Plugin(pages.Pages):
         watch_later = watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
+        xbmcplugin.setResolvedUrl(self.handle, True, li)
+
+    def _resolve_for_external_player(self, video_id):
+        """Kodi's default player is an external one: give it the video's YouTube address to play itself.
+        Content lookup would make Kodi fetch the page first to find out what it is."""
+        li = xbmcgui.ListItem(path=external.watch_url(video_id), offscreen=True)
+        li.setContentLookup(False)
+        li.setMimeType('video/mp4')
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def _wants_audio_only(self, live):

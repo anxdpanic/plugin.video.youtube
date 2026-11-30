@@ -498,6 +498,9 @@ class TVWindow(xbmcgui.WindowXML):
                 choices.append((kodi.string(30184), lambda: self._play(item, choose=True)))
             if not item.get('upcoming') and not item['live']:
                 choices.append((router.other_mode_label(), lambda: self._play(item, other_mode=True)))
+            if not item.get('upcoming') and router.offers_external_player():
+                label, action = router.external_player_entry(video_id)
+                choices.append((label, lambda: xbmc.executebuiltin(action)))
             choices.append((kodi.string(30104), lambda: self._push(
                 model.Screen({'ep': 'next', 'v': video_id}, item['title'], self._load_page, self._keep()))))
             if not item['live'] and not item['short']:

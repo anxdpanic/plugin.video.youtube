@@ -418,6 +418,18 @@
                     <control type="toggle"/>
                 </setting>
             </group>
+            <group id="playback_external" label="30294">
+                <setting id="external_menu" type="boolean" label="30295" help="30296">
+                    <level>1</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="external_default" type="boolean" label="30297" help="30298">
+                    <level>2</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
         </category>
         <category id="maintenance" label="30150">
             <group id="maintenance_clear" label="30160">
