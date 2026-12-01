@@ -343,8 +343,40 @@ def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
     win._play(video('aaaaaaaaaaa'))
     win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
     win._play(video('bbbbbbbbbbb'))
+    win._play(dict(video('ccccccccccc'), playlist_entry={'playlist_id': 'WL', 'set_video_id': 'ABC'}))
     assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', wl=1),
-                        'PlayMedia(%s)' % router.url_for('play', v='bbbbbbbbbbb')]
+                        'PlayMedia(%s)' % router.url_for('play', v='bbbbbbbbbbb'),
+                        'PlayMedia(%s)' % router.url_for('play', v='ccccccccccc', wl=1)]
+
+
+def test_window_offers_remove_from_watch_later_for_its_videos(monkeypatch):
+    """Like any playlist: a Watch later tile, wherever it shows, is taken off in place."""
+    from resources.lib.youtube import kodi
+    from resources.lib.youtube.tv import window
+
+    removed = []
+    monkeypatch.setattr(window.TVWindow, '_remove_from_watch_later', lambda self, video_id: removed.append(video_id))
+    win = window.TVWindow()
+
+    def offered(page_id, item):
+        win.stack = [model.Screen({'ep': 'browse', 'id': page_id}, '', lambda desc: page([]))]
+        label, action = win._watch_later_choice(item, model.video_id_of(item))
+        if label == kodi.string(30260):
+            action()
+        return label
+
+    # On Watch later's own page, its tiles carry the WL playlist entry and play within WL.
+    listed = video('aaaaaaaaaaa')
+    listed['target']['playlist_id'] = 'WL'
+    listed['playlist_entry'] = {'playlist_id': 'WL', 'set_video_id': 'ABC'}
+    assert offered('VLWL', listed) == kodi.string(30260)
+    # In the Library's Watch later row they only play within WL.
+    in_row = video('bbbbbbbbbbb')
+    in_row['target']['playlist_id'] = 'WL'
+    assert offered('FElibrary', in_row) == kodi.string(30260)
+    # Anywhere else a video is saved instead.
+    assert offered('FElibrary', video('ccccccccccc')) == kodi.string(30259)
+    assert removed == ['aaaaaaaaaaa', 'bbbbbbbbbbb']
 
 
 @pytest.mark.parametrize('target, item_id, label', [

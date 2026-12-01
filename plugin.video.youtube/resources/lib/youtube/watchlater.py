@@ -25,6 +25,13 @@ def anywhere():
     return wanted() and kodi.setting_bool('watch_later_remove_anywhere')
 
 
+def tile_listed(item, page_id=None):
+    """Whether a video tile is listed in Watch later: shown on its page, or, wherever it shows (its Next
+    pages, the Library's Watch later row), a tile YouTube plays within Watch later or lets take off it."""
+    in_list = ((item.get('target') or {}).get('playlist_id'), (item.get('playlist_entry') or {}).get('playlist_id'))
+    return page_id == WATCH_LATER_PAGE or innertube.WATCH_LATER in in_list
+
+
 def how(from_watch_later):
     """What the plugin tells the service about a video it plays (see CHECK)."""
     if not wanted():
