@@ -68,7 +68,7 @@ def video_tile(item, known, threshold, fanart=''):
     known = known or {}
     meta = [item['channel']]
     if item['views']:
-        meta.append('%s %s' % (short_count(item['views']), 'watching' if item['live'] else 'views'))
+        meta.append(kodi.formatted(30304 if item['live'] else 30303, short_count(item['views'])))
     if item['published']:
         meta.append(item['published'])
     li.setLabel2(' • '.join(m for m in meta if m))

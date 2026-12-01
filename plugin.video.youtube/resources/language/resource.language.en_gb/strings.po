@@ -964,3 +964,16 @@ msgstr ""
 msgctxt "#30299"
 msgid "Play with external player"
 msgstr ""
+
+# Counts under a video
+msgctxt "#30303"
+msgid "%s views"
+msgstr ""
+
+msgctxt "#30304"
+msgid "%s watching"
+msgstr ""
+
+msgctxt "#30305"
+msgid "%s likes"
+msgstr ""
