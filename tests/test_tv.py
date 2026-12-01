@@ -1,4 +1,6 @@
+import pytest
 import xbmcaddon
+import xbmcgui
 
 from resources.lib.youtube import parser
 from resources.lib.youtube.tv import items, model, skin
@@ -342,3 +344,20 @@ def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
     win._play(video('bbbbbbbbbbb'))
     assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', wl=1),
                         'PlayMedia(%s)' % router.url_for('play', v='bbbbbbbbbbb')]
+
+
+@pytest.mark.parametrize('target, item_id, label', [
+    ({'type': 'video', 'video_id': 'abcdefghijk', 'playlist_id': 'RDabcdefghijk'}, None, 'Mix'),
+    ({'type': 'browse', 'browse_id': 'VLRDabcdefghijk'}, None, 'Mix'),
+    ({'type': 'video', 'video_id': 'abcdefghijk'}, 'RDabcdefghijk', 'Mix'),
+    ({'type': 'browse', 'browse_id': 'VLPLabc'}, 'PLabc', 'Playlist'),
+    ({'type': 'video', 'video_id': 'abcdefghijk', 'playlist_id': 'PLabc'}, None, 'Playlist'),
+])
+def test_a_mix_tile_says_mix(english, monkeypatch, target, item_id, label):
+    english(30169, 30302)
+    badges = {}
+    monkeypatch.setattr(xbmcgui.ListItem, 'setProperty', lambda self, key, value: badges.__setitem__(key, value))
+    tile = parser._item_base('playlist', 'A list', '', target)
+    tile['id'] = item_id
+    items.folder_tile(tile)
+    assert badges['badge'] == label

@@ -964,3 +964,7 @@ msgstr ""
 msgctxt "#30299"
 msgid "Play with external player"
 msgstr ""
+
+msgctxt "#30302"
+msgid "Mix"
+msgstr ""
