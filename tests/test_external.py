@@ -1,3 +1,4 @@
+import pytest
 import xbmc
 import xbmcaddon
 import xbmcgui
@@ -62,6 +63,31 @@ def test_an_external_default_player_is_given_the_youtube_address(monkeypatch):
     router.Plugin(['plugin://plugin.video.youtube/play/', '1', '?v=' + VIDEO]).dispatch()
     succeeded, li = xbmcplugin.RESOLVED[-1]
     assert succeeded and li.path == 'https://www.youtube.com/watch?v=' + VIDEO
+
+
+def test_kodis_player_is_offered_only_when_the_default_player_is_external(english):
+    english(30307)
+    item = video_item()
+    xbmcaddon.SETTINGS['external_default'] = False
+    menu = router._video_menu(item, VIDEO, item['channel_id'], kodi_player=router.offers_kodi_player())
+    assert "Play with Kodi's player" not in labels(menu)
+    xbmcaddon.SETTINGS['external_default'] = True
+    menu = router._video_menu(item, VIDEO, item['channel_id'], kodi_player=router.offers_kodi_player())
+    assert ("Play with Kodi's player", 'RunPlugin(%s)' % router.url_for('play_kodi', v=VIDEO)) in menu
+
+
+def test_kodis_player_is_given_the_add_ons_own_stream(monkeypatch):
+    xbmcaddon.SETTINGS['external_default'] = True
+    del xbmc.RPC[:]
+    router.Plugin(['plugin://plugin.video.youtube/play_kodi/', '-1', '?v=' + VIDEO]).dispatch()
+    assert xbmc.RPC[-1]['method'] == 'Player.Open'
+    assert xbmc.RPC[-1]['params'] == {'item': {'file': router.url_for('play', v=VIDEO, kodi=1)},
+                                      'options': {'playername': 'VideoPlayer'}}
+    asked = []
+    monkeypatch.setattr(router.InnerTube, 'player', lambda self, video_id: asked.append(video_id) or {}[0])
+    with pytest.raises(KeyError):
+        router.Plugin(['plugin://plugin.video.youtube/play/', '1', '?v=%s&kodi=1' % VIDEO]).dispatch()
+    assert asked == [VIDEO]
 
 
 def pytest_fail():
