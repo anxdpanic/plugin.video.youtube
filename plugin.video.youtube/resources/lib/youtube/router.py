@@ -527,7 +527,7 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
     if signed_in and not item.get('upcoming'):
         menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
     if signed_in:
-        menu.append(_watch_later_entry(video_id, in_watch_later))
+        menu.append(watch_later_entry(video_id, in_watch_later))
         menu.append(save_to_playlist_entry(video_id))
     entry = item.get('playlist_entry')
     if signed_in and entry and entry['playlist_id'] != WATCH_LATER:  # Watch later has its own entry
@@ -605,7 +605,7 @@ def _refresh_entry():
     return kodi.string(30272), 'RunPlugin(%s)' % url_for('refresh')
 
 
-def _watch_later_entry(video_id, remove=False):
+def watch_later_entry(video_id, remove=False):
     """'Save to Watch later', or 'Remove from Watch later' for a video listed in it."""
     if remove:
         return kodi.string(30260), 'RunPlugin(%s)' % url_for('watch_later', v=video_id, remove=1)
@@ -1202,7 +1202,7 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
-        in_watch_later = self.params.get('id') == 'VL' + WATCH_LATER
+        in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
                            self._local(), self._external_player())
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)

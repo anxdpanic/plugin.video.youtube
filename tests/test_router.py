@@ -1168,6 +1168,25 @@ def test_videos_from_watch_later_play_flagged_for_removal_once_watched(monkeypat
     assert queue == [router.url_for('play', v=v, wl=1) for v in 'ab']
 
 
+@pytest.mark.parametrize('route, query, entry', [
+    ('page', '?ep=browse&ctoken=T2&bid=VLWL', None),  # Watch later's Next page
+    ('shelf', '?src=%7B%22ep%22%3A+%22browse%22%2C+%22id%22%3A+%22FElibrary%22%7D&i=0', 'WL'),  # Library's row
+])
+def test_watch_later_videos_offer_removal_past_its_first_page(monkeypatch, route, query, entry):
+    item = video('aaaaaaaaaaa')
+    if entry:
+        item['playlist_entry'] = {'playlist_id': entry, 'set_video_id': 'ABC123'}
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        {'title': 'Watch later', 'items': [item], 'continuation': None, 'shorts': False, 'endpoint': None}]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    monkeypatch.setattr(router.InnerTube, 'signed_in', lambda self: True)
+    run(route, query).dispatch()
+    url, li, _ = xbmcplugin.ITEMS[-1]
+    assert url == router.url_for('play', v='aaaaaaaaaaa', wl=1)
+    assert router.watch_later_entry('aaaaaaaaaaa', remove=True) in li.context_menu
+
+
 @pytest.mark.parametrize('setting, anywhere, flagged, expected', [
     (True, False, True, True), (False, False, True, False), (True, False, False, False),
     (True, True, False, 'check'), (True, True, True, True), (False, True, False, False)])

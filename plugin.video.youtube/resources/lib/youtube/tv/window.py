@@ -421,7 +421,7 @@ class TVWindow(xbmcgui.WindowXML):
             start = resume_at if choice == 0 else 0
         if other_mode:
             playback.request_mode(video_id, router.other_mode())
-        in_watch_later = bool(self.screen) and self.screen.desc.get('id') == watchlater.WATCH_LATER_PAGE
+        in_watch_later = watchlater.tile_listed(item, self._screen_id())
         xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
                                                               choose=1 if choose else None,
                                                               wl=1 if in_watch_later else None))
@@ -509,16 +509,15 @@ class TVWindow(xbmcgui.WindowXML):
             if auth.active_account()[0] and not item.get('upcoming'):
                 choices.append((kodi.string(30253),
                                 lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('rate', v=video_id))))
+            entry = item.get('playlist_entry')
             if auth.active_account()[0]:
-                choices.append((kodi.string(30259), lambda: xbmc.executebuiltin(
-                    'RunPlugin(%s)' % router.url_for('watch_later', v=video_id))))
+                choices.append(self._watch_later_choice(item, video_id))
                 label, action = router.save_to_playlist_entry(video_id)
                 choices.append((label, lambda: xbmc.executebuiltin(action)))
-            entry = item.get('playlist_entry')
             if auth.active_account()[0] and entry and entry['playlist_id'] != WATCH_LATER:
                 choices.append((router.remove_from_playlist_entry(entry)[0],
                                 lambda: self._remove_from_playlist(entry)))
-        if channel_id and channel_id != (self.screen.desc.get('id') if self.screen else None):
+        if channel_id and channel_id != self._screen_id():
             choices.append((kodi.string(30103),
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
         if channel_id and auth.active_account()[0]:
@@ -531,10 +530,31 @@ class TVWindow(xbmcgui.WindowXML):
         if choice >= 0:
             self._guarded(choices[choice][1])
 
+    def _watch_later_choice(self, item, video_id):
+        """Save to Watch later, or for a tile listed there, Remove from Watch later, which takes it off in
+        place like Remove from playlist."""
+        if watchlater.tile_listed(item, self._screen_id()):
+            return kodi.string(30260), lambda: self._remove_from_watch_later(video_id)
+        label, action = router.watch_later_entry(video_id)
+        return label, lambda: xbmc.executebuiltin(action)
+
+    def _screen_id(self):
+        """The browse id of the page shown, or None."""
+        return self.screen.desc.get('id') if self.screen else None
+
     def _remove_from_playlist(self, entry):
         """Take a tile's video off the account's playlist shown, then show the playlist without it."""
         self.pages.api.remove_playlist_entry(entry['playlist_id'], entry['set_video_id'])
-        xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), kodi.string(30281),
+        self._show_removed(30281)
+
+    def _remove_from_watch_later(self, video_id):
+        """Take a tile's video off Watch later, then show the screen without it."""
+        self.pages.api.remove_from_playlist(WATCH_LATER, video_id)
+        self._show_removed(30262)
+
+    def _show_removed(self, message):
+        """Say a video was taken off a list, and show the screen again without it."""
+        xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), kodi.string(message),
                                       xbmcgui.NOTIFICATION_INFO, 3000)
         kodi.Cache.prune(0)  # the cached page still lists it
         self._rebuild_screen()
