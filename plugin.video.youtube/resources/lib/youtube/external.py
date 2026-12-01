@@ -11,6 +11,7 @@ import xbmcgui
 from . import kodi
 
 WATCH_URL = 'https://www.youtube.com/watch?v=%s'
+KODI_PLAYER = 'VideoPlayer'  # Kodi's own video player
 
 
 def watch_url(video_id):
@@ -35,6 +36,11 @@ def choose(names):
 def play(video_id, player):
     """Have `player` play the video from its YouTube address."""
     _rpc('Player.Open', {'item': {'file': watch_url(video_id)}, 'options': {'playername': player}})
+
+
+def play_with_kodi(url):
+    """Have Kodi's own player play `url`, even when Kodi plays videos with an external player by default."""
+    _rpc('Player.Open', {'item': {'file': url}, 'options': {'playername': KODI_PLAYER}})
 
 
 def _rpc(method, params):

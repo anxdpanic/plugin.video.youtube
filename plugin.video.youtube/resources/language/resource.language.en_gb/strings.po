@@ -958,11 +958,15 @@ msgid "Kodi's default player is an external player"
 msgstr ""
 
 msgctxt "#30298"
-msgid "Turn on when Kodi plays everything with an external player such as MPV. Videos are then handed to it as their YouTube address, which MPV plays with yt-dlp, rather than as a stream it can't start quickly. Progress, chapters and SponsorBlock are left to that player."
+msgid "Turn on when Kodi plays everything with an external player such as MPV. Videos are then handed to it as their YouTube address, which MPV plays with yt-dlp, rather than as a stream it can't start quickly. Progress, chapters and SponsorBlock are left to that player. A video's menu then offers Play with Kodi's player, for when that player can't play it."
 msgstr ""
 
 msgctxt "#30299"
 msgid "Play with external player"
+msgstr ""
+
+msgctxt "#30307"
+msgid "Play with Kodi's player"
 msgstr ""
 
 # Counts under a video
