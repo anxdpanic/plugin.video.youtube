@@ -125,8 +125,9 @@ def test_render_fills_template():
     assert xml == '<window><controls><texture>C:/addon/media/white.png</texture><font>font30</font></controls></window>'
 
 
-def test_video_tile_badges_and_meta():
+def test_video_tile_badges_and_meta(english):
     xbmcaddon.STRINGS.clear()
+    english(30303, 30304, 30305)
     item = video('a', watched=40)
     item.update(channel='Blender', views=1234567, published='2 weeks ago', duration=635)
     li = items.video_tile(item, None, 80)
@@ -354,7 +355,7 @@ def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
     ({'type': 'video', 'video_id': 'abcdefghijk', 'playlist_id': 'PLabc'}, None, 'Playlist'),
 ])
 def test_a_mix_tile_says_mix(english, monkeypatch, target, item_id, label):
-    english(30169, 30302)
+    english(30169, 30306)
     badges = {}
     monkeypatch.setattr(xbmcgui.ListItem, 'setProperty', lambda self, key, value: badges.__setitem__(key, value))
     tile = parser._item_base('playlist', 'A list', '', target)

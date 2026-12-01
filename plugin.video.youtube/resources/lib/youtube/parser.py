@@ -98,19 +98,22 @@ def parse_duration(value):
     return seconds
 
 
+# A number with its unit, in the English and Spanish wordings ('1.2M', '51K', '1,4 M de', '384 mil').
+_COUNT = re.compile(r'(\d[\d.,]*)\s*(mil\s+millones\b|mil\s*M\b|millones\b|mil\b|[KMB]\b)?', re.I)
+_UNITS = {'': 1, 'k': 1e3, 'mil': 1e3, 'm': 1e6, 'millones': 1e6, 'b': 1e9, 'milm': 1e9, 'milmillones': 1e9}
+
+
 def parse_count(value):
-    """'1.2M views' -> 1200000, '51K' -> 51000, '1,234 views' -> 1234."""
-    if not value:
-        return 0
-    match = re.search(r'([\d.,]+)\s*([KMB]?)', value.replace(' ', ' '), re.I)
+    """'1.2M views' -> 1200000, '1,4 M de visualizaciones' -> 1400000, '1,234 views' and '1.234 vistas' -> 1234."""
+    match = _COUNT.search((value or '').replace('\xa0', ' '))
     if not match:
         return 0
-    number = match.group(1).replace(',', '')
-    try:
-        amount = float(number)
-    except ValueError:
-        return 0
-    return int(amount * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9}[match.group(2).upper()])
+    number = match.group(1).rstrip('.,')
+    # One or two digits after the last mark are decimals; groups of three are thousands, in either language.
+    decimals = re.search(r'[.,](\d{1,2})$', number)
+    whole = number[:decimals.start()] if decimals else number
+    amount = float(re.sub(r'[.,]', '', whole) + ('.' + decimals.group(1) if decimals else ''))
+    return int(round(amount * _UNITS[re.sub(r'\s', '', match.group(2) or '').lower()]))
 
 
 def walk_dicts(node):
@@ -397,9 +400,13 @@ def parse_lockup(lockup):
     return item
 
 
-_VIEWS = re.compile(r'(view|watching|aufrufe|vues|visualizaciones)', re.I)
-_AGO = re.compile(r'(ago|vor |il y a|hace|streamed|premiered|\d{4})', re.I)
-_SUBS = re.compile(r'subscriber', re.I)
+# 'vistas' and 'usuarios' (watching a live video) count only after a number: channel names have those words too.
+_VIEWS = re.compile(r'(view|watching|aufrufe|vues|visualizaciones'
+                    r'|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+)?(?:vistas|usuarios)\b'
+                    r'|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+personas\s+)?lo\s+est[aá]n?\s+viendo)', re.I)
+_AGO = re.compile(r'(\bago\b|vor |il y a|\bhace\s|streamed|premiered|\d{4})', re.I)
+_SUBS = re.compile(r'subscriber|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+)?suscriptor', re.I)
+_WATCHING = re.compile(r'watching|\busuarios\b|\best[aá]n?\s+viendo\b', re.I)
 
 
 def is_count(part):
@@ -414,7 +421,7 @@ def _apply_lines(item, lines):
         for part in parts:
             if _VIEWS.search(part) and not item['views']:
                 item['views'] = parse_count(part)
-                if 'watching' in part.lower():
+                if _WATCHING.search(part):
                     item['live'] = True
             elif _AGO.search(part) and not item['published']:
                 item['published'] = part

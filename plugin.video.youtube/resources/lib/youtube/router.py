@@ -127,9 +127,9 @@ def _plot_facts(item, known):
     facts = [item['channel'], item.get('subscribers') or known.get('s'),
              item['published'] or known.get('t') or known.get('p')]
     if item['views']:
-        facts.append('{:,} {}'.format(item['views'], 'watching' if item['live'] else 'views'))
+        facts.append(kodi.formatted(30304 if item['live'] else 30303, '{:,}'.format(item['views'])))
     if known.get('l'):
-        facts.append('%s likes' % format_count(known['l']))
+        facts.append(kodi.formatted(30305, format_count(known['l'])))
     return facts
 
 
@@ -172,8 +172,8 @@ def _details_plot(info):
     """The Info dialog's plot: a facts line (channel, subscribers, date, views, likes), then the
     description."""
     facts = [x for x in (info['channel'], info.get('subscribers'), info.get('published') or info.get('date'),
-                         ('%s views' % '{:,}'.format(info['views'])) if info['views'] else '',
-                         ('%s likes' % format_count(info['likes'])) if info.get('likes') else '') if x]
+                         kodi.formatted(30303, '{:,}'.format(info['views'])) if info['views'] else '',
+                         kodi.formatted(30305, format_count(info['likes'])) if info.get('likes') else '') if x]
     plot = info['plot']
     if facts:
         plot = ' • '.join(facts) + ('\n\n' + plot if plot else '')
@@ -341,6 +341,15 @@ def _proxy_subtitles(video_id, subs, ua, port):
     for index, sub in enumerate(subs):
         extension = mpd.SUBTITLE_FORMATS[sub.get('format', 'vtt')][1]
         sub['url'] = 'http://127.0.0.1:%s/sub/%s/%d.%s' % (port, video_id, index, extension)
+
+
+def _blank_subtitles(video_id, ua, port):
+    """One subtitle track with no text, which the local server answers without asking YouTube. Kodi keeps the
+    number of the subtitle track when a video replaces the one playing: if the new one has no subtitles to take
+    its place, Kodi turns off the stream with that number in the new video, which can be its audio."""
+    _proxy_subtitles(video_id, [], ua, port)  # no addresses, so every track asked for is empty
+    return [{'url': 'http://127.0.0.1:%s/sub/%s/0.vtt' % (port, video_id), 'lang': 'und',
+             'label': xbmc.getLocalizedString(231)}]  # Kodi's "None"
 
 
 def _audio_codecs():
@@ -1405,6 +1414,8 @@ class Plugin(pages.Pages):
         subs = _subtitles(resp, self.api.hl)
         if subs and port:
             _proxy_subtitles(video_id, subs, ua, port)
+        elif port:
+            subs = _blank_subtitles(video_id, ua, port)
         manifest = mpd.build(resp, max_height=0 if quality else manifest_height_cap(kodi.setting_int('max_quality')),
                              codec=kodi.setting('codec') or 'any', allow_hdr=kodi.setting_bool('allow_hdr'),
                              audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,

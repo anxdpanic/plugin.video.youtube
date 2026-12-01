@@ -110,7 +110,7 @@ def publish(video_id, path, report=True, watch_later=False):
 
 def _account_stats(video_id):
     resp = innertube.InnerTube(priority=http.BACKGROUND).player_tracking(video_id)
-    info = tracking_info(resp, innertube.TV['ua'])
+    info = tracking_info(resp, innertube.TV_HISTORY['ua'])  # report as the client that got the addresses
     if info is None:
         kodi.log('no history stats for %s: the TV player gave %s' % (video_id, refusal(resp)))
     return info

@@ -84,11 +84,25 @@ def icon_path(name):
     return os.path.join(ADDON_PATH, 'resources', 'media', name)
 
 
+def _gui_language():
+    """The language code in the name of Kodi's language add-on ('es' from resource.language.es_ar), or ''.
+    For some regional languages, such as Spanish (Argentina), Kodi has no code to give and answers '-AR'."""
+    request = {'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.GetSettingValue',
+               'params': {'setting': 'locale.language'}}
+    try:
+        value = json.loads(xbmc.executeJSONRPC(json.dumps(request)))['result']['value']
+    except (ValueError, KeyError, TypeError):
+        return ''
+    name = value.rpartition('.')[2] if isinstance(value, str) else ''
+    code = name.split('_')[0].split('@')[0].lower()
+    return code if 2 <= len(code) <= 3 and code.isalpha() else ''
+
+
 def language():
     """Kodi UI language as (hl, gl): ('en', 'GB'). Region setting overrides gl."""
-    lang = xbmc.getLanguage(xbmc.ISO_639_1, True) or 'en'
+    lang = xbmc.getLanguage(xbmc.ISO_639_1, True) or ''
     parts = lang.replace('_', '-').split('-')
-    hl = parts[0].lower() or 'en'
+    hl = parts[0].lower() or _gui_language() or 'en'
     gl = parts[1].upper() if len(parts) > 1 else ''
     region = setting('region').strip().upper()
     if len(region) == 2:
