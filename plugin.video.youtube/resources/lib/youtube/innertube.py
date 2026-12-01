@@ -134,6 +134,11 @@ def _api_error(exc):
     return InnerTubeError(exc.json().get('error', {}).get('message') or str(exc), exc.status)
 
 
+def _youtube_language(hl, gl):
+    """YouTube's name for the language: plain 'es' is the Spanish of Spain, and it has a Latin American one."""
+    return 'es-419' if hl == 'es' and gl != 'ES' else hl
+
+
 class InnerTube:
     def __init__(self, priority=http.FOREGROUND):
         """priority: http.BACKGROUND for work nobody is waiting on (banners, history), which the request
@@ -160,7 +165,8 @@ class InnerTube:
 
     def _post(self, endpoint, body, client, use_auth=True, visitor=True, retry=True, api=API):
         headers = _client_headers(client)
-        context_client = dict(client['context'], hl=self.hl, gl=self.gl, userAgent=client['ua'])
+        context_client = dict(client['context'], hl=_youtube_language(self.hl, self.gl), gl=self.gl,
+                              userAgent=client['ua'])
         if visitor:
             self._add_visitor(headers, context_client)
         token = _access_token() if use_auth else None

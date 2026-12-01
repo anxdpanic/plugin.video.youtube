@@ -4,7 +4,7 @@ import json
 import pytest
 import xbmc
 
-from resources.lib.youtube import kodi, parser
+from resources.lib.youtube import innertube, kodi, parser
 
 
 def kodi_language(monkeypatch, code, addon='resource.language.es_ar'):
@@ -42,6 +42,9 @@ def test_english_when_kodi_cant_say(monkeypatch):
     ('9,1\xa0K usuarios', 9100),
     ('4.56M subscribers', 4560000),
     ('1,234,567 views', 1234567),
+    ('80\xa0M de vistas', 80000000),
+    ('15\xa0k lo están viendo', 15000),
+    ('9.1\xa0K lo están viendo', 9100),
     ('5 months ago', 5),
     ('sin números', 0),
 ])
@@ -54,9 +57,17 @@ def test_a_channel_name_is_not_taken_for_a_count(channel):
     assert not parser.is_count(channel)
 
 
-@pytest.mark.parametrize('line, live', [('15\xa0K usuarios', True), ('942\xa0K visualizaciones', False)])
+@pytest.mark.parametrize('line, live', [
+    ('15\xa0K usuarios', True), ('942\xa0K visualizaciones', False),
+    ('15\xa0k lo están viendo', True), ('80\xa0M de vistas', False)])
 def test_a_spanish_tile_gets_its_views_age_and_live_mark(line, live):
     item = parser._item_base('video', 'A video', '', {'type': 'video', 'video_id': 'abcdefghijk'})
     parser._apply_lines(item, [['Santiago Cocina'], [line, 'hace 5 meses']])
     assert (item['channel'], item['published'], item['live']) == ('Santiago Cocina', 'hace 5 meses', live)
     assert item['views'] == parser.parse_count(line)
+
+
+@pytest.mark.parametrize('hl, gl, asked', [
+    ('es', 'AR', 'es-419'), ('es', 'MX', 'es-419'), ('es', 'ES', 'es'), ('en', 'GB', 'en')])
+def test_youtube_is_asked_for_latin_american_spanish_outside_spain(hl, gl, asked):
+    assert innertube._youtube_language(hl, gl) == asked

@@ -402,10 +402,11 @@ def parse_lockup(lockup):
 
 # 'vistas' and 'usuarios' (watching a live video) count only after a number: channel names have those words too.
 _VIEWS = re.compile(r'(view|watching|aufrufe|vues|visualizaciones'
-                    r'|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+)?(?:vistas|usuarios)\b)', re.I)
+                    r'|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+)?(?:vistas|usuarios)\b'
+                    r'|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+personas\s+)?lo\s+est[aá]n?\s+viendo)', re.I)
 _AGO = re.compile(r'(\bago\b|vor |il y a|\bhace\s|streamed|premiered|\d{4})', re.I)
 _SUBS = re.compile(r'subscriber|\d[\d.,]*\s*(?:K|M|mil|millones)?\s+(?:de\s+)?suscriptor', re.I)
-_WATCHING = re.compile(r'watching|\busuarios\b', re.I)
+_WATCHING = re.compile(r'watching|\busuarios\b|\best[aá]n?\s+viendo\b', re.I)
 
 
 def is_count(part):
