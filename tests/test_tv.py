@@ -123,8 +123,9 @@ def test_render_fills_template():
     assert xml == '<window><controls><texture>C:/addon/media/white.png</texture><font>font30</font></controls></window>'
 
 
-def test_video_tile_badges_and_meta():
+def test_video_tile_badges_and_meta(english):
     xbmcaddon.STRINGS.clear()
+    english(30303, 30304, 30305)
     item = video('a', watched=40)
     item.update(channel='Blender', views=1234567, published='2 weeks ago', duration=635)
     li = items.video_tile(item, None, 80)

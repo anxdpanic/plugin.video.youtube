@@ -127,9 +127,9 @@ def _plot_facts(item, known):
     facts = [item['channel'], item.get('subscribers') or known.get('s'),
              item['published'] or known.get('t') or known.get('p')]
     if item['views']:
-        facts.append('{:,} {}'.format(item['views'], 'watching' if item['live'] else 'views'))
+        facts.append(kodi.formatted(30304 if item['live'] else 30303, '{:,}'.format(item['views'])))
     if known.get('l'):
-        facts.append('%s likes' % format_count(known['l']))
+        facts.append(kodi.formatted(30305, format_count(known['l'])))
     return facts
 
 
@@ -172,8 +172,8 @@ def _details_plot(info):
     """The Info dialog's plot: a facts line (channel, subscribers, date, views, likes), then the
     description."""
     facts = [x for x in (info['channel'], info.get('subscribers'), info.get('published') or info.get('date'),
-                         ('%s views' % '{:,}'.format(info['views'])) if info['views'] else '',
-                         ('%s likes' % format_count(info['likes'])) if info.get('likes') else '') if x]
+                         kodi.formatted(30303, '{:,}'.format(info['views'])) if info['views'] else '',
+                         kodi.formatted(30305, format_count(info['likes'])) if info.get('likes') else '') if x]
     plot = info['plot']
     if facts:
         plot = ' • '.join(facts) + ('\n\n' + plot if plot else '')

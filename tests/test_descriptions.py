@@ -21,7 +21,7 @@ def test_played_videos_keep_their_description():
 
 
 def test_video_plot_lists_info_then_description(english):
-    english(30141)
+    english(30141, 30303, 30304, 30305)
     descriptions.Descriptions().remember('aaaaaaaaaaa', 'The description.', '2026-11-18')
     plugin = router.Plugin(['plugin://plugin.video.youtube/browse', '1', ''])
     plugin._render_items([video('aaaaaaaaaaa', badges=['4K'], watched_pct=40),
@@ -32,7 +32,8 @@ def test_video_plot_lists_info_then_description(english):
     assert plots[1] == 'Chan • 2 days ago • 1,234,567 watching\nstr30127\nExtra line'
 
 
-def test_video_plot_leads_with_facts():
+def test_video_plot_leads_with_facts(english):
+    english(30303, 30304, 30305)
     """Channel • subscribers • age • views • likes, then the description."""
     descriptions.Descriptions().remember_details({
         'video_id': 'aaaaaaaaaaa', 'plot': 'Watch page text.', 'date': '2023-05-01',
