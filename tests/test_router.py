@@ -408,6 +408,44 @@ def test_tv_interface_run_from_the_menu_leaves_the_window_alone(monkeypatch):
     assert order == ['window']
 
 
+def opened_windows(monkeypatch, route, setting, media_window=True):
+    """Dispatch a route with the launch setting and say whether the TV interface opened."""
+    import xbmc
+
+    from resources.lib.youtube import tv
+
+    opened = []
+    xbmcaddon.SETTINGS['open_tv_on_launch'] = setting
+    monkeypatch.setitem(xbmc.CONDITIONS, 'Window.IsMedia', media_window)
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: None)
+    monkeypatch.setattr(tv, 'open_window', lambda: opened.append(True))
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    run(route).dispatch()
+    return bool(opened)
+
+
+def test_launching_the_addon_opens_the_tv_interface_when_set(monkeypatch):
+    assert opened_windows(monkeypatch, '', True)
+    assert not [item for item in xbmcplugin.ITEMS if item[0] != router.url_for('tv')]
+
+
+def test_launching_the_addon_lists_the_menu_by_default(monkeypatch):
+    assert not opened_windows(monkeypatch, '', False)
+    assert xbmcplugin.ITEMS
+
+
+def test_menu_read_from_outside_a_media_window_is_still_listed(monkeypatch):
+    """A widget or a skin's shortcut picker needs the items, not a window."""
+    assert not opened_windows(monkeypatch, '', True, media_window=False)
+    assert xbmcplugin.ITEMS
+
+
+def test_fallback_to_the_main_menu_does_not_open_the_tv_interface(monkeypatch):
+    """After playback Kodi may ask for a route without its query; the menu is shown in its place."""
+    assert not opened_windows(monkeypatch, 'browse/', True)
+    assert xbmcplugin.ITEMS
+
+
 def test_empty_page_shows_youtubes_own_message(monkeypatch):
     import xbmcgui
 

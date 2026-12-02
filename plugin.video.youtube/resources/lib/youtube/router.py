@@ -777,9 +777,18 @@ class Plugin(pages.Pages):
         li.addContextMenuItems(list(menu) + [_refresh_entry()])
         xbmcplugin.addDirectoryItem(self.handle, url, li, isFolder=folder)
 
+    def _opens_tv_interface(self):
+        """True when launching the add-on should open the TV interface instead of listing the main menu. Only the
+        add-on's own address counts: the fallback to the main menu (see dispatch) keeps its listing, and so does
+        a read from outside a media window (a widget or a skin's shortcut picker), which needs the items."""
+        return (self.route == '' and kodi.setting_bool('open_tv_on_launch')
+                and not self._browsed_from_outside())
+
     def root(self):
         kodi.Cache.prune()
         self._maybe_whos_watching()
+        if self._opens_tv_interface():
+            return self.tv_interface()
         entries, channels = self.menu_entries()
         for entry in entries:
             self._add_menu_entry(entry)
