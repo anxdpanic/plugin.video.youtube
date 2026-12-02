@@ -989,3 +989,11 @@ msgstr ""
 msgctxt "#30308"
 msgid "Now playing"
 msgstr ""
+
+msgctxt "#30309"
+msgid "Open the TV interface when the add-on starts"
+msgstr ""
+
+msgctxt "#30310"
+msgid "Skips the main menu and goes straight to the TV interface. Home shortcuts and widgets still list the main menu."
+msgstr ""
