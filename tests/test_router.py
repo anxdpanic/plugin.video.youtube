@@ -622,6 +622,7 @@ def test_play_serves_a_dash_manifest(monkeypatch):
     resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
     ok, li = play(PlayerApi(resp), monkeypatch)
     assert ok and li.path == 'http://127.0.0.1:50152/mpd/abcdefghijk.mpd'
+    assert li.label == 'T' and li.tag.getTitle() == 'T'  # not "play" when played by its URL
     assert li.mime == 'application/dash+xml'
     assert li.properties['inputstream.adaptive.stream_headers'] == 'User-Agent=Test%20UA/1.0'
     assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
