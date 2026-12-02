@@ -10,6 +10,7 @@ from .. import icons, kodi, relay, router
 LIVE_COLOR = 'FFD6304A'
 BADGE_COLOR = 'E6000000'
 ICONS = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media')
+NOW_PLAYING = 'now_playing'  # the rail's first entry while one of the add-on's videos plays
 
 # Guide entries by id, then by words in their icon type -> rail icon.
 ICON_BY_ID = {'search': 'search', 'shorts': 'shorts', 'FEwhat_to_watch': 'home', 'FEtopics': 'home',
@@ -46,10 +47,16 @@ def rail_icon(entry):
     return icon(name)
 
 
+def now_playing_entry():
+    return {'id': NOW_PLAYING, 'title': kodi.string(30308), 'target': {'type': NOW_PLAYING}, 'thumb': ''}
+
+
 def rail_item(entry):
     li = xbmcgui.ListItem(entry['title'], offscreen=True)
     thumb = entry.get('thumb')
-    if thumb and (entry.get('pinned') or entry.get('channel')):
+    if entry['id'] == NOW_PLAYING:
+        li.setProperty('wave', '1')  # the layout draws moving bars for it instead of a picture
+    elif thumb and (entry.get('pinned') or entry.get('channel')):
         relay.set_art(li, {'icon': thumb})
         li.setProperty('round', '1')
     else:

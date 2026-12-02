@@ -1500,6 +1500,7 @@ class Plugin(pages.Pages):
     def _play_videos(videos, position=0, watch_later=False):
         """Play (video_id, title, thumb) entries as Kodi's video playlist, from the one at `position`
         (watch_later: they are Watch later's, so watched ones can be taken off it)."""
+        videos = list(videos)
         playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
         playlist.clear()
         for video_id, title, thumb in videos:
@@ -1508,6 +1509,8 @@ class Plugin(pages.Pages):
             li.getVideoInfoTag().setTitle(title)
             li.setProperty('IsPlayable', 'true')
             playlist.add(url_for('play', v=video_id, wl=1 if watch_later else None), li)
+        if 0 <= position < len(videos):
+            playback.request_fullscreen(videos[position][0])
         xbmc.Player().play(playlist, startpos=position)
 
     def _apply_details(self, li, info):

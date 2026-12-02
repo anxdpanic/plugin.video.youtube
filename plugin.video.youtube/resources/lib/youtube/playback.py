@@ -6,15 +6,21 @@ Kodi ignores StartOffset on an item a plugin resolves when the item it was asked
 (a .strm file, a favourite, Player.Open), so the plugin leaves the start time here and the service seeks once
 the video is playing.
 
+Also showing full screen what the viewer picked. Kodi only does so for a playlist's first video, and still counts a
+playlist started while an earlier one plays as past it, so that one would play behind the page it was picked on.
+
 Kodi keeps a resume point per play URL, so the way to play a video is passed beside the URL rather than in
 it: played as audio or with video, it is the listed URL, and stopping either way resumes from there."""
 import json
+import time
 
 import xbmc
 import xbmcgui
 
 PROPERTY = 'youtube.start_at'
 MODE_PROPERTY = 'youtube.play_mode'
+FULLSCREEN_PROPERTY = 'youtube.fullscreen'
+FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a quality first)
 TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
 
 
@@ -26,6 +32,12 @@ def request(video_id, seconds):
         return
     if seconds > 0:
         xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'v': video_id, 't': seconds}))
+
+
+def request_fullscreen(video_id):
+    """From where the viewer picks a video: show it full screen once it plays."""
+    xbmcgui.Window(10000).setProperty(FULLSCREEN_PROPERTY,
+                                      json.dumps({'v': video_id, 'until': time.time() + FULLSCREEN_WAIT}))
 
 
 def request_mode(video_id, mode):
@@ -59,3 +71,26 @@ class StartAt(xbmc.Player):
                 self.seekTime(wanted['t'])
         except RuntimeError:  # playback already ended
             pass
+
+
+class Fullscreen(xbmc.Player):
+    """Lives in the service; brings up the full screen video once the picked one plays. Only picking asks for
+    it: a playlist moving on by itself leaves the viewer where they are."""
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        window = xbmcgui.Window(10000)
+        raw = window.getProperty(FULLSCREEN_PROPERTY)
+        if not raw:
+            return
+        wanted = json.loads(raw)
+        if time.time() > wanted['until']:
+            window.clearProperty(FULLSCREEN_PROPERTY)
+            return
+        try:
+            if wanted['v'] not in self.getPlayingFile():
+                return  # e.g. the video being left starts its streams again
+        except RuntimeError:  # playback already ended
+            return
+        window.clearProperty(FULLSCREEN_PROPERTY)
+        if self.isPlayingVideo():
+            xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')

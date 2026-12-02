@@ -47,9 +47,32 @@ def resume_label(position):
     return label.replace('{0:s}', position).replace('%s', position)
 
 
+class PlayerWatcher(xbmc.Player):
+    """Tells the window when playback starts or stops, so the rail's Now playing entry follows it."""
+
+    def __init__(self, changed):
+        xbmc.Player.__init__(self)
+        self.changed = changed
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        self.changed()
+
+    def onPlayBackStopped(self):  # noqa: N802
+        self.changed()
+
+    def onPlayBackEnded(self):  # noqa: N802
+        self.changed()
+
+    def onPlayBackError(self):  # noqa: N802
+        self.changed()
+
+
 class TVWindow(xbmcgui.WindowXML):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.now_playing = False  # one of the add-on's videos plays: the rail starts with an entry for it
+        self.rail_ids = []  # the entries the rail shows, in order
+        self.watcher = PlayerWatcher(self._show_now_playing)
         self.pages = pages.Pages()
         self.descriptions = descriptions.Descriptions()
         self.banners = art.Banners()
@@ -72,6 +95,7 @@ class TVWindow(xbmcgui.WindowXML):
             raise
 
     def _init(self):
+        self._show_now_playing()
         if self.stack:  # back from playback or a dialog: Kodi rebuilt the window
             self._fill_rail()
             self._show_rows()
@@ -100,8 +124,9 @@ class TVWindow(xbmcgui.WindowXML):
     def onClick(self, control_id):  # noqa: N802
         if control_id == RAIL:
             position = self.getControl(RAIL).getSelectedPosition()
-            if 0 <= position < len(self.entries):
-                self._guarded(self._open_entry, self.entries[position])
+            entries = self._rail_entries()
+            if 0 <= position < len(entries):
+                self._guarded(self._open_entry, entries[position])
         elif control_id == ROWS[0]:
             row = self._row(0)
             position = self.getControl(ROWS[0]).getSelectedPosition()
@@ -121,22 +146,54 @@ class TVWindow(xbmcgui.WindowXML):
         self.entries = entries
         self._fill_rail()
 
+    def _rail_entries(self):
+        return ([items.now_playing_entry()] if self.now_playing else []) + self.entries
+
     def _fill_rail(self):
         rail = self.getControl(RAIL)
+        keep = None
+        if self.rail_ids and self.getFocusId() == RAIL:  # an entry coming or going must not move the viewer's place
+            position = rail.getSelectedPosition()
+            keep = self.rail_ids[position] if 0 <= position < len(self.rail_ids) else None
         rail.reset()
+        entries = self._rail_entries()
         current = 0
-        for index, entry in enumerate(self.entries):
+        for index, entry in enumerate(entries):
             li = items.rail_item(entry)
             if self.current_entry and entry['id'] == self.current_entry:
                 li.setProperty('current', '1')
                 current = index
             rail.addItem(li)
+        self.rail_ids = [entry['id'] for entry in entries]
+        if keep in self.rail_ids:
+            current = self.rail_ids.index(keep)
         rail.selectItem(current)  # the rail opens on the page being shown
+
+    def _show_now_playing(self):
+        """Put the Now playing entry first in the rail while one of the add-on's videos plays (played as audio
+        only too), and take it off when it stops."""
+        playing = bool(maintenance.playing_video())
+        if playing == self.now_playing:
+            return
+        self.now_playing = playing
+        if self.entries:
+            try:
+                self._fill_rail()
+            except RuntimeError:  # not on screen (full screen video) or closed: it fills the rail when it opens
+                pass
+
+    @staticmethod
+    def _show_playback():
+        """Bring the playing video to the front: full screen for a video, Kodi's player screen for sound only."""
+        xbmc.executebuiltin('ActivateWindow(fullscreenvideo)' if xbmc.Player().isPlayingVideo()
+                            else 'ActivateWindow(visualisation)')
 
     def _open_entry(self, entry):
         target = entry['target']
         kind = target.get('type')
-        if entry['id'] == 'search' or kind == 'search':
+        if kind == items.NOW_PLAYING:
+            self._show_playback()
+        elif entry['id'] == 'search' or kind == 'search':
             self._push(model.LocalScreen(entry['title'], self._search_rows), replace=True, entry='search')
         elif entry['id'] == 'shorts':
             xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('shorts', params=target.get('params')))
@@ -422,6 +479,7 @@ class TVWindow(xbmcgui.WindowXML):
         if other_mode:
             playback.request_mode(video_id, router.other_mode())
         in_watch_later = watchlater.tile_listed(item, self._screen_id())
+        playback.request_fullscreen(video_id)
         xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
                                                               choose=1 if choose else None,
                                                               wl=1 if in_watch_later else None))

@@ -1,7 +1,10 @@
+import json
+
+import pytest
 import xbmc
 import xbmcgui
 
-from resources.lib.youtube import playback
+from resources.lib.youtube import playback, router
 
 
 def started(playing, time):
@@ -29,3 +32,57 @@ def test_no_request_for_nothing_or_bad_values():
     for value in (None, '', 'x', 0):
         playback.request('abcdefghijk', value)
         assert xbmcgui.Window(10000).getProperty(playback.PROPERTY) == ''
+
+
+def picked(monkeypatch, playing, audio_only=False):
+    """Pick VIDEO, then have Kodi report `playing` as started; returns what the service asked Kodi to do."""
+    monkeypatch.setattr(xbmc, 'BUILTINS', [])
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', playing)
+    monkeypatch.setattr(xbmc.Player, 'AUDIO_ONLY', audio_only)
+    playback.Fullscreen().onAVStarted()
+    return xbmc.BUILTINS
+
+
+VIDEO, OTHER = 'abcdefghijk', 'zzzzzzzzzzz'
+FULL = ['ActivateWindow(fullscreenvideo)']
+
+
+def manifest(video_id):
+    return 'http://127.0.0.1:1/mpd/%s.mpd' % video_id
+
+
+def test_the_picked_video_is_shown_full_screen_once(monkeypatch):
+    playback.request_fullscreen(VIDEO)
+    assert picked(monkeypatch, manifest(VIDEO)) == FULL
+    assert picked(monkeypatch, manifest(VIDEO)) == []  # e.g. its streams starting again, after leaving full screen
+
+
+def test_full_screen_waits_for_the_picked_video(monkeypatch):
+    playback.request_fullscreen(VIDEO)
+    assert picked(monkeypatch, manifest(OTHER)) == []
+    assert picked(monkeypatch, manifest(VIDEO)) == FULL
+
+
+def test_videos_nobody_picked_stay_where_they_are(monkeypatch):
+    assert picked(monkeypatch, manifest(VIDEO)) == []
+
+
+def test_a_pick_that_never_started_is_forgotten(monkeypatch):
+    playback.request_fullscreen(VIDEO)
+    later = playback.time.time() + playback.FULLSCREEN_WAIT + 1
+    monkeypatch.setattr(playback.time, 'time', lambda: later)
+    assert picked(monkeypatch, manifest(VIDEO)) == []
+    assert not xbmcgui.Window(10000).getProperty(playback.FULLSCREEN_PROPERTY)
+
+
+def test_audio_only_playback_brings_up_no_video_window(monkeypatch):
+    playback.request_fullscreen(VIDEO)
+    assert picked(monkeypatch, manifest(VIDEO), audio_only=True) == []
+
+
+@pytest.mark.parametrize('position', [0, 1])
+def test_starting_a_playlist_asks_for_the_video_it_starts_at(position):
+    videos = [(video_id, video_id, '') for video_id in (OTHER, VIDEO)]
+    router.Plugin._play_videos((entry for entry in videos), position)
+    wanted = json.loads(xbmcgui.Window(10000).getProperty(playback.FULLSCREEN_PROPERTY))
+    assert wanted['v'] == videos[position][0]
