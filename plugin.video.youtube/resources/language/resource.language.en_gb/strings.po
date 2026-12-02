@@ -985,3 +985,7 @@ msgstr ""
 msgctxt "#30306"
 msgid "Mix"
 msgstr ""
+
+msgctxt "#30308"
+msgid "Now playing"
+msgstr ""

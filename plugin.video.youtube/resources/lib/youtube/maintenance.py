@@ -36,7 +36,7 @@ def _remove(path):
     return size
 
 
-def _playing_video():
+def playing_video():
     """The video the add-on is playing right now, with or without its picture: its manifest and subtitles must stay."""
     player = xbmc.Player()
     try:
@@ -55,7 +55,7 @@ def clear_cache():
 def clear_temp():
     if not os.path.isdir(kodi.TEMP_DIR):
         return 0
-    keep = _playing_video()
+    keep = playing_video()
     freed = 0
     for name in os.listdir(kodi.TEMP_DIR):
         if keep and name.startswith(keep + '.'):

@@ -263,6 +263,7 @@
                     <font>@font:rail@</font>
                     <aligny>center</aligny>
                     <textcolor>FFFFFFFF</textcolor>
+                    <scroll>true</scroll>
                     <visible>Control.HasFocus(100)</visible>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
@@ -382,6 +383,47 @@
         </control>
     </include>
     <include name="rail_item">
+        <!-- Now playing: four bars that rise and fall, in place of a picture -->
+        <control type="group">
+            <left>41</left>
+            <visible>String.IsEqual(ListItem.Property(wave),1)</visible>
+            <control type="image">
+                <left>1</left>
+                <top>22</top>
+                <width>7</width>
+                <height>40</height>
+                <animation effect="zoom" start="100,20" end="100,100" center="auto" time="520" delay="0" tween="sine"
+                           easing="inout" pulse="true" condition="true">Conditional</animation>
+                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+            </control>
+            <control type="image">
+                <left>14</left>
+                <top>22</top>
+                <width>7</width>
+                <height>40</height>
+                <animation effect="zoom" start="100,20" end="100,100" center="auto" time="700" delay="120" tween="sine"
+                           easing="inout" pulse="true" condition="true">Conditional</animation>
+                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+            </control>
+            <control type="image">
+                <left>27</left>
+                <top>22</top>
+                <width>7</width>
+                <height>40</height>
+                <animation effect="zoom" start="100,20" end="100,100" center="auto" time="580" delay="240" tween="sine"
+                           easing="inout" pulse="true" condition="true">Conditional</animation>
+                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+            </control>
+            <control type="image">
+                <left>40</left>
+                <top>22</top>
+                <width>7</width>
+                <height>40</height>
+                <animation effect="zoom" start="100,20" end="100,100" center="auto" time="640" delay="60" tween="sine"
+                           easing="inout" pulse="true" condition="true">Conditional</animation>
+                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+            </control>
+        </control>
         <control type="image">
             <left>41</left>
             <top>18</top>
