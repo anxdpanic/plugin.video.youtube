@@ -105,6 +105,23 @@ def test_pick_fonts_by_size_and_weight():
     assert skin.pick_fonts([])['rail'] == 'font13'
 
 
+def test_pick_fonts_prefers_skin_named_fonts():
+    fonts = [('font13', 30, False, False), ('font52_title', 52, True, False),
+             ('youtube_hero_title', 50, True, False), ('YouTube_Rail', 30, False, False)]
+    picked = skin.pick_fonts(fonts)
+    assert picked['hero_title'] == 'youtube_hero_title'
+    assert picked['rail'] == 'YouTube_Rail'
+    assert picked['tile_title'] == 'font13'  # unnamed roles still guess, never from youtube_ fonts
+    assert picked['badge'] == 'font13'
+
+
+def test_read_fonts_keeps_skin_named_fonts(tmp_path):
+    font_xml = tmp_path / 'Font.xml'
+    font_xml.write_text('<fonts><fontset id="A"><font><name>youtube_badge</name><filename>NotoCJK-Light.ttf'
+                        '</filename><size>20</size></font></fontset></fonts>')
+    assert skin.read_fonts(str(font_xml), 'A', 1080) == [('youtube_badge', 20.0, False, False)]
+
+
 def test_read_fonts_scales_and_skips(tmp_path):
     font_xml = tmp_path / 'Font.xml'
     font_xml.write_text('''<fonts><fontset id="Other"><font><name>x</name><filename>a.ttf</filename><size>9</size>

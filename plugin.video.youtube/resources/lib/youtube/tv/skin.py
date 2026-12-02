@@ -4,7 +4,8 @@
 
 A script's window uses the current skin's fonts, and skins name their fonts differently: only font13 is
 common to all. So the layout is a template (resources/tv/youtube-tv.xml) with a role in place of each font,
-and before the window opens each role gets the current skin's font closest in size and weight. The result is
+and before the window opens each role gets the skin's font named youtube_<role> if it defines one, else the
+current skin's font closest in size and weight. The result is
 written to Kodi's temp folder, which Kodi then loads the window from."""
 import json
 import os
@@ -33,16 +34,30 @@ ROLES = {
     'rail': (30, False),
     'badge': (20, True),
 }
+# A skin can name a font youtube_<role> (e.g. youtube_hero_title, with a CJK-capable file) to be used as is.
+EXPLICIT_PREFIX = 'youtube_'
 # Fonts made for one purpose (clocks, weather, flags, monospace) or a style that would look out of place.
 UNSUITABLE = re.compile(r'mono|clock|weather|flag|italic|thin|light|symbol|icon', re.I)
 
 
+def explicit_font(role, fonts):
+    """The skin's own font for a role (named youtube_<role>), or None."""
+    wanted = EXPLICIT_PREFIX + role
+    return next((f[0] for f in fonts if f[0].lower() == wanted), None)
+
+
 def pick_fonts(fonts, roles=None):
-    """For each role, the name of the closest font. `fonts` is [(name, size at 1080 lines, bold, caps)]."""
+    """For each role, a font the skin names for it, else the closest one. `fonts` is
+    [(name, size at 1080 lines, bold, caps)]."""
     roles = roles or ROLES
-    usable = [f for f in fonts if not f[3] and not UNSUITABLE.search(f[0])]
+    usable = [f for f in fonts if not f[0].lower().startswith(EXPLICIT_PREFIX) and not f[3]
+              and not UNSUITABLE.search(f[0])]
     picked = {}
     for role, (size, bold) in roles.items():
+        named = explicit_font(role, fonts)
+        if named:
+            picked[role] = named
+            continue
         if not usable:
             picked[role] = FALLBACK
             continue
@@ -71,7 +86,7 @@ def read_fonts(font_xml, fontset_id, height):
         filename = (font.findtext('filename') or '').lower()
         bold = 'bold' in style or 'bold' in filename or name.lower().endswith('bold')
         caps = 'uppercase' in style
-        if UNSUITABLE.search(filename):
+        if UNSUITABLE.search(filename) and not name.lower().startswith(EXPLICIT_PREFIX):
             continue
         fonts.append((name, size, bold, caps))
     return fonts
