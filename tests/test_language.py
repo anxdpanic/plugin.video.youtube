@@ -23,6 +23,25 @@ def test_the_language_comes_from_kodis_language_addon_when_kodi_gives_no_code(mo
     assert kodi_language(monkeypatch, code, addon) == expected
 
 
+@pytest.mark.parametrize('code, expected', [
+    ('en-Latn-GB', ('en', 'GB')),  # a script before the country
+    ('sr-Latn', ('sr', 'US')),  # a script and no country
+    ('es-419', ('es', 'US')),  # an area, not a country
+    ('en_GB', ('en', 'GB')),
+])
+def test_the_country_is_the_tags_two_letter_part(monkeypatch, code, expected):
+    assert kodi_language(monkeypatch, code) == expected
+
+
+def test_the_region_setting_wins_when_it_is_a_country(monkeypatch):
+    import xbmcaddon
+
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'region', 'ca')
+    assert kodi_language(monkeypatch, 'en-Latn-GB') == ('en', 'CA')
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'region', '12')
+    assert kodi_language(monkeypatch, 'en-Latn-GB') == ('en', 'GB')
+
+
 def test_english_when_kodi_cant_say(monkeypatch):
     monkeypatch.setattr(xbmc, 'getLanguage', lambda fmt=0, region=False: '')
     monkeypatch.setattr(xbmc, 'executeJSONRPC', lambda request: '{"error": {}}')
