@@ -585,6 +585,41 @@ def test_rail_scrolls_the_label_of_the_focused_entry_when_it_does_not_fit():
     assert label.findtext('scroll') == 'true'  # "Now playing" and long channel names are wider than the rail
 
 
+def test_only_labels_of_a_focused_list_scroll():
+    import os
+    import xml.etree.ElementTree as ET
+
+    path = os.path.join(os.path.dirname(skin.__file__), '..', '..', '..', 'tv', 'youtube-tv.xml')
+    with open(path) as f:
+        root = ET.fromstring(skin.render(f.read(), {}, '/media', '/icon.png'))
+    scrolling = [c for c in root.iter('control') if c.findtext('scroll') == 'true']
+    assert scrolling and all(c.findtext('visible', '').startswith('Control.HasFocus(') for c in scrolling)
+
+
+def test_description_scrolls_after_a_pause_while_the_row_has_focus():
+    import os
+    import xml.etree.ElementTree as ET
+
+    path = os.path.join(os.path.dirname(skin.__file__), '..', '..', '..', 'tv', 'youtube-tv.xml')
+    with open(path) as f:
+        root = ET.fromstring(skin.render(f.read(), {}, '/media', '/icon.png'))
+    autoscroll = root.find(".//control[@type='textbox']/autoscroll")
+    assert autoscroll.get('delay') == '5000'
+    assert autoscroll.text == 'Control.HasFocus(200) + !String.IsEmpty(Window.Property(plot.scroll))'
+
+
+def test_a_move_in_the_row_restarts_the_description_pause(monkeypatch):
+    from resources.lib.youtube.tv import window
+
+    win, _ = _rail_window(monkeypatch)
+    monkeypatch.setattr(win, '_more_items', lambda: None)
+    win.setProperty(window.PLOT_SCROLL, '1')
+    win.onAction(xbmcgui.Action(window.ACTION_RIGHT))
+    assert win.getProperty(window.PLOT_SCROLL) == ''  # off at once, so Kodi restarts the pause
+    win._plot_timer.join(1)
+    assert win.getProperty(window.PLOT_SCROLL) == '1'
+
+
 @pytest.mark.parametrize('shown', [True, False])
 def test_rail_lists_accounts_only_when_the_setting_shows_them(monkeypatch, shown):
     """"Show Accounts in the main menu" covers the TV interface's rail too."""

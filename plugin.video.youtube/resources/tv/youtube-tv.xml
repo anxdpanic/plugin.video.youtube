@@ -46,21 +46,36 @@
                 <height>302</height>
                 <texture colordiffuse="FF0B0F1A">@media@/fade_v.png</texture>
             </control>
+            <!-- One line, centred in the space above the details. A title too long for it scrolls while the
+                 row has focus, and keeps still behind the open rail. -->
             <control type="label">
-                <!-- One line, centred in the space above the details; a title too long for it scrolls. -->
                 <left>180</left>
                 <top>70</top>
                 <width>900</width>
                 <height>120</height>
                 <aligny>center</aligny>
                 <scroll>true</scroll>
+                <visible>Control.HasFocus(200)</visible>
+                <font>@font:hero_title@</font>
+                <textcolor>FFFFFFFF</textcolor>
+                <label>$INFO[Container(200).ListItem.Label]</label>
+            </control>
+            <control type="label">
+                <left>180</left>
+                <top>70</top>
+                <width>900</width>
+                <height>120</height>
+                <aligny>center</aligny>
+                <visible>!Control.HasFocus(200)</visible>
                 <font>@font:hero_title@</font>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(200).ListItem.Label]</label>
             </control>
             <control type="textbox">
-                <!-- Kodi scrolls a long text by itself, half lines and all; show it from the top instead. -->
-                <autoscroll>false</autoscroll>
+                <!-- A description too long for the box scrolls up while the row has focus, after a pause to start
+                     reading: a line every 3 seconds, back to the top 10 seconds after the end. The window clears
+                     plot.scroll for a moment after each move, so every description gets the full pause. -->
+                <autoscroll delay="5000" time="3000" repeat="10000">Control.HasFocus(200) + !String.IsEmpty(Window.Property(plot.scroll))</autoscroll>
                 <left>180</left>
                 <top>228</top>
                 <width>820</width>
@@ -138,15 +153,26 @@
                         <texture colordiffuse="FFFFFFFF">@media@/focus_round.png</texture>
                     </control>
                 </control>
+                <!-- The title scrolls only while the row has focus: still behind the open rail. -->
                 <control type="label">
                     <left>20</left>
                     <top>256</top>
                     <width>400</width>
                     <height>36</height>
                     <font>@font:tile_title@</font>
-                    <visible>!String.IsEqual(ListItem.Property(text_tile),1)</visible>
+                    <visible>Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
                     <textcolor>FFFFFFFF</textcolor>
                     <scroll>true</scroll>
+                    <label>$INFO[ListItem.Label]</label>
+                </control>
+                <control type="label">
+                    <left>20</left>
+                    <top>256</top>
+                    <width>400</width>
+                    <height>36</height>
+                    <font>@font:tile_title@</font>
+                    <visible>!Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
+                    <textcolor>FFFFFFFF</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
             </focusedlayout>
