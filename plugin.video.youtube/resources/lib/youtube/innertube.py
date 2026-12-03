@@ -181,7 +181,8 @@ class InnerTube:
         token = _access_token() if use_auth else None
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        kodi.log('POST %s (%s%s)' % (endpoint, client['key'], ', auth' if token else ''))
+        kodi.log('POST %s (%s%s, %s-%s)' % (endpoint, client['key'], ', auth' if token else '',
+                                             context_client['hl'], context_client['gl']))
         try:
             return http.request_json(api + endpoint + '?prettyPrint=false', data=_payload(body, context_client),
                                      headers=headers, priority=self.priority)
