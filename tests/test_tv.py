@@ -583,3 +583,13 @@ def test_rail_scrolls_the_label_of_the_focused_entry_when_it_does_not_fit():
     layout = ET.fromstring(xml).find(".//control[@id='100']/focusedlayout")
     label = next(c for c in layout.iter('control') if c.get('type') == 'label')
     assert label.findtext('scroll') == 'true'  # "Now playing" and long channel names are wider than the rail
+
+
+@pytest.mark.parametrize('shown', [True, False])
+def test_rail_lists_accounts_only_when_the_setting_shows_them(monkeypatch, shown):
+    """"Show Accounts in the main menu" covers the TV interface's rail too."""
+    win, rail = _rail_window(monkeypatch)
+    xbmcaddon.SETTINGS['show_accounts'] = shown
+    monkeypatch.setattr(win.pages, 'menu_entries', lambda: ([], []))
+    win._load_rail()
+    assert [e['id'] for e in win.entries] == (['accounts', 'settings'] if shown else ['settings'])
