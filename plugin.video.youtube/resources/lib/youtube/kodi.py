@@ -98,16 +98,19 @@ def _gui_language():
     return code if 2 <= len(code) <= 3 and code.isalpha() else ''
 
 
+def _country(subtags):
+    """The country in a language tag's subtags after the language: the first of two letters ('GB' from
+    en-Latn-GB). Scripts (Latn) and numeric areas (419) aren't countries, and YouTube answers a request for a
+    playlist with "invalid argument" when given one as gl."""
+    return next((tag.upper() for tag in subtags if len(tag) == 2 and tag.isalpha()), '')
+
+
 def language():
     """Kodi UI language as (hl, gl): ('en', 'GB'). Region setting overrides gl."""
     lang = xbmc.getLanguage(xbmc.ISO_639_1, True) or ''
     parts = lang.replace('_', '-').split('-')
     hl = parts[0].lower() or _gui_language() or 'en'
-    gl = parts[1].upper() if len(parts) > 1 else ''
-    region = setting('region').strip().upper()
-    if len(region) == 2:
-        gl = region
-    return hl, gl or 'US'
+    return hl, _country([setting('region').strip()]) or _country(parts[1:]) or 'US'
 
 
 def _ensure_dir(path):
