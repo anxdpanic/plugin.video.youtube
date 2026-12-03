@@ -585,6 +585,10 @@ class TVWindow(xbmcgui.WindowXML):
                 choices.append((label, lambda: xbmc.executebuiltin(kodi_action)))
             choices.append((kodi.string(30104), lambda: self._push(
                 model.Screen({'ep': 'next', 'v': video_id}, item['title'], self._load_page, self._keep()))))
+            if not item.get('upcoming'):
+                # The plugin's listing, over this window: Back comes back here.
+                choices.append((kodi.string(30311), lambda: xbmc.executebuiltin(
+                    'ActivateWindow(Videos,%s,return)' % router.url_for('comments', v=video_id))))
             if not item['live'] and not item['short']:
                 choices.append((kodi.string(30139),
                                 lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('chapters', v=video_id))))

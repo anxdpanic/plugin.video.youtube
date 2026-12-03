@@ -997,3 +997,31 @@ msgstr ""
 msgctxt "#30310"
 msgid "Skips the main menu and goes straight to the TV interface. Home shortcuts and widgets still list the main menu."
 msgstr ""
+
+msgctxt "#30311"
+msgid "Comments"
+msgstr ""
+
+msgctxt "#30312"
+msgid "Top comments"
+msgstr ""
+
+msgctxt "#30313"
+msgid "Newest first"
+msgstr ""
+
+msgctxt "#30314"
+msgid "This video has no comments to show"
+msgstr ""
+
+msgctxt "#30315"
+msgid "1 reply"
+msgstr ""
+
+msgctxt "#30316"
+msgid "%d replies"
+msgstr ""
+
+msgctxt "#30317"
+msgid "%s likes"
+msgstr ""
