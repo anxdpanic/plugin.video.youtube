@@ -585,6 +585,17 @@ def test_rail_scrolls_the_label_of_the_focused_entry_when_it_does_not_fit():
     assert label.findtext('scroll') == 'true'  # "Now playing" and long channel names are wider than the rail
 
 
+def test_only_labels_of_a_focused_list_scroll():
+    import os
+    import xml.etree.ElementTree as ET
+
+    path = os.path.join(os.path.dirname(skin.__file__), '..', '..', '..', 'tv', 'youtube-tv.xml')
+    with open(path) as f:
+        root = ET.fromstring(skin.render(f.read(), {}, '/media', '/icon.png'))
+    scrolling = [c for c in root.iter('control') if c.findtext('scroll') == 'true']
+    assert scrolling and all(c.findtext('visible', '').startswith('Control.HasFocus(') for c in scrolling)
+
+
 @pytest.mark.parametrize('shown', [True, False])
 def test_rail_lists_accounts_only_when_the_setting_shows_them(monkeypatch, shown):
     """"Show Accounts in the main menu" covers the TV interface's rail too."""
