@@ -35,6 +35,8 @@ ROWS = (200, 201)
 MORE_AT = 6  # load more of a row once the focus is this close to its end
 PLAY_WAIT = 60  # seconds to wait for a chosen video to start before giving up on following it
 PLAY_POLL = 2  # seconds between readings of the playback position
+PLOT_SCROLL = 'plot.scroll'  # set while the description may scroll (see _restart_plot_scroll)
+PLOT_SETTLE = 0.3  # seconds the description's scrolling stays off after a move
 
 ACTION_LEFT, ACTION_RIGHT, ACTION_UP, ACTION_DOWN = 1, 2, 3, 4
 ACTION_BACK = (9, 10, 92)  # parent dir, previous menu, back
@@ -94,6 +96,7 @@ class TVWindow(xbmcgui.WindowXML):
         self.current_entry = None
         self._described = set()
         self.watched = {}  # video id -> percent watched, for videos played from this window
+        self._plot_timer = None
 
     def onInit(self):  # noqa: N802 (Kodi API)
         try:
@@ -104,6 +107,7 @@ class TVWindow(xbmcgui.WindowXML):
             raise
 
     def _init(self):
+        self._restart_plot_scroll()
         self._show_now_playing()
         if self.stack:  # back from playback or a dialog: Kodi rebuilt the window
             self._fill_rail()
@@ -119,6 +123,8 @@ class TVWindow(xbmcgui.WindowXML):
     def onAction(self, action):  # noqa: N802
         action_id = action.getId()
         focus = self.getFocusId()
+        if focus == ROWS[0] and action_id in (ACTION_LEFT, ACTION_RIGHT, ACTION_UP, ACTION_DOWN):
+            self._restart_plot_scroll()
         if action_id in ACTION_BACK:
             self._back(focus)
         elif focus == ROWS[0] and action_id == ACTION_DOWN:
@@ -129,6 +135,17 @@ class TVWindow(xbmcgui.WindowXML):
             self._more_items()
         elif focus == ROWS[0] and action_id in ACTION_CONTEXT:
             self._context_menu()
+
+    def _restart_plot_scroll(self):
+        """Make the next description wait its full pause before scrolling. Kodi's text box counts the pause
+        from when its scroll condition turns true, not from when its text changes, so the condition (this
+        property) goes off for a moment after each move."""
+        if self._plot_timer:
+            self._plot_timer.cancel()
+        self.clearProperty(PLOT_SCROLL)
+        self._plot_timer = threading.Timer(PLOT_SETTLE, self.setProperty, (PLOT_SCROLL, '1'))
+        self._plot_timer.daemon = True
+        self._plot_timer.start()
 
     def onClick(self, control_id):  # noqa: N802
         if control_id == RAIL:

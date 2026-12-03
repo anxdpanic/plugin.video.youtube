@@ -72,8 +72,10 @@
                 <label>$INFO[Container(200).ListItem.Label]</label>
             </control>
             <control type="textbox">
-                <!-- Kodi scrolls a long text by itself, half lines and all; show it from the top instead. -->
-                <autoscroll>false</autoscroll>
+                <!-- A description too long for the box scrolls up while the row has focus, after a pause to start
+                     reading: a line every 3 seconds, back to the top 10 seconds after the end. The window clears
+                     plot.scroll for a moment after each move, so every description gets the full pause. -->
+                <autoscroll delay="5000" time="3000" repeat="10000">Control.HasFocus(200) + !String.IsEmpty(Window.Property(plot.scroll))</autoscroll>
                 <left>180</left>
                 <top>228</top>
                 <width>820</width>
