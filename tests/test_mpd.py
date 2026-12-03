@@ -383,3 +383,10 @@ def test_remove_similar_keeps_surround_next_to_stereo():
     resp = {'streamingData': {'adaptiveFormats': formats}}
     kept = representations(mpd.build(resp, remove_similar=True), 'audio')
     assert ['328'] in kept and ['251'] in kept and ['140'] not in kept
+
+
+def test_subtitle_languages_are_declared_without_their_region():
+    subs = [{'lang': 'en-US', 'label': 'English (United States)', 'kind': '', 'url': 'u1'},
+            {'lang': 'en', 'label': 'English (auto-generated)', 'kind': 'asr', 'url': 'u2'}]
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
+    assert [s.get('lang') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)] == ['en', 'en']

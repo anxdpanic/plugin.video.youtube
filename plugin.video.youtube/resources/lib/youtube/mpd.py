@@ -301,7 +301,9 @@ def _subtitle_set(set_id, index, sub):
     asr = sub.get('kind') == 'asr'
     mime = SUBTITLE_FORMATS[sub.get('format', 'vtt')][0]
     return ['    <AdaptationSet id="%d" contentType="text" mimeType="%s" lang="%s" name=%s%s%s>'
-            % (set_id, mime, escape(sub['lang']), quoteattr(sub['label']),
+            # The language without its region (en-US -> en): Kodi turns "en" into "eng" but keeps "en-US" as
+            # it is, so add-ons that choose subtitles by language would only match YouTube's "en" tracks.
+            % (set_id, mime, escape(sub['lang'].split('-')[0]), quoteattr(sub['label']),
                ' forced="true"' if sub.get('forced') else '', ' impaired="true"' if asr else ''),
             '      <Label>%s</Label>' % escape(sub['label']),
             '      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="%s"/>' % ('caption' if asr else 'subtitle'),
