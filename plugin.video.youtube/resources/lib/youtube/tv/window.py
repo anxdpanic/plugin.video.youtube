@@ -47,6 +47,15 @@ def resume_label(position):
     return label.replace('{0:s}', position).replace('%s', position)
 
 
+def _accounts_entries():
+    """The rail's Accounts entry, named after the active account, unless "Show Accounts in the main menu" is off."""
+    if not kodi.setting_bool('show_accounts'):
+        return []
+    account = auth.active_account()[1]
+    return [{'id': 'accounts', 'title': (account or {}).get('name') or kodi.string(30108),
+             'target': {'type': 'accounts'}, 'thumb': '', 'art': items.icon('account')}]
+
+
 class PlayerWatcher(xbmc.Player):
     """Tells the window when playback starts or stops, so the rail's Now playing entry follows it."""
 
@@ -136,14 +145,9 @@ class TVWindow(xbmcgui.WindowXML):
 
     def _load_rail(self):
         entries, _ = self.pages.menu_entries()
-        account = auth.active_account()[1]
-        entries = list(entries) + [
-            {'id': 'accounts', 'title': (account or {}).get('name') or kodi.string(30108),
-             'target': {'type': 'accounts'}, 'thumb': '', 'art': items.icon('account')},
-            {'id': 'settings', 'title': xbmc.getLocalizedString(5), 'target': {'type': 'settings'},
-             'thumb': '', 'art': items.icon('settings')},
-        ]
-        self.entries = entries
+        settings = {'id': 'settings', 'title': xbmc.getLocalizedString(5), 'target': {'type': 'settings'},
+                    'thumb': '', 'art': items.icon('settings')}
+        self.entries = list(entries) + _accounts_entries() + [settings]
         self._fill_rail()
 
     def _rail_entries(self):
