@@ -34,6 +34,12 @@ class ListItem:
         self.mime = None
         self.datetime = ''
 
+    def setLabel(self, label):  # noqa: N802 (Kodi API name)
+        self.label = label
+
+    def getLabel(self):  # noqa: N802
+        return self.label
+
     def setLabel2(self, label):  # noqa: N802 (Kodi API name)
         self.label2 = label
 

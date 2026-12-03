@@ -1526,6 +1526,9 @@ class Plugin(pages.Pages):
         # Keep the description, so the video's plot in listings has it from now on.
         self.descriptions.remember_details(info)
         _set_details_tag(li.getVideoInfoTag(), info)
+        # The label too: played by its URL (a remote, JSON-RPC Player.Open), Kodi would otherwise name the
+        # item after the URL's last part, "play".
+        li.setLabel(info['title'])
         thumb = 'https://i.ytimg.com/vi/%s/maxresdefault.jpg' % info['video_id'] if info['video_id'] else info['thumb']
         self._set_art(li, {'thumb': info['thumb'] or thumb, 'icon': info['thumb'] or thumb,
                    'fanart': self._channel_fanart(info.get('channel_id')) or thumb})
