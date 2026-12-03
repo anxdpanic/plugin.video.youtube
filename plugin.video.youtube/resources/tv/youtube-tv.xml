@@ -360,6 +360,36 @@
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[ListItem.Label]</label>
         </control>
+        <!-- A comment: its author's picture, and its text beside it as far as it fits. The text's last lines
+             fade into the tile, the usual sign of more to read (the details panel shows all of it); a short
+             comment never reaches the fade. -->
+        <control type="group">
+            <visible>String.IsEqual(ListItem.Property(comment_tile),1)</visible>
+            <control type="image">
+                <left>40</left>
+                <top>30</top>
+                <width>56</width>
+                <height>56</height>
+                <aspectratio>scale</aspectratio>
+                <texture background="true" diffuse="@media@/circle.png">$INFO[ListItem.Art(icon)]</texture>
+            </control>
+            <control type="textbox">
+                <left>112</left>
+                <top>26</top>
+                <width>288</width>
+                <height>196</height>
+                <font>@font:tile_meta@</font>
+                <textcolor>FFE6EAF2</textcolor>
+                <label>$INFO[ListItem.Property(text)]</label>
+            </control>
+            <control type="image">
+                <left>112</left>
+                <top>152</top>
+                <width>288</width>
+                <height>72</height>
+                <texture colordiffuse="FF1B2436">@media@/fade_v.png</texture>
+            </control>
+        </control>
         <control type="image">
             <left>107</left>
             <top>10</top>

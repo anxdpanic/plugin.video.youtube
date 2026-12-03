@@ -14,6 +14,7 @@ import xbmcgui
 from .. import (
     art,
     auth,
+    comments,
     describe,
     descriptions,
     http,
@@ -378,6 +379,8 @@ class TVWindow(xbmcgui.WindowXML):
             item['watched_pct'] = self.watched[video_id]
 
     def _tile(self, row, item):
+        if item['kind'] == 'comment':
+            return items.comment_tile(item)
         self._apply_watched(item)
         known = self.descriptions.get(router.video_id_of(item))
         fanart = self.banners.get(self._banner_channel(item, known))
@@ -403,7 +406,11 @@ class TVWindow(xbmcgui.WindowXML):
     def _activate(self, item):
         target = item['target'] or {}
         kind = item['kind']
-        if kind == 'action':
+        if kind == 'comment':
+            self._open_comment(item)
+        elif kind == 'action' and target['type'] == 'comments_order':
+            self._switch_comment_order(target['order'])
+        elif kind == 'action':
             self._run_action(target['type'])
         elif kind == 'query':
             self._search(target['query'])
@@ -424,6 +431,61 @@ class TVWindow(xbmcgui.WindowXML):
         elif target.get('type') == 'search':
             self._push(model.Screen({'ep': 'search', 'q': target['query'], 'params': target.get('params')},
                                     target['query'], self._load_page, self._keep()))
+
+    def _open_comments(self, item):
+        """A video's comments as a screen of this window, Top first, or say the video has them turned off."""
+        tokens = comments.order_tokens(self.pages.fetch({'ep': 'next', 'v': router.video_id_of(item)}))
+        if not tokens:
+            xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), kodi.string(30314),
+                                          xbmcgui.NOTIFICATION_INFO, 3000)
+            return
+        self._push(self._comments_screen(item, tokens, comments.TOP))
+
+    def _comments_screen(self, item, tokens, order):
+        """The comments of a video (its tile's `item`) in `order`, headed by a tile for the other order when
+        YouTube offers it."""
+        if order not in tokens:
+            order = comments.TOP
+        other = comments.NEWEST if order == comments.TOP else comments.TOP
+        switch = None
+        if other in tokens:
+            newest = other == comments.NEWEST
+            switch = {'kind': 'action', 'title': kodi.string(30313 if newest else 30312),
+                      'icon': 'history' if newest else 'sports', 'fanart': item.get('thumb') or '',
+                      'target': {'type': 'comments_order', 'order': other}}
+        screen = model.CommentsScreen(item['title'], tokens[order], self._comments_page,
+                                      kodi.string(30312 if order == comments.TOP else 30313), switch,
+                                      fanart=item.get('thumb') or '')
+        screen.video, screen.tokens = item, tokens
+        return screen
+
+    def _switch_comment_order(self, order):
+        """Show the comments in the other order, in place of the screen showing them."""
+        screen = self._comments_screen(self.screen.video, self.screen.tokens, order)
+        self._busy(True)
+        try:
+            screen.open()
+            screen.ensure(0)
+        finally:
+            self._busy(False)
+        self.stack[-1] = screen
+        self.top = 0
+        self._show_rows()
+        self.setFocusId(ROWS[0])
+
+    def _open_comment(self, item):
+        """A comment with replies opens them, headed by the comment itself; any other comment (and that
+        heading) shows its whole text."""
+        comment = item['comment']
+        if comment['replies_token'] and not item['heading']:
+            self._push(model.CommentsScreen(self.screen.title, comment['replies_token'], self._comments_page,
+                                            router.replies_label(comment['replies']), parent=comment['id'],
+                                            fanart=item.get('fanart') or ''))
+        else:
+            xbmcgui.Dialog().textviewer(comment['author'], comment['text'])
+
+    def _comments_page(self, token):
+        return comments.parse_page(self.pages.fetch({'ep': 'next', 'ctoken': token}))
 
     def _search_rows(self):
         """The search screen: New search (and Clear when there is something to clear), then past searches."""
@@ -586,9 +648,7 @@ class TVWindow(xbmcgui.WindowXML):
             choices.append((kodi.string(30104), lambda: self._push(
                 model.Screen({'ep': 'next', 'v': video_id}, item['title'], self._load_page, self._keep()))))
             if not item.get('upcoming'):
-                # The plugin's listing, over this window: Back comes back here.
-                choices.append((kodi.string(30311), lambda: xbmc.executebuiltin(
-                    'ActivateWindow(Videos,%s,return)' % router.url_for('comments', v=video_id))))
+                choices.append((kodi.string(30311), lambda: self._open_comments(item)))
             if not item['live'] and not item['short']:
                 choices.append((kodi.string(30139),
                                 lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('chapters', v=video_id))))
