@@ -16,7 +16,21 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from . import art, broker, history, http, kodi, migrate, playback, proxy, rating, relay, sponsorblock, watchlater
+from . import (
+    art,
+    broker,
+    history,
+    http,
+    kodi,
+    migrate,
+    playback,
+    proxy,
+    rating,
+    related,
+    relay,
+    sponsorblock,
+    watchlater,
+)
 from .innertube import InnerTubeError
 
 PORT_PROPERTY = http.PORT_PROPERTY
@@ -265,7 +279,8 @@ def run():
     # Older versions kept these files in the add-on profile; remove that folder.
     shutil.rmtree(kodi.LEGACY_TEMP_DIR, ignore_errors=True)
     _cleanup()
-    tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching)
+    tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching,
+                              ended=related.after_ending)
     backfill = art.Backfill()
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)

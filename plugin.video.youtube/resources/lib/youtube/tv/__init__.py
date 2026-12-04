@@ -4,9 +4,14 @@
 
 
 def open_window():
+    from .. import related
     from . import skin
     from .window import TVWindow
 
     window = TVWindow(skin.XML_NAME, skin.prepare(), 'Default', '1080i')
-    window.doModal()
+    related.set_tv_open(True)  # the service leaves related videos after playback to this window
+    try:
+        window.doModal()
+    finally:
+        related.set_tv_open(False)
     del window
