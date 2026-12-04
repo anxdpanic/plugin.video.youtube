@@ -120,6 +120,18 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="tv_columns" type="integer" label="30328" help="30329">
+                    <level>0</level>
+                    <default>4</default>
+                    <constraints>
+                        <minimum>3</minimum>
+                        <step>1</step>
+                        <maximum>5</maximum>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                </setting>
                 <setting id="sort_subscriptions" type="boolean" label="30015">
                     <level>0</level>
                     <default>false</default>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 plugin.video.youtube -->
-<!-- The TV interface's window. A template: tv/skin.py fills in @media@ (this folder's media) and
-     @font:<role>@ (the current skin's closest font for each role) before Kodi loads it. -->
+<!-- The TV interface's window. A template: tv/skin.py fills in @media@ (this folder's media),
+     @font:<role>@ (the current skin's closest font for each role) and @g:<name>@ (the rows' measures, worked out
+     from how many tiles a row shows) before Kodi loads it. -->
 <window>
     <defaultcontrol always="true">200</defaultcontrol>
     <coordinates>
@@ -101,7 +102,7 @@
         <!-- Two rows: the focused one and a peek at the next. Moving up or down shifts the rows' contents. -->
         <control type="label">
             <left>180</left>
-            <top>466</top>
+            <top>@g:row0_title@</top>
             <width>1500</width>
             <height>48</height>
             <font>@font:row_title@</font>
@@ -111,9 +112,9 @@
         </control>
         <control type="fixedlist" id="200">
             <left>160</left>
-            <top>516</top>
+            <top>@g:row0_list@</top>
             <width>1760</width>
-            <height>340</height>
+            <height>@g:slot_h@</height>
             <orientation>horizontal</orientation>
             <focusposition>0</focusposition>
             <scrolltime tween="cubic" easing="out">220</scrolltime>
@@ -121,12 +122,12 @@
             <onright>noop</onright>
             <onup>200</onup>
             <ondown>200</ondown>
-            <itemlayout width="424" height="340">
+            <itemlayout width="@g:slot_w@" height="@g:slot_h@">
                 @include:tile@
                 <control type="label">
-                    <left>20</left>
-                    <top>250</top>
-                    <width>400</width>
+                    <left>@g:pad@</left>
+                    <top>@g:title@</top>
+                    <width>@g:w@</width>
                     <height>36</height>
                     <font>@font:tile_title@</font>
                     <visible>!String.IsEqual(ListItem.Property(text_tile),1)</visible>
@@ -136,33 +137,33 @@
                 </control>
                 @include:tile_meta@
             </itemlayout>
-            <focusedlayout width="424" height="340">
+            <focusedlayout width="@g:slot_w@" height="@g:slot_h@">
                 <control type="group">
-                    <animation effect="zoom" start="100" end="105" center="220,122" time="160" tween="cubic"
+                    <animation effect="zoom" start="100" end="105" center="@g:zoom_x@,@g:zoom_y@" time="160" tween="cubic"
                                easing="out" condition="Control.HasFocus(200)">Conditional</animation>
                     @include:tile@
                     <control type="image">
-                        <left>12</left>
-                        <top>2</top>
-                        <width>416</width>
-                        <height>241</height>
+                        <left>@g:frame_left@</left>
+                        <top>@g:frame_top@</top>
+                        <width>@g:frame_w@</width>
+                        <height>@g:frame_h@</height>
                         <visible>Control.HasFocus(200) + !String.IsEqual(ListItem.Property(round),1)</visible>
                         <texture border="20" colordiffuse="FFFFFFFF">@media@/focus.png</texture>
                     </control>
                     <control type="image">
-                        <left>99</left>
-                        <top>2</top>
-                        <width>241</width>
-                        <height>241</height>
+                        <left>@g:rframe_left@</left>
+                        <top>@g:frame_top@</top>
+                        <width>@g:frame_h@</width>
+                        <height>@g:frame_h@</height>
                         <visible>Control.HasFocus(200) + String.IsEqual(ListItem.Property(round),1)</visible>
                         <texture colordiffuse="FFFFFFFF">@media@/focus_round.png</texture>
                     </control>
                 </control>
                 <!-- The title scrolls only while the row has focus: still behind the open rail. -->
                 <control type="label">
-                    <left>20</left>
-                    <top>256</top>
-                    <width>400</width>
+                    <left>@g:pad@</left>
+                    <top>@g:title_focused@</top>
+                    <width>@g:w@</width>
                     <height>36</height>
                     <font>@font:tile_title@</font>
                     <visible>Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
@@ -171,9 +172,9 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <left>20</left>
-                    <top>256</top>
-                    <width>400</width>
+                    <left>@g:pad@</left>
+                    <top>@g:title_focused@</top>
+                    <width>@g:w@</width>
                     <height>36</height>
                     <font>@font:tile_title@</font>
                     <visible>!Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
@@ -183,9 +184,9 @@
                 </control>
                 <!-- The channel, views and age too. -->
                 <control type="label">
-                    <left>20</left>
-                    <top>292</top>
-                    <width>400</width>
+                    <left>@g:pad@</left>
+                    <top>@g:meta_focused@</top>
+                    <width>@g:w@</width>
                     <height>32</height>
                     <font>@font:tile_meta@</font>
                     <visible>Control.HasFocus(200)</visible>
@@ -194,9 +195,9 @@
                     <label>$INFO[ListItem.Label2]</label>
                 </control>
                 <control type="label">
-                    <left>20</left>
-                    <top>292</top>
-                    <width>400</width>
+                    <left>@g:pad@</left>
+                    <top>@g:meta_focused@</top>
+                    <width>@g:w@</width>
                     <height>32</height>
                     <font>@font:tile_meta@</font>
                     <visible>!Control.HasFocus(200)</visible>
@@ -210,7 +211,7 @@
             <animation effect="fade" end="55" time="0" condition="true">Conditional</animation>
             <control type="label">
                 <left>180</left>
-                <top>866</top>
+                <top>@g:row1_title@</top>
                 <width>1500</width>
                 <height>48</height>
                 <font>@font:row_title@</font>
@@ -220,20 +221,20 @@
             </control>
             <control type="fixedlist" id="201">
                 <left>160</left>
-                <top>916</top>
+                <top>@g:row1_list@</top>
                 <width>1760</width>
-                <height>340</height>
+                <height>@g:slot_h@</height>
                 <orientation>horizontal</orientation>
                 <focusposition>0</focusposition>
                 <onup>200</onup>
                 <ondown>200</ondown>
                 <onleft>200</onleft>
                 <onright>200</onright>
-                <itemlayout width="424" height="340">
+                <itemlayout width="@g:slot_w@" height="@g:slot_h@">
                     @include:tile@
                     @include:tile_meta@
                 </itemlayout>
-                <focusedlayout width="424" height="340">
+                <focusedlayout width="@g:slot_w@" height="@g:slot_h@">
                     @include:tile@
                     @include:tile_meta@
                 </focusedlayout>
@@ -358,35 +359,35 @@
     <!-- Snippets, pasted in by tv/skin.py where @include:<name>@ appears. -->
     <include name="tile">
         <control type="image">
-            <left>20</left>
-            <top>10</top>
-            <width>400</width>
-            <height>225</height>
+            <left>@g:pad@</left>
+            <top>@g:top@</top>
+            <width>@g:w@</width>
+            <height>@g:h@</height>
             <visible>!String.IsEqual(ListItem.Property(round),1)</visible>
             <texture colordiffuse="FF1B2436" diffuse="@media@/tile_mask.png">@media@/white.png</texture>
         </control>
         <control type="image">
-            <left>20</left>
-            <top>10</top>
-            <width>400</width>
-            <height>225</height>
+            <left>@g:pad@</left>
+            <top>@g:top@</top>
+            <width>@g:w@</width>
+            <height>@g:h@</height>
             <aspectratio>scale</aspectratio>
             <visible>!String.IsEqual(ListItem.Property(round),1)</visible>
             <texture background="true" diffuse="@media@/tile_mask.png">$INFO[ListItem.Art(thumb)]</texture>
         </control>
         <control type="image">
-            <left>172</left>
-            <top>74</top>
-            <width>96</width>
-            <height>96</height>
+            <left>@g:icon_left@</left>
+            <top>@g:icon_top@</top>
+            <width>@g:icon@</width>
+            <height>@g:icon@</height>
             <visible>String.IsEqual(ListItem.Property(icon_tile),1)</visible>
             <texture colordiffuse="FFFFFFFF">$INFO[ListItem.Art(icon)]</texture>
         </control>
         <control type="label">
-            <left>44</left>
-            <top>10</top>
-            <width>352</width>
-            <height>225</height>
+            <left>@g:text_left@</left>
+            <top>@g:top@</top>
+            <width>@g:text_w@</width>
+            <height>@g:h@</height>
             <visible>String.IsEqual(ListItem.Property(text_tile),1)</visible>
             <font>@font:row_title@</font>
             <align>center</align>
@@ -402,43 +403,43 @@
         <control type="group">
             <visible>String.IsEqual(ListItem.Property(comment_tile),1)</visible>
             <control type="image">
-                <left>40</left>
-                <top>30</top>
+                <left>@g:cpic_left@</left>
+                <top>@g:cpic_top@</top>
                 <width>56</width>
                 <height>56</height>
                 <aspectratio>scale</aspectratio>
                 <texture background="true" diffuse="@media@/circle.png">$INFO[ListItem.Art(icon)]</texture>
             </control>
             <control type="textbox">
-                <left>112</left>
-                <top>26</top>
-                <width>288</width>
-                <height>196</height>
+                <left>@g:ctext_left@</left>
+                <top>@g:ctext_top@</top>
+                <width>@g:ctext_w@</width>
+                <height>@g:ctext_h@</height>
                 <font>@font:tile_meta@</font>
                 <textcolor>FFE6EAF2</textcolor>
                 <label>$INFO[ListItem.Property(text)]</label>
             </control>
             <control type="image">
-                <left>112</left>
-                <top>152</top>
-                <width>288</width>
+                <left>@g:ctext_left@</left>
+                <top>@g:cfade_top@</top>
+                <width>@g:ctext_w@</width>
                 <height>72</height>
                 <texture colordiffuse="FF1B2436">@media@/fade_v.png</texture>
             </control>
         </control>
         <control type="image">
-            <left>107</left>
-            <top>10</top>
-            <width>225</width>
-            <height>225</height>
+            <left>@g:round_left@</left>
+            <top>@g:top@</top>
+            <width>@g:h@</width>
+            <height>@g:h@</height>
             <aspectratio>scale</aspectratio>
             <visible>String.IsEqual(ListItem.Property(round),1)</visible>
             <texture background="true" diffuse="@media@/circle.png">$INFO[ListItem.Art(thumb)]</texture>
         </control>
         <control type="progress">
-            <left>32</left>
-            <top>225</top>
-            <width>376</width>
+            <left>@g:prog_left@</left>
+            <top>@g:prog_top@</top>
+            <width>@g:prog_w@</width>
             <height>6</height>
             <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
             <info>ListItem.Property(progress)</info>
@@ -446,8 +447,8 @@
             <midtexture colordiffuse="FF3D8BFF">@media@/white.png</midtexture>
         </control>
         <control type="group">
-            <left>290</left>
-            <top>190</top>
+            <left>@g:badge_left@</left>
+            <top>@g:badge_top@</top>
             <visible>!String.IsEmpty(ListItem.Property(badge))</visible>
             <control type="image">
                 <width>120</width>
@@ -469,9 +470,9 @@
     <!-- A tile's channel, views and age, still: the focused row's focused tile has its own, which scrolls. -->
     <include name="tile_meta">
         <control type="label">
-            <left>20</left>
-            <top>292</top>
-            <width>400</width>
+            <left>@g:pad@</left>
+            <top>@g:meta@</top>
+            <width>@g:w@</width>
             <height>32</height>
             <font>@font:tile_meta@</font>
             <textcolor>FF8C97AD</textcolor>

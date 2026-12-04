@@ -34,6 +34,19 @@ ROLES = {
     'rail': (30, False),
     'badge': (20, True),
 }
+# How many tiles a row shows (the setting tv_columns); the next tile peeks in at the right edge.
+COLUMNS = (3, 4, 5)
+DEFAULT_COLUMNS = 4
+ROW_LEFT = 160      # where the rows start; a tile's picture sits PAD in, in line with the titles above
+ROW_RIGHT = 1920
+PAD = 20
+PEEK = 60           # at least this much of the next tile shows
+GAP = 40            # between two pictures
+FOCUS_ZOOM = 1.05   # the focused tile grows this much
+FRAME = 8           # the focus frame's reach outside the picture
+ROW0_TITLE = 444    # below the focused video's description
+TITLE_TO_ROW = 60   # from a row's title to its tiles: room for the focused tile to grow
+ROW_GAP = 40        # from a row's last line to the next row's title
 # A skin can name a font youtube_<role> (e.g. youtube_hero_title, with a CJK-capable file) to be used as is.
 EXPLICIT_PREFIX = 'youtube_'
 # Fonts made for one purpose (clocks, weather, flags, monospace) or a style that would look out of place.
@@ -119,8 +132,50 @@ def current_fonts():
     return dict.fromkeys(ROLES, FALLBACK)
 
 
-def render(template, fonts, media, icon):
-    """The template with its includes pasted in and its fonts, media folder and icon filled in."""
+def geometry(columns=DEFAULT_COLUMNS):
+    """The measures (@g:<name>@ in the template) for rows of `columns` tiles at 16:9."""
+    if columns not in COLUMNS:
+        columns = DEFAULT_COLUMNS
+    width = ((ROW_RIGHT - ROW_LEFT - PAD - PEEK) // columns - GAP) // 16 * 16
+    height = width * 9 // 16
+    top = FRAME + int(FRAME * FOCUS_ZOOM)  # room above the picture for the frame of a grown tile
+    centre_y = top + height / 2.0
+    grown_bottom = int(centre_y + (height / 2.0 + FRAME) * FOCUS_ZOOM + 0.5)
+    title = top + height + 16
+    title_focused = max(title, grown_bottom + 8)
+    slot_h = title_focused + 40 + 32 + 4
+    icon = int(height * 0.43)
+    g = {
+        'w': width, 'h': height, 'pad': PAD, 'top': top,
+        'slot_w': width + GAP, 'slot_h': slot_h,
+        'title': title, 'title_focused': title_focused,
+        'meta': title + 40, 'meta_focused': title_focused + 40,
+        'zoom_x': PAD + width // 2, 'zoom_y': int(centre_y),
+        'frame_left': PAD - FRAME, 'frame_top': top - FRAME,
+        'frame_w': width + 2 * FRAME, 'frame_h': height + 2 * FRAME,
+        'round_left': PAD + (width - height) // 2,
+        'rframe_left': PAD + (width - height) // 2 - FRAME,
+        'icon': icon, 'icon_left': PAD + (width - icon) // 2, 'icon_top': top + (height - icon) // 2,
+        'text_left': PAD + 24, 'text_w': width - 48,
+        'cpic_left': PAD + 20, 'cpic_top': top + 20,
+        'ctext_left': PAD + 92, 'ctext_top': top + 16, 'ctext_w': width - 112, 'ctext_h': height - 29,
+        'cfade_top': top + height - 83,
+        'prog_left': PAD + 12, 'prog_top': top + height - 10, 'prog_w': width - 24,
+        'badge_left': PAD + width - 130, 'badge_top': top + height - 45,
+        'row0_title': ROW0_TITLE, 'row0_list': ROW0_TITLE + TITLE_TO_ROW,
+    }
+    g['row1_title'] = g['row0_list'] + slot_h + ROW_GAP
+    g['row1_list'] = g['row1_title'] + TITLE_TO_ROW
+    return g
+
+
+def columns_setting():
+    return kodi.setting_int('tv_columns') or DEFAULT_COLUMNS
+
+
+def render(template, fonts, media, icon, measures=None):
+    """The template with its includes pasted in and its fonts, measures, media folder and icon filled in."""
+    measures = measures or geometry()
     includes = {}
 
     def keep_include(match):
@@ -130,11 +185,12 @@ def render(template, fonts, media, icon):
     xml = re.sub(r'\s*<include name="(\w+)">(.*?)</include>', keep_include, template, flags=re.S)
     xml = re.sub(r'@include:(\w+)@', lambda m: includes[m.group(1)], xml)
     xml = re.sub(r'@font:(\w+)@', lambda m: fonts.get(m.group(1), FALLBACK), xml)
+    xml = re.sub(r'@g:(\w+)@', lambda m: str(measures[m.group(1)]), xml)
     return xml.replace('@media@', media.replace('\\', '/')).replace('@icon@', icon.replace('\\', '/'))
 
 
-def prepare():
-    """Write the window for the current skin; returns the folder to open it from."""
+def prepare(columns=None):
+    """Write the window for the current skin and tile count; returns the folder to open it from."""
     with open(TEMPLATE, encoding='utf-8') as handle:
         template = handle.read()
     fonts = current_fonts()
@@ -143,5 +199,5 @@ def prepare():
     target = os.path.join(WINDOW_DIR, 'resources', 'skins', 'Default', '1080i')
     os.makedirs(target, exist_ok=True)
     with open(os.path.join(target, XML_NAME), 'w', encoding='utf-8') as handle:
-        handle.write(render(template, fonts, MEDIA, icon))
+        handle.write(render(template, fonts, MEDIA, icon, geometry(columns or columns_setting())))
     return WINDOW_DIR

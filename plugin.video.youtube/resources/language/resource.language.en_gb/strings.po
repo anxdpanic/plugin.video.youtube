@@ -1065,3 +1065,11 @@ msgstr ""
 msgctxt "#30327"
 msgid "More from this channel"
 msgstr ""
+
+msgctxt "#30328"
+msgid "Tiles per row in the TV interface"
+msgstr ""
+
+msgctxt "#30329"
+msgid "How many videos each row of the TV interface shows in full; the next one peeks in at the edge. Fewer means bigger pictures."
+msgstr ""
