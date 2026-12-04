@@ -41,6 +41,8 @@ from .innertube import WATCH_LATER, InnerTube, InnerTubeError
 BASE_URL = 'plugin://%s/' % kodi.ADDON_ID
 ROW_PAGES = 3  # pages of rows per listing at least: one page holds only three or four rows
 RELATED_PAGES = 5  # pages of related videos per listing at least: YouTube offers a few pages of 30
+# The channel_rows setting: a channel's other rows (Shorts, Live, Playlists) above its uploads, grouped, or hidden.
+CHANNEL_ROWS_SHOW, CHANNEL_ROWS_GROUP, CHANNEL_ROWS_HIDE = 0, 1, 2
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -1056,8 +1058,11 @@ class Plugin(pages.Pages):
         elif desc['ep'] == 'search':
             shelves = self._main_rows(desc, page, pages.split_search(shelves))
         elif not desc.get('ctoken') and pages.videos_row(shelves, browse_id):
-            # A channel opens on its uploads, its other rows as folders above them.
-            shelves = self._main_rows(desc, page, pages.split_channel(shelves, browse_id))
+            main, side = pages.split_channel(shelves, browse_id)
+            if self.params.get('rows'):
+                return self._render_channel_rows(desc, page, side)
+            # A channel opens on its uploads, its other rows as folders above them, in one folder or left out.
+            shelves = self._main_rows(desc, page, (main, self._channel_side_rows(side, browse_id)))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
         if not tabs and not shelves and not page['header']:
             self._notify(self._empty_message(page, browse_id))
@@ -1085,6 +1090,30 @@ class Plugin(pages.Pages):
             menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
                 'pin', id=icons.SUBSCRIBED_CHANNELS, browse=browse_id, tabs=1, title=label, label=30134)))
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True, menu)
+
+    def _channel_side_rows(self, side, browse_id):
+        """The channel's other rows to list as folders above its uploads, as the channel_rows setting says: all
+        of them; none, with one More from this channel folder added in their place; or none at all."""
+        mode = kodi.setting_int('channel_rows')
+        if mode == CHANNEL_ROWS_GROUP and side:
+            self._add_more_from_channel(side, browse_id)
+        return side if mode == CHANNEL_ROWS_SHOW else []
+
+    def _add_more_from_channel(self, side, browse_id):
+        """One folder at the top holding the channel's other rows (see _render_channel_rows)."""
+        label = kodi.string(30327)
+        li = xbmcgui.ListItem('%s (%d)' % (label, len(side)), offscreen=True)
+        relay.set_art(li, {'icon': 'DefaultFolder.png'})
+        li.getVideoInfoTag().setPlot('\n'.join('• ' + (s['title'] or kodi.string(30133)) for s in side))
+        li.setProperty('SpecialSort', 'top')
+        self._add(url_for('browse', id=browse_id, rows=1, title=self.params.get('title')), li, True)
+
+    def _render_channel_rows(self, desc, page, side):
+        """A channel's other rows on their own, each a folder: the More from this channel folder."""
+        visible = pages.visible_shelves(page)
+        for shelf in side:
+            self._add_shelf_folder(desc, visible.index(shelf), shelf)
+        self._finish_listing([{'kind': 'folder'}])
 
     def _main_rows(self, desc, page, split):
         """The rows to list as one list (a feed's newest uploads, search results, a channel's uploads),
