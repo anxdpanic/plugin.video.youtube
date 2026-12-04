@@ -86,6 +86,13 @@ def paged_token(shelves, page):
     return paged[0]['continuation'] if len(paged) == 1 else page['continuation']
 
 
+def repeated(items, fresh):
+    """Whether a continuation page only brought items already shown. The account's Playlists page
+    (FEplaylist_aggregation) answers its continuation with the same playlists and yet another token, so
+    paging on would never end."""
+    return bool(items) and not fresh
+
+
 def continued_rows(page):
     """The rows a continuation page continues. A row's continuation (search results) comes back
     with side rows such as Songs repeated on every page; keep to the row being paged."""
