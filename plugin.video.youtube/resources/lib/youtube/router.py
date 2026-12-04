@@ -562,6 +562,29 @@ def comment_details(comment):
     return parts
 
 
+COMMENT_LABEL2 = '%P'  # Kodi's label mask for the production code, which holds a comment's details line
+
+
+def _set_comment_info(li, comment):
+    """What the skin's info panel shows for a comment: its author as the title, and comment_plot. YouTube gives
+    a comment's age only as text ("2 days ago"), so it has no date of its own to set."""
+    tag = li.getVideoInfoTag()
+    tag.setTitle(comment['author'])
+    tag.setPlot(comment_plot(comment))
+    # With an info tag, Kodi writes Label2 from the sort method's mask instead of keeping the item's: the
+    # listing's mask (COMMENT_LABEL2) reads the details line back from here.
+    tag.setProductionCode(comment_line(comment))
+
+
+def comment_plot(comment):
+    """A comment's plot for the info panel: its author, then its likes, age and replies, then its full text."""
+    lines = ['[B]%s[/B]' % comment['author']]
+    details = ' • '.join(comment_details(comment))
+    if details:
+        lines.append(details)
+    return '\n'.join(lines + ['', comment['text']])
+
+
 def replies_label(count):
     """'1 reply' or '5 replies'."""
     return kodi.string(30315) if count == 1 else kodi.string(30316) % count
@@ -1759,6 +1782,8 @@ class Plugin(pages.Pages):
             self._add_next_url(url_for('comments', v=self.params['v'], ctoken=next_token,
                                        parent=self.params.get('parent'), n=self._page_number() + 1))
         xbmcplugin.setContent(self.handle, 'files')
+        xbmcplugin.addSortMethod(self.handle, xbmcplugin.SORT_METHOD_UNSORTED, labelMask='%L',
+                                 label2Mask=COMMENT_LABEL2)
         self._end()
 
     def _comments_token(self):
@@ -1782,6 +1807,7 @@ class Plugin(pages.Pages):
         relay.set_art(li, {'thumb': comment['thumb'], 'icon': comment['thumb'] or 'DefaultUser.png'})
         li.setProperty('comment', comment['text'])
         li.setProperty('author', comment['author'])
+        _set_comment_info(li, comment)
         if heading:
             li.setProperty('SpecialSort', 'top')
         opens_replies = bool(comment['replies_token']) and not heading
