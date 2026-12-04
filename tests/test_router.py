@@ -292,6 +292,26 @@ def test_listing_loads_several_pages_and_numbers_next_page(monkeypatch):
     assert [u for u, _, _ in xbmcplugin.ITEMS] == [router.url_for('play', v='e')]
 
 
+def test_a_continuation_that_only_repeats_the_listing_ends_it(monkeypatch):
+    """The account's Playlists page answers its continuation with the same playlists and another token: the
+    listing ends there instead of offering Next page forever."""
+    def shelf(token):
+        return {'title': '', 'items': [video(i) for i in ('a', 'b')], 'continuation': token, 'shorts': False,
+                'endpoint': None}
+    fetched = []
+
+    def fetch(self, desc, use_cache=True):
+        fetched.append(desc.get('ctoken'))
+        return desc.get('ctoken')
+    monkeypatch.setattr(router.Plugin, 'fetch', fetch)
+    monkeypatch.setattr(parser, 'parse_page', lambda token: {
+        'header': None, 'tabs': [], 'continuation': None, 'shelves': [shelf((token or 'T1') + '+')]})
+    xbmcaddon.SETTINGS['pages_per_listing'] = 3
+    run('browse', '?id=FEplaylist_aggregation').dispatch()
+    assert fetched == [None, 'T1+']
+    assert [u for u, _, _ in xbmcplugin.ITEMS] == [router.url_for('play', v=v) for v in 'ab']  # no Next page
+
+
 def test_rows_listing_loads_three_pages_of_rows(monkeypatch):
     """Home shows rows as folders; one page holds only a few rows, so the next two come with it."""
     def shelf(title):

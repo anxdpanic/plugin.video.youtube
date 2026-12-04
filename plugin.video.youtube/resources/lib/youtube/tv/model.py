@@ -139,11 +139,12 @@ class Screen:
     def _add_grid_items(self, items, token):
         grid = self.grid
         seen = {i.get('id') for i in grid['items'] if i.get('id')}
-        for item in items:
-            if self._keep(item) and not (item.get('id') and item['id'] in seen):
+        fresh = [i for i in items if not (i.get('id') and i['id'] in seen)]
+        for item in fresh:
+            if self._keep(item):
                 grid['items'].append(item)
                 seen.add(item.get('id'))
-        grid['token'] = token
+        grid['token'] = None if pages.repeated(items, fresh) else token
         # Rows already full keep their state; the last, part-filled one is cut again.
         start = grid['start']
         full = [r for r in self.rows[start:] if len(r.items) == GRID_COLUMNS]
@@ -165,9 +166,10 @@ class Screen:
         if row.grid or not token:
             return []
         items, next_token = pages.list_batch(self._load({'ep': self.ep, 'ctoken': token}))
-        row.token = next_token if next_token != token else None
         seen = {i.get('id') for i in row.items if i.get('id')}
-        fresh = [i for i in items if self._keep(i) and not (i.get('id') and i['id'] in seen)]
+        unseen = [i for i in items if not (i.get('id') and i['id'] in seen)]
+        row.token = next_token if next_token != token and not pages.repeated(items, unseen) else None
+        fresh = [i for i in unseen if self._keep(i)]
         row.items.extend(fresh)
         return fresh
 

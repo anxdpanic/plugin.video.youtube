@@ -955,7 +955,7 @@ class Plugin(pages.Pages):
             fresh = [i for i in more if not i.get('id') or i['id'] not in seen]
             seen.update(i['id'] for i in fresh if i.get('id'))
             items = items + fresh
-            token = next_token if next_token != token else None
+            token = next_token if next_token != token and not pages.repeated(more, fresh) else None
         return items, token
 
     def _more_rows(self, ep, token, titles):
