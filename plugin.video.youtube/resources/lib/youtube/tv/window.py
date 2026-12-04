@@ -24,6 +24,7 @@ from .. import (
     pages,
     parser,
     playback,
+    related,
     relay,
     router,
     watchlater,
@@ -36,6 +37,8 @@ ROWS = (200, 201)
 MORE_AT = 6  # load more of a row once the focus is this close to its end
 PLAY_WAIT = 60  # seconds to wait for a chosen video to start before giving up on following it
 PLAY_POLL = 2  # seconds between readings of the playback position
+ENDED_WAIT = 2  # seconds Kodi has, once the player stops, to say playback ended
+ENDED_STEP = 0.25
 PLOT_SCROLL = 'plot.scroll'  # set while the description may scroll (see _restart_plot_scroll)
 PLOT_SETTLE = 0.3  # seconds the description's scrolling stays off after a move
 
@@ -65,6 +68,7 @@ class PlayerWatcher(xbmc.Player):
     def __init__(self, changed):
         xbmc.Player.__init__(self)
         self.changed = changed
+        self.ends = 0  # times playback played to the end, for related videos after a video (see related)
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         self.changed()
@@ -73,6 +77,7 @@ class PlayerWatcher(xbmc.Player):
         self.changed()
 
     def onPlayBackEnded(self):  # noqa: N802
+        self.ends += 1
         self.changed()
 
     def onPlayBackError(self):  # noqa: N802
@@ -568,9 +573,10 @@ class TVWindow(xbmcgui.WindowXML):
                                                               wl=1 if in_watch_later else None))
         if item['live'] or item.get('upcoming'):
             return  # a stream keeps no progress: its position is only where the live edge was
-        threading.Thread(target=self._follow_playback, args=(video_id,), name='youtube-tv-progress').start()
+        threading.Thread(target=self._follow_playback, args=(video_id, item['title']),
+                         name='youtube-tv-progress').start()
 
-    def _follow_playback(self, video_id):
+    def _follow_playback(self, video_id, title):
         """Note how far into the video playback gets, then show it on its tiles. Kodi doesn't say where a
         video was stopped, so the position is read every couple of seconds while it plays."""
         player = xbmc.Player()
@@ -591,6 +597,7 @@ class TVWindow(xbmcgui.WindowXML):
                 return
         else:
             return
+        ends = self.watcher.ends
         position = total = 0
         while playing_this():
             try:
@@ -602,6 +609,29 @@ class TVWindow(xbmcgui.WindowXML):
         percent = model.watched_percent(position, total)
         if percent:
             self._mark_watched(video_id, percent)
+        if related.wanted() and self._ended_since(ends, monitor) and related.nothing_follows(monitor, player):
+            self._show_related_after(video_id, title)
+
+    def _ended_since(self, ends, monitor):
+        """Whether Kodi said playback ended (played to the end, not stopped) since the watcher counted `ends`.
+        Kodi may say so a moment after the player stops."""
+        for _ in range(int(ENDED_WAIT / ENDED_STEP)):
+            if self.watcher.ends > ends:
+                return True
+            if monitor.waitForAbort(ENDED_STEP):
+                return False
+        return self.watcher.ends > ends
+
+    def _show_related_after(self, video_id, title):
+        """The video's related videos, as its Related videos menu entry opens them, unless the window closed."""
+        if not related.tv_open():
+            return
+        kodi.log('TV interface: showing related videos of %s' % video_id)
+        self._guarded(self._open_related, video_id, title)
+
+    def _open_related(self, video_id, title):
+        """A video's related videos, as a screen titled after the video."""
+        self._push(model.Screen({'ep': 'next', 'v': video_id}, title, self._load_page, self._keep()))
 
     def _mark_watched(self, video_id, percent):
         """Show new progress on every tile of this video, in place: the tiles are the window's own items."""
@@ -645,8 +675,7 @@ class TVWindow(xbmcgui.WindowXML):
             if not item.get('upcoming') and router.offers_kodi_player():
                 label, kodi_action = router.kodi_player_entry(video_id)
                 choices.append((label, lambda: xbmc.executebuiltin(kodi_action)))
-            choices.append((kodi.string(30104), lambda: self._push(
-                model.Screen({'ep': 'next', 'v': video_id}, item['title'], self._load_page, self._keep()))))
+            choices.append((kodi.string(30104), lambda: self._open_related(video_id, item['title'])))
             if not item.get('upcoming'):
                 choices.append((kodi.string(30311), lambda: self._open_comments(item)))
             if not item['live'] and not item['short']:

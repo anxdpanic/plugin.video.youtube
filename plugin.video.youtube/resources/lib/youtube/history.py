@@ -145,7 +145,7 @@ class Progress:
 class Tracker(xbmc.Player):
     """Lives in the service; watches Kodi's player for videos the plugin started."""
 
-    def __init__(self, stats=None, stopped=None, watched=None):
+    def __init__(self, stats=None, stopped=None, watched=None, ended=None):
         xbmc.Player.__init__(self)
         self.session = None
         self.paused = False
@@ -155,6 +155,7 @@ class Tracker(xbmc.Player):
         # watched(video_id, watch_later) once a claimed video published with watch_later stops watched,
         # with that value (see watchlater.after_watching)
         self.watched = watched
+        self.ended = ended  # ended(video_id) once a claimed video plays to the end (see related.after_ending)
         self.progress = Progress()
 
     def _claim(self):
@@ -233,8 +234,11 @@ class Tracker(xbmc.Player):
         self._end_claimed()
 
     def onPlayBackEnded(self):  # noqa: N802
+        claimed = self.playing
         self.progress.ended = True
         self._end_claimed()
+        if claimed and self.ended:
+            self.ended(claimed['video_id'])
 
     def onPlayBackError(self):  # noqa: N802
         self.finish()

@@ -1025,3 +1025,11 @@ msgstr ""
 msgctxt "#30317"
 msgid "%s likes"
 msgstr ""
+
+msgctxt "#30318"
+msgid "Show related videos when a video ends"
+msgstr ""
+
+msgctxt "#30319"
+msgid "Once a video plays to the end, and nothing plays after it, open its related videos. Stopping a video doesn't open them."
+msgstr ""

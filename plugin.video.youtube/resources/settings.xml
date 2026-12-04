@@ -246,6 +246,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="related_after_playback" type="boolean" label="30318" help="30319">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="playback_audio" label="30219">
                 <setting id="audio_track" type="string" label="30024">
