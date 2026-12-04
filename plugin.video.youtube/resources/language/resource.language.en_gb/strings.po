@@ -1041,3 +1041,27 @@ msgstr ""
 msgctxt "#30321"
 msgid "When off, the TV interface still opens from Program add-ons, or when the add-on starts if that is set."
 msgstr ""
+
+msgctxt "#30322"
+msgid "A channel's other rows"
+msgstr ""
+
+msgctxt "#30323"
+msgid "Rows such as Shorts, Live and Playlists, which a channel lists above its videos. Grouped, they go in one folder; hidden, the channel opens on its videos, newest first."
+msgstr ""
+
+msgctxt "#30324"
+msgid "Show above its videos"
+msgstr ""
+
+msgctxt "#30325"
+msgid "Group in one folder"
+msgstr ""
+
+msgctxt "#30326"
+msgid "Hide"
+msgstr ""
+
+msgctxt "#30327"
+msgid "More from this channel"
+msgstr ""

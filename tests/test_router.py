@@ -529,6 +529,51 @@ def test_channel_lists_its_videos_with_other_rows_as_folders_on_top(monkeypatch)
     assert next_url.startswith(router.url_for('page')) and 'ctoken=MORE' in next_url
 
 
+def _channel_page():
+    """A channel page: its Videos row between For You and Past live streams."""
+    def shelf(title, ids, params=None):
+        endpoint = {'type': 'browse', 'browse_id': 'UCchan', 'params': params} if params else None
+        return {'title': title, 'items': [video(i) for i in ids], 'continuation': None, 'shorts': False,
+                'endpoint': endpoint}
+    return {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        shelf('For You', ['foryouxxxxx']),
+        shelf('Videos', ['newestxxxxx', 'olderxxxxxx'], 'EgZ2aWRlb3MYAyAAcALyBg0KCzoEIgIIBKIBAggB'),
+        shelf('Past live streams', ['livexxxxxxx'], 'EgZ2aWRlb3MYAyACOARwAPIGCQoHegCiAQIIAQ==')]}
+
+
+def _open_channel(monkeypatch, query='?id=UCchan&title=Chan', mode=None):
+    if mode is not None:
+        xbmcaddon.SETTINGS['channel_rows'] = mode
+    page = _channel_page()
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', query).dispatch()
+    return [(li.label, folder) for _, li, folder in xbmcplugin.ITEMS]
+
+
+def test_a_channels_other_rows_can_be_hidden(monkeypatch):
+    """With channel_rows set to hide, a channel opens on its videos, newest first."""
+    assert _open_channel(monkeypatch, mode=router.CHANNEL_ROWS_HIDE) == [
+        ('newestxxxxx', False), ('olderxxxxxx', False)]
+
+
+def test_a_channels_other_rows_can_go_in_one_folder(monkeypatch):
+    """With channel_rows set to group, one More from this channel folder takes the rows' place above the videos,
+    and opens a listing of just those rows."""
+    listed = _open_channel(monkeypatch, mode=router.CHANNEL_ROWS_GROUP)
+    assert listed == [('str30327 (2)', True), ('newestxxxxx', False), ('olderxxxxxx', False)]
+    more_url = xbmcplugin.ITEMS[0][0]
+    assert more_url == router.url_for('browse', id='UCchan', rows=1, title='Chan')
+    xbmcplugin.reset()
+    assert _open_channel(monkeypatch, '?' + more_url.split('?', 1)[1]) == [
+        ('For You', True), ('Past live streams', True)]
+
+
+def test_a_channels_other_rows_show_above_its_videos_by_default(monkeypatch):
+    assert _open_channel(monkeypatch) == [('For You', True), ('Past live streams', True),
+                                          ('newestxxxxx', False), ('olderxxxxxx', False)]
+
+
 def test_rows_with_a_page_of_their_own_can_be_pinned(monkeypatch):
     """Library's Liked videos and Watch later rows open their own page, so they can go in the main menu;
     a row that only lists its own items can't."""
