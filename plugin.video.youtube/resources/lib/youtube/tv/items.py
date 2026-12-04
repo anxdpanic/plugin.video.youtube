@@ -116,7 +116,10 @@ def folder_tile(item, avatar=False, fanart=''):
 def action_tile(item):
     """A thing to do rather than a page (New search, Clear search history): an icon on a plain tile."""
     li = xbmcgui.ListItem(item['title'], offscreen=True)
-    relay.set_art(li, {'icon': icon(item['icon'])})
+    art = {'icon': icon(item['icon'])}
+    if item.get('fanart'):  # the picture behind the details, as on the tiles around it
+        art['fanart'] = item['fanart']
+    relay.set_art(li, art)
     li.setProperty('icon_tile', '1')
     li.setProperty('plot', item.get('plot', ''))
     return li
@@ -130,7 +133,24 @@ def query_tile(item):
     return li
 
 
+def comment_tile(item):
+    """A comment: its author's picture and the start of its text on the tile, the author and the likes, age
+    and replies below it. The details panel shows the whole text, which scrolls when long, over the video's
+    picture."""
+    comment = item['comment']
+    li = xbmcgui.ListItem(comment['author'], offscreen=True)
+    details = ' • '.join(router.comment_details(comment))
+    li.setLabel2(details)
+    relay.set_art(li, {'icon': comment['thumb'] or icon('account'), 'fanart': item.get('fanart') or ''})
+    li.setProperty('comment_tile', '1')
+    li.setProperty('text', ' '.join(comment['text'].split()))
+    li.setProperty('plot', '\n'.join(line for line in (details, comment['text']) if line))
+    return li
+
+
 def tile(item, known, threshold, avatar=False, fanart=''):
+    if item['kind'] == 'comment':
+        return comment_tile(item)
     if item['kind'] == 'video':
         return video_tile(item, known, threshold, fanart)
     if item['kind'] == 'action':

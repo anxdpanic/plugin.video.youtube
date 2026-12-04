@@ -547,14 +547,24 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
 
 def comment_line(comment):
     """'@author • 149 likes • 3 days ago • 5 replies', leaving out what the comment hasn't got."""
-    parts = [comment['author']]
+    return ' • '.join([comment['author']] + comment_details(comment))
+
+
+def comment_details(comment):
+    """['149 likes', '3 days ago', '5 replies'], leaving out what the comment hasn't got."""
+    parts = []
     if comment['likes']:
         parts.append(kodi.string(30317) % comment['likes'])
     if comment['published']:
         parts.append(comment['published'])
     if comment['replies']:
-        parts.append(kodi.string(30315) if comment['replies'] == 1 else kodi.string(30316) % comment['replies'])
-    return ' • '.join(parts)
+        parts.append(replies_label(comment['replies']))
+    return parts
+
+
+def replies_label(count):
+    """'1 reply' or '5 replies'."""
+    return kodi.string(30315) if count == 1 else kodi.string(30316) % count
 
 
 def comments_entry(video_id):

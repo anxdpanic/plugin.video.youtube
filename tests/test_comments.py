@@ -139,3 +139,184 @@ def test_video_menu_offers_comments_unless_upcoming():
     labels = [label for label, _ in router._video_menu(item, 'abcdefghijk', None)]
     assert 'str30311' in labels
     assert 'str30311' not in [label for label, _ in router._video_menu(dict(item, upcoming=True), 'abcdefghijk', None)]
+
+
+# The TV interface: comments as a screen of its own window.
+
+def _comment(comment_id, text='Text', replies=0, likes='149'):
+    return comments.parse_comment(comment(comment_id, text, replies=replies, likes=likes))
+
+
+def _pager(pages_by_token):
+    calls = []
+
+    def load(token):
+        calls.append(token)
+        return pages_by_token[token]
+    load.calls = calls
+    return load
+
+
+def test_comments_screen_is_the_switch_then_rows_of_comments_that_load_more():
+    from resources.lib.youtube.tv import model
+
+    load = _pager({'TOP': ([_comment(c) for c in 'abcde'], 'P2'), 'P2': ([_comment(c) for c in 'efghi'], None)})
+    switch = {'kind': 'action', 'title': 'Newest first', 'target': {'type': 'comments_order', 'order': 'newest'}}
+    screen = model.CommentsScreen('Video', 'TOP', load, 'Top comments', switch, fanart='thumb.jpg').open()
+    assert [r.items[0]['title'] for r in screen.rows[:1]] == ['Newest first']
+    assert [[i['id'] for i in r.items] for r in screen.rows[1:]] == [list('abcd'), ['e']]
+    assert screen.rows[1].title == 'Top comments' and screen.rows[2].title == ''
+    screen.ensure(1)
+    assert [[i['id'] for i in r.items] for r in screen.rows[1:]] == [list('abcd'), list('efgh'), ['i']]
+    assert not screen.can_grow() and load.calls == ['TOP', 'P2']
+    first = screen.rows[1].items[0]
+    assert first['kind'] == 'comment' and first['title'] == '@a' and first['fanart'] == 'thumb.jpg'
+    assert screen.refresh() is screen and len(screen.rows) == 4  # Back keeps what was loaded
+
+
+def test_replies_screen_starts_with_the_comment_on_a_row_of_its_own():
+    from resources.lib.youtube.tv import model
+
+    load = _pager({'R-a': ([_comment('a', replies=2), _comment('r1'), _comment('r2')], None)})
+    screen = model.CommentsScreen('Video', 'R-a', load, '2 replies', parent='a').open()
+    assert [[i['id'] for i in r.items] for r in screen.rows] == [['a'], ['r1', 'r2']]
+    assert screen.rows[0].items[0]['heading'] and not screen.rows[1].items[0]['heading']
+    assert screen.rows[1].title == '2 replies'
+
+
+def test_comment_tile_shows_the_text_and_the_details(english):
+    from resources.lib.youtube.tv import items, model
+
+    english(30315, 30316, 30317)
+    screen = model.CommentsScreen('Video', None, None, fanart='thumb.jpg')
+    li = items.comment_tile(screen.comment_item(_comment('a', 'Line one\nLine two', replies=3)))
+    assert li.label == '@a' and li.label2 == '149 likes • 2 days ago • 3 replies'
+    assert li.properties['comment_tile'] == '1' and li.properties['text'] == 'Line one Line two'
+    assert li.properties['plot'] == '149 likes • 2 days ago • 3 replies\nLine one\nLine two'
+    assert li.art == {'icon': 'https://yt3.ggpht.com/a=s800', 'fanart': 'thumb.jpg'}
+    plain = items.comment_tile(screen.comment_item(dict(_comment('b', likes=''), thumb='', published='')))
+    assert plain.label2 == '' and plain.properties['plot'] == 'Text' and plain.art['icon'].endswith('icon_account.png')
+
+
+def _comments_window(monkeypatch, pages_by_desc):
+    from resources.lib.youtube.tv import window
+
+    win = window.TVWindow()
+    monkeypatch.setattr(win.pages, 'fetch', lambda desc, use_cache=True: pages_by_desc[desc.get('ctoken') or desc['v']])
+    pushed = []
+    monkeypatch.setattr(win, '_push', lambda screen, **kw: pushed.append(screen.open()))
+    return win, pushed
+
+
+def _video_tile():
+    from resources.lib.youtube import parser
+
+    item = parser._item_base('video', 'A video', 'https://i.ytimg.com/v.jpg',
+                             {'type': 'video', 'video_id': 'abcdefghijk'})
+    item.update(id='abcdefghijk')
+    return item
+
+
+def test_window_opens_comments_on_its_own_screen_top_first(english, monkeypatch):
+    from resources.lib.youtube.tv import items
+
+    english(30312, 30313)
+    win, pushed = _comments_window(monkeypatch, {
+        'abcdefghijk': watch_page(), 'TOP': comments_page([thread(comment('a', 'Hi'))])})
+    win._open_comments(_video_tile())
+    screen, = pushed
+    assert screen.title == 'A video' and screen.fanart == 'https://i.ytimg.com/v.jpg'
+    switch = screen.rows[0].items[0]
+    assert switch['title'] == 'Newest first' and switch['target'] == {'type': 'comments_order', 'order': 'newest'}
+    assert items.action_tile(switch).art['fanart'] == 'https://i.ytimg.com/v.jpg'  # the video behind it too
+    assert screen.rows[1].title == 'Top comments' and screen.rows[1].items[0]['id'] == 'a'
+
+
+def test_window_says_when_a_video_has_its_comments_off(monkeypatch):
+    win, pushed = _comments_window(monkeypatch, {'abcdefghijk': {}})
+    win._open_comments(_video_tile())
+    assert not pushed and xbmcgui.NOTIFICATIONS[-1][1] == 'str30314'
+
+
+def test_window_switches_the_order_in_place(english, monkeypatch):
+    english(30312, 30313)
+    win, pushed = _comments_window(monkeypatch, {
+        'abcdefghijk': watch_page(), 'TOP': comments_page([thread(comment('a', 'Hi'))]),
+        'NEW': comments_page([thread(comment('n', 'New'))])})
+    win._open_comments(_video_tile())
+    win.stack = ['earlier screen', pushed[0]]
+    focus = []
+    monkeypatch.setattr(win, '_show_rows', lambda: None)
+    monkeypatch.setattr(win, 'setFocusId', focus.append, raising=False)
+    win._activate(pushed[0].rows[0].items[0])
+    screen = win.stack[-1]
+    assert len(win.stack) == 2 and win.top == 0 and focus == [200]
+    assert screen.rows[0].items[0]['title'] == 'Top comments' and screen.rows[1].title == 'Newest first'
+    assert screen.rows[1].items[0]['id'] == 'n'
+
+
+def test_window_opens_replies_or_shows_a_whole_comment(english, monkeypatch):
+    from resources.lib.youtube.tv import model
+
+    english(30315, 30316)
+    shown = []
+    monkeypatch.setattr(xbmcgui.Dialog, 'textviewer', lambda self, heading, text, **kw: shown.append((heading, text)),
+                        raising=False)
+    win, pushed = _comments_window(monkeypatch, {
+        'R-a': comments_page([{'commentRenderer': comment('a', 'Parent', replies=2)}, thread(comment('r1', 'Reply'))])})
+    screen = model.CommentsScreen('A video', None, None, fanart='thumb.jpg')
+    win.stack = [screen]
+    win._activate(screen.comment_item(_comment('a', 'Parent', replies=2)))
+    replies, = pushed
+    assert replies.title == 'A video' and replies.rows[1].title == '2 replies' and replies.fanart == 'thumb.jpg'
+    win._activate(replies.rows[0].items[0])  # the heading: its text, not its replies again
+    win._activate(replies.rows[1].items[0])
+    assert shown == [('@a', 'Parent'), ('@r1', 'Reply')] and len(pushed) == 1
+
+
+def test_window_menu_opens_comments_in_the_window(monkeypatch):
+    from resources.lib.youtube.tv import model, window
+
+    win = window.TVWindow()
+    item = _video_tile()
+    row = model.Row('', [item])
+    opened = []
+    monkeypatch.setattr(win, '_row', lambda slot: row)
+    monkeypatch.setattr(win, 'getControl', lambda control_id: type('C', (), {'getSelectedPosition': lambda s: 0})(),
+                        raising=False)
+    monkeypatch.setattr(win, '_open_comments', opened.append)
+    labels = []
+
+    def menu(self, choices):
+        labels.extend(choices)
+        return choices.index('str30311')
+    monkeypatch.setattr(xbmcgui.Dialog, 'contextmenu', menu, raising=False)
+    win._context_menu()
+    assert opened == [item]
+
+
+def test_comment_tiles_draw_the_picture_and_the_text_fading_out():
+    import os
+    import xml.etree.ElementTree as ET
+
+    from resources.lib.youtube.tv import skin
+
+    path = os.path.join(os.path.dirname(skin.__file__), '..', '..', '..', 'tv', 'youtube-tv.xml')
+    with open(path) as f:
+        xml = skin.render(f.read(), {}, '/media', '/icon.png')
+    row = ET.fromstring(xml).find(".//control[@id='200']")
+    shown = 'String.IsEqual(ListItem.Property(comment_tile),1)'
+    group = next(g for g in row.iter('control') if g.findtext('visible') == shown)
+    picture, text, fade = group.findall('control')
+    assert picture.get('type') == 'image' and 'ListItem.Art(icon)' in picture.findtext('texture')
+    assert text.get('type') == 'textbox' and text.findtext('label') == '$INFO[ListItem.Property(text)]'
+    assert text.find('autoscroll') is None  # only the details panel scrolls
+    # The text's last lines fade into the tile's own colour, over the bottom of the text box.
+    tile = next(c for c in row.find('focusedlayout').iter('control')
+                if 'tile_mask' in ((c.find('texture') is not None and c.find('texture').get('diffuse')) or '')
+                and c.findtext('texture').endswith('white.png'))
+    assert fade.findtext('texture') == '/media/fade_v.png'
+    assert fade.find('texture').get('colordiffuse') == tile.find('texture').get('colordiffuse')
+    text_bottom = int(text.findtext('top')) + int(text.findtext('height'))
+    assert fade.findtext('left') == text.findtext('left') and fade.findtext('width') == text.findtext('width')
+    assert int(fade.findtext('top')) < text_bottom <= int(fade.findtext('top')) + int(fade.findtext('height'))
