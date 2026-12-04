@@ -105,6 +105,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="show_tv_interface" type="boolean" label="30320" help="30321">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="show_accounts" type="boolean" label="30177">
                     <level>0</level>
                     <default>true</default>

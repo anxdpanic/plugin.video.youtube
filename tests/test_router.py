@@ -401,6 +401,15 @@ def test_accounts_entry_can_be_hidden(monkeypatch):
     assert router.url_for('tv') in urls
 
 
+def test_tv_interface_entry_can_be_hidden(monkeypatch):
+    xbmcaddon.SETTINGS['show_tv_interface'] = False
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    run('').dispatch()
+    urls = [url for url, _, _ in xbmcplugin.ITEMS]
+    assert router.url_for('tv') not in urls
+    assert router.url_for('accounts') in urls
+
+
 def test_tv_interface_from_a_shortcut_replaces_the_videos_window_with_home(monkeypatch):
     """A home menu shortcut opens the entry as a folder in the Videos window, which would otherwise stay
     behind the TV interface and show again when it closes."""

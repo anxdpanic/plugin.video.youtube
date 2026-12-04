@@ -1033,3 +1033,11 @@ msgstr ""
 msgctxt "#30319"
 msgid "Once a video plays to the end, and nothing plays after it, open its related videos. Stopping a video doesn't open them."
 msgstr ""
+
+msgctxt "#30320"
+msgid "Show TV interface in the main menu"
+msgstr ""
+
+msgctxt "#30321"
+msgid "When off, the TV interface still opens from Program add-ons, or when the add-on starts if that is set."
+msgstr ""
