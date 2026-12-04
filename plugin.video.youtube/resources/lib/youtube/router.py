@@ -1056,7 +1056,7 @@ class Plugin(pages.Pages):
         if browse_id == 'FEsubscriptions' and not params:
             # The subscribed channels can go in the main menu, apart from the Subscriptions feed.
             menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
-                'pin', id=icons.SUBSCRIBED_CHANNELS, browse=browse_id, tabs=1, title=label)))
+                'pin', id=icons.SUBSCRIBED_CHANNELS, browse=browse_id, tabs=1, title=label, label=30134)))
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True, menu)
 
     def _main_rows(self, desc, page, split):
@@ -1151,8 +1151,10 @@ class Plugin(pages.Pages):
             url = url_for('browse', id=browse_id, params=params, title=title)
             # A row with a page of its own (Library's Liked videos, Watch later, History) can go in the main menu,
             # without a picture: its first video's says nothing about the row, and the menu has icons for these.
+            # A row YouTube gave no title is named by the add-on ("Featured"): the pin keeps the string's id, so
+            # the main menu names it in the add-on's language of the moment.
             menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
-                'pin', id=browse_id, params=params, title=title)))
+                'pin', id=browse_id, params=params, title=title, label=None if shelf['title'] else 30133)))
         elif endpoint.get('type') == 'search' and endpoint.get('query'):
             url = url_for('search', q=endpoint['query'], params=endpoint.get('params'))
         else:
@@ -1840,6 +1842,8 @@ class Plugin(pages.Pages):
             pin['browse_id'] = self.params['browse']
         if self.params.get('tabs'):
             pin['tabs'] = 1
+        if self.params.get('label', '').isdigit():
+            pin['label'] = int(self.params['label'])  # the add-on's own string for its title (see pinned_title)
         pinned.append(pin)
         menu['pinned'] = pinned
         self._save_state(state)

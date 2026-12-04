@@ -96,6 +96,13 @@ def continued_rows(page):
     return paged[:1] if len(paged) == 1 else shelves[:1]
 
 
+def pinned_title(pin):
+    """A pinned entry's title. One the add-on named keeps its string's id and is named afresh, so it follows
+    the add-on's language; Subscriptions' channels pinned before that kept only the text, and are known by id."""
+    label = pin.get('label') or (30134 if pin['id'] == icons.SUBSCRIBED_CHANNELS else None)
+    return kodi.string(label) or pin['title'] if label else pin['title']
+
+
 def local_subscriptions_entry():
     """The main menu's Local subscriptions, after YouTube's own entries."""
     return {'id': icons.LOCAL_SUBSCRIPTIONS, 'title': kodi.string(30283), 'thumb': '', 'target': {'type': 'local'},
@@ -189,7 +196,7 @@ class Pages:
                 target = {'type': 'browse', 'browse_id': pin.get('browse_id') or pin['id'], 'params': pin.get('params')}
                 if pin.get('tabs'):
                     target['tabs'] = 1  # opens the page's tabs (Subscriptions' channels)
-                entries.append({'id': pin['id'], 'title': pin['title'], 'thumb': pin.get('thumb', ''),
+                entries.append({'id': pin['id'], 'title': pinned_title(pin), 'thumb': pin.get('thumb', ''),
                                 'target': target, 'channel': False, 'pinned': True})
         order = state.get('order', [])
         if order:
