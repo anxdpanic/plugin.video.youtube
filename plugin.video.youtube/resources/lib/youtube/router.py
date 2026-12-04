@@ -853,15 +853,19 @@ class Plugin(pages.Pages):
                 channels = sorted(channels, key=lambda e: e['title'].lower())
             for entry in channels:
                 self._add_menu_entry(entry)
-        li = xbmcgui.ListItem(kodi.string(30167), offscreen=True)
-        relay.set_art(li, {'icon': icons.TV_INTERFACE, 'thumb': icons.TV_INTERFACE})
-        # Opens a window rather than listing anything, so not a folder (see _add_accounts_entry).
-        self._add(url_for('tv'), li, self._browsed_from_outside())
+        if kodi.setting_bool('show_tv_interface'):
+            self._add_tv_interface_entry()
         if kodi.setting_bool('show_accounts'):
             self._add_accounts_entry()
         xbmcplugin.setContent(self.handle, 'files')
         self._add_sort_methods(_sort_methods([], False))
         self._end()
+
+    def _add_tv_interface_entry(self):
+        li = xbmcgui.ListItem(kodi.string(30167), offscreen=True)
+        relay.set_art(li, {'icon': icons.TV_INTERFACE, 'thumb': icons.TV_INTERFACE})
+        # Opens a window rather than listing anything, so not a folder (see _add_accounts_entry).
+        self._add(url_for('tv'), li, self._browsed_from_outside())
 
     def _add_accounts_entry(self):
         _, account = auth.active_account()
