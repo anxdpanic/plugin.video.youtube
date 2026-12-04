@@ -69,6 +69,7 @@
                 <visible>!Control.HasFocus(200)</visible>
                 <font>@font:hero_title@</font>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>false</scroll>
                 <label>$INFO[Container(200).ListItem.Label]</label>
             </control>
             <control type="textbox">
@@ -93,6 +94,7 @@
             <height>40</height>
             <font>@font:screen_title@</font>
             <textcolor>FF5C9DFF</textcolor>
+            <scroll>false</scroll>
             <label>$INFO[Window.Property(screen.title)]</label>
         </control>
 
@@ -104,6 +106,7 @@
             <height>48</height>
             <font>@font:row_title@</font>
             <textcolor>FFFFFFFF</textcolor>
+            <scroll>false</scroll>
             <label>$INFO[Window.Property(row0.title)]</label>
         </control>
         <control type="fixedlist" id="200">
@@ -128,8 +131,10 @@
                     <font>@font:tile_title@</font>
                     <visible>!String.IsEqual(ListItem.Property(text_tile),1)</visible>
                     <textcolor>FFC8D0E0</textcolor>
+                    <scroll>false</scroll>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
+                @include:tile_meta@
             </itemlayout>
             <focusedlayout width="424" height="340">
                 <control type="group">
@@ -173,7 +178,31 @@
                     <font>@font:tile_title@</font>
                     <visible>!Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
                     <textcolor>FFFFFFFF</textcolor>
+                    <scroll>false</scroll>
                     <label>$INFO[ListItem.Label]</label>
+                </control>
+                <!-- The channel, views and age too. -->
+                <control type="label">
+                    <left>20</left>
+                    <top>292</top>
+                    <width>400</width>
+                    <height>32</height>
+                    <font>@font:tile_meta@</font>
+                    <visible>Control.HasFocus(200)</visible>
+                    <textcolor>FF8C97AD</textcolor>
+                    <scroll>true</scroll>
+                    <label>$INFO[ListItem.Label2]</label>
+                </control>
+                <control type="label">
+                    <left>20</left>
+                    <top>292</top>
+                    <width>400</width>
+                    <height>32</height>
+                    <font>@font:tile_meta@</font>
+                    <visible>!Control.HasFocus(200)</visible>
+                    <textcolor>FF8C97AD</textcolor>
+                    <scroll>false</scroll>
+                    <label>$INFO[ListItem.Label2]</label>
                 </control>
             </focusedlayout>
         </control>
@@ -186,6 +215,7 @@
                 <height>48</height>
                 <font>@font:row_title@</font>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>false</scroll>
                 <label>$INFO[Window.Property(row1.title)]</label>
             </control>
             <control type="fixedlist" id="201">
@@ -201,9 +231,11 @@
                 <onright>200</onright>
                 <itemlayout width="424" height="340">
                     @include:tile@
+                    @include:tile_meta@
                 </itemlayout>
                 <focusedlayout width="424" height="340">
                     @include:tile@
+                    @include:tile_meta@
                 </focusedlayout>
             </control>
         </control>
@@ -228,6 +260,7 @@
             <wrapmultiline>true</wrapmultiline>
             <animation effect="slide" end="310,0" time="160" tween="cubic" easing="out"
                        condition="Control.HasFocus(100)">Conditional</animation>
+            <scroll>false</scroll>
             <label>$INFO[Window.Property(message)]</label>
         </control>
         <control type="image">
@@ -269,6 +302,7 @@
                     <aligny>center</aligny>
                     <textcolor>FFB4BED2</textcolor>
                     <visible>Control.HasFocus(100)</visible>
+                    <scroll>false</scroll>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
             </itemlayout>
@@ -315,6 +349,7 @@
                 <align>center</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>false</scroll>
                 <label>$INFO[Window.Property(busy)]</label>
             </control>
         </control>
@@ -358,6 +393,7 @@
             <aligny>center</aligny>
             <wrapmultiline>true</wrapmultiline>
             <textcolor>FFFFFFFF</textcolor>
+            <scroll>false</scroll>
             <label>$INFO[ListItem.Label]</label>
         </control>
         <!-- A comment: its author's picture, and its text beside it as far as it fits. The text's last lines
@@ -425,9 +461,13 @@
                 <align>center</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>false</scroll>
                 <label>$INFO[ListItem.Property(badge)]</label>
             </control>
         </control>
+    </include>
+    <!-- A tile's channel, views and age, still: the focused row's focused tile has its own, which scrolls. -->
+    <include name="tile_meta">
         <control type="label">
             <left>20</left>
             <top>292</top>
@@ -435,6 +475,7 @@
             <height>32</height>
             <font>@font:tile_meta@</font>
             <textcolor>FF8C97AD</textcolor>
+            <scroll>false</scroll>
             <label>$INFO[ListItem.Label2]</label>
         </control>
     </include>
