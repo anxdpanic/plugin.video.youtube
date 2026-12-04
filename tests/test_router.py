@@ -541,6 +541,47 @@ def test_subscribed_channels_folder_can_be_pinned(monkeypatch):
     assert folder and query['id'] == ['FEsubscriptions'] and query['tabs'] == ['1']
 
 
+def _pin_from(item, monkeypatch):
+    """Run an item's Add to main menu, as Kodi would."""
+    pin_action = next(action for _, action in item.context_menu if 'pin/?' in action)
+    path, query = pin_action[len('RunPlugin('):-1].split('?', 1)
+    run(path.rstrip('/').rsplit('/', 1)[1], '?' + query).dispatch()
+
+
+def test_pinned_entries_the_add_on_named_follow_its_language(monkeypatch):
+    """Subscriptions' Channels folder and a row YouTube gave no title are named by the add-on: pinned, they're
+    named in the add-on's language of the moment, not the one they were pinned in."""
+    tabs = [{'title': 'All', 'selected': True}] + [
+        {'title': name, 'selected': False, 'channel_id': 'UC' + name} for name in ('a', 'b', 'c')]
+    untitled = {'title': '', 'items': [video('abcdefghijk')], 'continuation': None, 'shorts': False,
+                'endpoint': {'type': 'browse', 'browse_id': 'VLPLx', 'params': None}}
+    others = [dict(untitled, title=title, items=[video(title * 11)], endpoint=None) for title in 'bc']
+    pages = {'FEsubscriptions': {'header': None, 'tabs': tabs, 'continuation': None, 'shelves': []},
+             'FElibrary': {'header': None, 'tabs': [], 'continuation': None, 'shelves': [untitled] + others}}
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: desc['id'])
+    monkeypatch.setattr(parser, 'parse_page', lambda browse_id: pages[browse_id])
+    for browse_id in pages:
+        xbmcplugin.ITEMS[:] = []
+        run('browse', '?id=' + browse_id).dispatch()
+        _pin_from(xbmcplugin.ITEMS[0][1], monkeypatch)
+    monkeypatch.setitem(xbmcaddon.STRINGS, 30134, 'Kanäle')
+    monkeypatch.setitem(xbmcaddon.STRINGS, 30133, 'Empfohlen')
+    titles = {e['id']: e['title'] for e in run('').menu_entries()[0]}
+    assert titles['subscribed_channels'] == 'Kanäle' and titles['VLPLx'] == 'Empfohlen'
+
+
+def test_channels_pinned_before_keep_up_with_the_language_and_other_pins_keep_their_title(monkeypatch):
+    monkeypatch.setattr(router.Plugin, 'guide', lambda self: guide_entries())
+    monkeypatch.setitem(xbmcaddon.STRINGS, 30134, 'Kanäle')
+    plugin = run('')
+    plugin._save_state({'menu': {'pinned': [
+        {'id': 'subscribed_channels', 'title': 'Channels', 'thumb': '', 'browse_id': 'FEsubscriptions', 'tabs': 1},
+        {'id': 'VLLL', 'title': 'Liked videos', 'thumb': ''}]}})
+    titles = {e['id']: e['title'] for e in plugin.menu_entries()[0]}
+    assert titles['subscribed_channels'] == 'Kanäle' and titles['VLLL'] == 'Liked videos'
+
+
 def playlist_items(monkeypatch, ids):
     items = []
     for video_id in ids:
