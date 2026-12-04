@@ -102,6 +102,17 @@ def test_comments_list_top_first_with_newest_as_a_switch_and_next_page(monkeypat
     assert xbmcplugin.ENDED == [True]
 
 
+def test_a_comments_details_and_full_text_are_its_plot_for_the_info_panel(monkeypatch):
+    pages = {'abcdefghijk': watch_page(),
+             'TOP': comments_page([thread(comment('a', 'First\nsecond line', replies=2)),
+                                   thread(comment('b', 'Plain', likes='', published=''))])}
+    _run(monkeypatch, '?v=abcdefghijk', pages)
+    first, plain = (li.tag for _, li, _ in xbmcplugin.ITEMS[1:3])
+    assert first.getTitle() == '@a'
+    assert first.getPlot() == '[B]@a[/B]\n149 likes • 2 days ago • 2 replies\n\nFirst\nsecond line'
+    assert plain.getPlot() == '[B]@b[/B]\n\nPlain'  # no details line when it has none
+
+
 def test_newest_first_offers_top_comments_back(monkeypatch):
     pages = {'abcdefghijk': watch_page(), 'NEW': comments_page([thread(comment('n', 'New'))])}
     fetched = _run(monkeypatch, '?v=abcdefghijk&sort=newest', pages)
