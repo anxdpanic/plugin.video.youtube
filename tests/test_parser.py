@@ -417,3 +417,11 @@ def test_subscription_tabs_name_their_channel():
     assert parser._tab_channel({'browse_id': 'FEsubscriptions', 'params': 'not base64!'}) == ''
     assert parser._tab_channel({'browse_id': 'FEwhat_to_watch', 'params': target['params']}) == ''
     assert parser._tab_channel(None) == ''  # a tab that leads nowhere
+
+
+def test_a_video_listed_without_a_title_is_named_deleted_or_private():
+    """YouTube shows a video deleted or made private since it was added to a playlist to the playlist's owner
+    with no title; it listed as a blank row."""
+    item = parser.parse_item(tile(title='', lines=[]))
+    assert item['title'] == 'str30330' and item['unavailable']
+    assert 'unavailable' not in parser.parse_item(tile(lines=[]))
