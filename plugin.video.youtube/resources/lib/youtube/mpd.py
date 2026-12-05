@@ -201,12 +201,15 @@ def _audio_language(fmt):
 
 def _group_videos(videos, codec='any'):
     """One group per container + codec family (+ HDR) so ISA can switch within it. The `codec` preference
-    comes first, as the set ISA starts on; the rest stay for the viewer to switch to. Then tallest first."""
+    comes first, as the set ISA starts on; the rest stay for the viewer to switch to. Then tallest first, and
+    HDR before SDR at the same height: HDR formats are only here when allowed, and a video's VP9 HDR and
+    SDR streams are often both 2160p, where YouTube lists SDR first."""
     groups = {}
     for fmt in videos:
         mime, codecs = _mime_codec(fmt)
         groups.setdefault((mime, codec_family(codecs), is_hdr(fmt)), []).append(fmt)
-    return sorted(groups.items(), key=lambda kv: (kv[0][1] != codec, -max(f.get('height', 0) for f in kv[1])))
+    return sorted(groups.items(), key=lambda kv: (kv[0][1] != codec, -max(f.get('height', 0) for f in kv[1]),
+                                                  not kv[0][2]))
 
 
 def _similar_video(fmt):
