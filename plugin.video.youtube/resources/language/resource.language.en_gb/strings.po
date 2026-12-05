@@ -1074,6 +1074,10 @@ msgctxt "#30329"
 msgid "How many videos each row of the TV interface shows in full; the next one peeks in at the edge. Fewer means bigger pictures."
 msgstr ""
 
+msgctxt "#30330"
+msgid "Deleted or private video"
+msgstr ""
+
 msgctxt "#30332"
 msgid "Turn on subtitles automatically"
 msgstr ""

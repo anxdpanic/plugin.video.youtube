@@ -514,6 +514,10 @@ def parse_button(button):
 
 def parse_item(node):
     """Any list entry -> item dict, or None for things we don't show."""
+    return _name_untitled(_parse_entry(node))
+
+
+def _parse_entry(node):
     if not isinstance(node, dict):
         return None
     if 'tileRenderer' in node:
@@ -526,6 +530,15 @@ def parse_item(node):
         return parse_playlist_video(node['playlistVideoRenderer'])
     button = node.get('gridButtonRenderer') or node.get('tileButtonRenderer')
     return parse_button(button) if button else None
+
+
+def _name_untitled(item):
+    """A video YouTube lists without a title: one deleted or made private since it was added to the
+    playlist. YouTube shows such entries to the playlist's owner with no title, which listed as a blank row."""
+    if item and item.get('kind') == 'video' and not item.get('title'):
+        item['title'] = kodi.string(30330)
+        item['unavailable'] = True
+    return item
 
 
 def _continuation(container):
