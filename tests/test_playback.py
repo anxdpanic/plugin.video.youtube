@@ -86,3 +86,33 @@ def test_starting_a_playlist_asks_for_the_video_it_starts_at(position):
     router.Plugin._play_videos((entry for entry in videos), position)
     wanted = json.loads(xbmcgui.Window(10000).getProperty(playback.FULLSCREEN_PROPERTY))
     assert wanted['v'] == videos[position][0]
+
+
+@pytest.mark.parametrize('streams, language, index', [
+    (['fra', 'eng', 'eng'], 'eng', 1),  # the first in Kodi's language
+    (['fra', 'deu'], 'eng', 0),  # none in it: the first
+    ([], 'eng', None),  # none at all
+])
+def test_subtitle_index(streams, language, index):
+    assert playback.subtitle_index(streams, language) == index
+
+
+def _subtitles_started(monkeypatch, playing, enabled):
+    import xbmcaddon
+
+    monkeypatch.setitem(xbmcaddon.SETTINGS, playback.SUBTITLES_SETTING, enabled)
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', playing)
+    monkeypatch.setattr(xbmc, 'convertLanguage', lambda code, fmt: {'en': 'eng'}.get(code, code), raising=False)
+    calls = []
+    monkeypatch.setattr(xbmc.Player, 'getAvailableSubtitleStreams', lambda self: ['fra', 'eng'], raising=False)
+    monkeypatch.setattr(xbmc.Player, 'setSubtitleStream', lambda self, i: calls.append(('stream', i)), raising=False)
+    monkeypatch.setattr(xbmc.Player, 'showSubtitles', lambda self, on: calls.append(('show', on)), raising=False)
+    playback.SubtitlesOn().onAVStarted()
+    return calls
+
+
+def test_subtitles_are_turned_on_for_the_add_ons_videos_when_the_setting_says(monkeypatch):
+    own = 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd'
+    assert _subtitles_started(monkeypatch, own, True) == [('stream', 1), ('show', True)]
+    assert _subtitles_started(monkeypatch, own, False) == []
+    assert _subtitles_started(monkeypatch, '/storage/videos/film.mkv', True) == []  # not the add-on's

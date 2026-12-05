@@ -284,6 +284,7 @@ def run():
     backfill = art.Backfill()
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)
+    subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)
     last_cleanup = time.time()
     while not monitor.waitForAbort(5):

@@ -58,6 +58,16 @@ def test_preferred_codec_is_the_first_and_default_video_set():
     assert video_sets()[0][1:] == ('true', 'main')  # 'any': the tallest set leads
 
 
+def test_hdr_leads_the_preferred_codec_at_the_same_height():
+    """FORMATS has VP9 at 2160p in SDR (313) and HDR (337), SDR listed first as YouTube does: with VP9
+    preferred, ISA starts on HDR; with HDR off, on SDR."""
+    root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, codec='vp9'))
+    first = root.find('.//d:AdaptationSet[@contentType="video"]', NS)
+    assert first.get('default') == 'true' and first.find('d:Representation', NS).get('id') == '337'
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}}
+    assert representations(mpd.build(resp, codec='vp9', allow_hdr=False), 'video')[0] == ['248', '313']
+
+
 def test_select_video_can_drop_hdr():
     assert 337 in [f['itag'] for f in mpd.select_video(FORMATS)]
     assert 337 not in [f['itag'] for f in mpd.select_video(FORMATS, allow_hdr=False)]
@@ -363,8 +373,8 @@ def test_remove_similar_keeps_each_quality_once_in_the_preferred_codec():
     SDR and HDR streams nothing else has."""
     resp = {'streamingData': {'adaptiveFormats': FORMATS}}
     every = representations(mpd.build(resp, codec='av01'), 'video')
-    assert every == [['399'], ['248', '313'], ['337'], ['137']]
-    assert representations(mpd.build(resp, codec='av01', remove_similar=True), 'video') == [['399'], ['313'], ['337']]
+    assert every == [['399'], ['337'], ['248', '313'], ['137']]  # VP9's HDR set before its SDR one, both 2160p
+    assert representations(mpd.build(resp, codec='av01', remove_similar=True), 'video') == [['399'], ['337'], ['313']]
 
 
 def test_remove_similar_keeps_each_audio_track_once():
@@ -390,3 +400,14 @@ def test_subtitle_languages_are_declared_without_their_region():
             {'lang': 'en', 'label': 'English (auto-generated)', 'kind': 'asr', 'url': 'u2'}]
     root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
     assert [s.get('lang') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)] == ['en', 'en']
+
+
+def test_uploaded_subtitles_come_before_auto_generated_ones():
+    """YouTube may list a language's auto-generated track first; the uploaded one goes first, as the one chosen."""
+    player = captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en&kind=asr', 'languageCode': 'en', 'kind': 'asr'},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=fr', 'languageCode': 'fr'},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en', 'languageCode': 'en'},
+    ])
+    subs = mpd.subtitle_tracks(player, include_asr=True, translate_to=[])
+    assert [(s['lang'], s['kind']) for s in subs] == [('fr', ''), ('en', ''), ('en', 'asr')]

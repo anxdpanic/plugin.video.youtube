@@ -1073,3 +1073,11 @@ msgstr ""
 msgctxt "#30329"
 msgid "How many videos each row of the TV interface shows in full; the next one peeks in at the edge. Fewer means bigger pictures."
 msgstr ""
+
+msgctxt "#30332"
+msgid "Turn on subtitles automatically"
+msgstr ""
+
+msgctxt "#30333"
+msgid "Shows a video's subtitles when it starts: in Kodi's language when it has some, the uploaded ones before auto-generated ones, else the first offered."
+msgstr ""
