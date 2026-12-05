@@ -354,6 +354,14 @@
                     </dependencies>
                     <control type="toggle"/>
                 </setting>
+                <setting id="subs_auto" type="boolean" label="30332" help="30333">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="subs_translate" type="string" label="30032">
                     <level>0</level>
                     <default></default>

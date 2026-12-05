@@ -400,3 +400,14 @@ def test_subtitle_languages_are_declared_without_their_region():
             {'lang': 'en', 'label': 'English (auto-generated)', 'kind': 'asr', 'url': 'u2'}]
     root = ET.fromstring(mpd.build({'streamingData': {'adaptiveFormats': FORMATS}}, subtitles=subs))
     assert [s.get('lang') for s in root.findall('.//d:AdaptationSet[@contentType="text"]', NS)] == ['en', 'en']
+
+
+def test_uploaded_subtitles_come_before_auto_generated_ones():
+    """YouTube may list a language's auto-generated track first; the uploaded one goes first, as the one chosen."""
+    player = captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en&kind=asr', 'languageCode': 'en', 'kind': 'asr'},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=fr', 'languageCode': 'fr'},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en', 'languageCode': 'en'},
+    ])
+    subs = mpd.subtitle_tracks(player, include_asr=True, translate_to=[])
+    assert [(s['lang'], s['kind']) for s in subs] == [('fr', ''), ('en', ''), ('en', 'asr')]

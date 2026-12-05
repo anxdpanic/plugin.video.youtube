@@ -442,7 +442,9 @@ def subtitle_tracks(player_resp, include_asr=True, translate_to=None, mode='all'
     if mode == 'off' or not tracks:
         return []
     fmt = fmt if fmt in SUBTITLE_FORMATS else 'vtt'
-    subs = list(_native_subtitles(tracks, include_asr, fmt))
+    # Uploaded tracks before auto-generated ones, which YouTube may list first: the first of a language is the one
+    # chosen for it (see playback.subtitle_index).
+    subs = sorted(_native_subtitles(tracks, include_asr, fmt), key=lambda sub: sub['kind'] == 'asr')
     native = {sub['lang'].split('-')[0] for sub in subs if sub['kind'] != 'asr'}
     source = _translation_source(tracks)
     if source is not None:

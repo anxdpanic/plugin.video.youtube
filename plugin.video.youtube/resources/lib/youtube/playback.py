@@ -12,16 +12,21 @@ playlist started while an earlier one plays as past it, so that one would play b
 Kodi keeps a resume point per play URL, so the way to play a video is passed beside the URL rather than in
 it: played as audio or with video, it is the listed URL, and stopping either way resumes from there."""
 import json
+import re
 import time
 
 import xbmc
 import xbmcgui
+
+from . import kodi
 
 PROPERTY = 'youtube.start_at'
 MODE_PROPERTY = 'youtube.play_mode'
 FULLSCREEN_PROPERTY = 'youtube.fullscreen'
 FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a quality first)
 TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
+SUBTITLES_SETTING = 'subs_auto'
+OWN_MANIFEST = re.compile(r'/mpd/[A-Za-z0-9_-]{11}\.mpd')  # what the add-on's videos play from
 
 
 def request(video_id, seconds):
@@ -94,3 +99,31 @@ class Fullscreen(xbmc.Player):
         window.clearProperty(FULLSCREEN_PROPERTY)
         if self.isPlayingVideo():
             xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
+
+
+def subtitle_index(streams, language):
+    """The subtitle stream to show: the first in `language` (Kodi names them in ISO 639-2, "eng"), else the
+    first; None when there are none. The manifest lists a language's uploaded tracks before its auto-generated
+    ones, so an uploaded one wins and an auto-generated one stands in when it's all there is."""
+    if not streams:
+        return None
+    return next((index for index, stream in enumerate(streams) if stream == language), 0)
+
+
+class SubtitlesOn(xbmc.Player):
+    """Lives in the service; with Turn on subtitles automatically, shows the subtitles of the add-on's video once
+    it plays, in Kodi's language when it has some (see subtitle_index)."""
+
+    def onAVStarted(self):  # noqa: N802 (Kodi API)
+        if not kodi.setting_bool(SUBTITLES_SETTING):
+            return
+        try:
+            if not self.isPlayingVideo() or not OWN_MANIFEST.search(self.getPlayingFile()):
+                return
+            streams = self.getAvailableSubtitleStreams()
+        except RuntimeError:  # playback already ended
+            return
+        index = subtitle_index(streams, xbmc.convertLanguage(kodi.language()[0], xbmc.ISO_639_2))
+        if index is not None:
+            self.setSubtitleStream(index)
+            self.showSubtitles(True)
