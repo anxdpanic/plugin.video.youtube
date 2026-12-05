@@ -1384,3 +1384,27 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     monkeypatch.setattr(router.Plugin, '_signed_in', lambda self: False)
     run('browse', '?id=FElibrary').dispatch()
     assert not [u for u, _, _ in xbmcplugin.ITEMS if 'FEmy_videos' in u]
+
+
+def _playlist(playlist_id, channel_id):
+    return {'kind': 'playlist', 'title': playlist_id, 'thumb': '', 'channel_id': channel_id,
+            'target': {'type': 'browse', 'browse_id': 'VL' + playlist_id}}
+
+
+def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
+    """Watch later and Liked videos are the account's, so their channel is: a playlist from another channel is a
+    saved one. Without them in the listing, nothing is offered."""
+    items = [_playlist('WL', 'UCme'), _playlist('PLmine', 'UCme'), _playlist('PLsaved', 'UCother')]
+    own = router.own_channel(items)
+    assert own == 'UCme'
+    labels = [[label for label, _ in router._folder_menu(item, own_channel=own)] for item in items]
+    assert ['str30334' in menu for menu in labels] == [False, False, True]
+    assert router.own_channel(items[1:]) is None
+
+
+def test_remove_from_library_asks_youtube_and_refreshes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(router.InnerTube, 'remove_saved_playlist', lambda self, playlist_id: calls.append(playlist_id))
+    monkeypatch.setattr(xbmc, 'executebuiltin', calls.append)
+    run('playlist/unsave', '?list=PLsaved').dispatch()
+    assert calls == ['PLsaved', 'Container.Refresh']

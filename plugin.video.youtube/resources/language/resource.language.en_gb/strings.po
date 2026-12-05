@@ -1089,3 +1089,11 @@ msgstr ""
 msgctxt "#30331"
 msgid "Your videos"
 msgstr ""
+
+msgctxt "#30334"
+msgid "Remove from library"
+msgstr ""
+
+msgctxt "#30335"
+msgid "Removed from your library"
+msgstr ""
