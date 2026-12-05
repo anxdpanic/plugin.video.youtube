@@ -11,10 +11,13 @@ TV_INTERFACE = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media', 'icon.p
 SUBSCRIBED_CHANNELS = 'subscribed_channels'
 # The main menu entry for the channels followed in the add-on (see localsubs).
 LOCAL_SUBSCRIPTIONS = 'local_subscriptions'
+# The account's own uploads (YouTube's My videos page), listed at the top of Library.
+YOUR_VIDEOS = 'FEmy_videos'
 
 # Guide entries by id, then by words in their icon type -> image in resources/media.
 BY_ID = {'search': 'search.png', 'shorts': 'shorts.png', 'FEwhat_to_watch': 'home.png', 'FEtopics': 'home.png',
          'FEsubscriptions': 'new_uploads.png', 'FEhistory': 'history.png', 'FElibrary': 'playlist.png',
+         YOUR_VIDEOS: 'new_uploads.png',
          'FEmy_youtube': 'playlist.png', 'FEplaylist_aggregation': 'playlist.png', 'FEtrending': 'trending.png',
          'VLWL': 'watch_later.png', 'VLLL': 'likes.png', SUBSCRIBED_CHANNELS: 'channels.png',
          LOCAL_SUBSCRIPTIONS: 'channels.png'}

@@ -1046,6 +1046,8 @@ class Plugin(pages.Pages):
         self._use_channel_fanart(browse_id, page['header'])
         if page['header']:
             self._add_header(page['header'], header_playlist(browse_id))
+        if browse_id == 'FElibrary' and not desc.get('ctoken') and self._signed_in():
+            self._add_your_videos()
         tabs = page['tabs']
         if tabs and self.params.get('tabs'):
             return self._render_tabs(tabs)
@@ -1077,6 +1079,16 @@ class Plugin(pages.Pages):
         for tab in tabs:
             self._add_folder_item(tab)
         self._finish_listing([{'kind': 'folder'}])
+
+    def _add_your_videos(self):
+        """Your videos, at the top of Library: the account's own uploads, private and unlisted ones too (YouTube's
+        My videos page, FEmy_videos). The TV app's Library has no row for them. It can go in the main menu."""
+        label = kodi.string(30331)
+        li = xbmcgui.ListItem(label, offscreen=True)
+        relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
+        li.setProperty('SpecialSort', 'top')
+        menu = [(kodi.string(30106), 'RunPlugin(%s)' % url_for('pin', id=icons.YOUR_VIDEOS, title=label, label=30331))]
+        self._add(url_for('browse', id=icons.YOUR_VIDEOS, title=label), li, True, menu)
 
     def _add_channels_folder(self, others, browse_id, params):
         label = kodi.string(30134)
