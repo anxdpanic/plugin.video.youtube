@@ -264,10 +264,11 @@ def _related_batch(page):
     return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
-def _folder_menu(item, subscribed=None, local=None):
+def _folder_menu(item, subscribed=None, local=None, own_channel=None):
     """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids, and
     adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all for
-    playlists."""
+    playlists, and Remove from library for a playlist saved from another channel than `own_channel`, the
+    account's (see own_channel)."""
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     menu = []
@@ -280,9 +281,31 @@ def _folder_menu(item, subscribed=None, local=None):
         if local is not None and browse_id.startswith('UC'):
             menu.append(local_subscription_entry(browse_id, item['title'], browse_id in local))
     if item['kind'] == 'playlist':
-        playlist_id = browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
+        playlist_id = _playlist_id_of(item)
         menu.append((kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id)))
+        if is_saved_playlist(item, own_channel):
+            menu.append((kodi.string(30334), 'RunPlugin(%s)' % url_for('playlist/unsave', list=playlist_id)))
     return menu
+
+
+def own_channel(items):
+    """The signed-in account's channel, as a listing of the account's playlists gives it: Watch later and Liked
+    videos belong to it. None when the listing has neither (it isn't the account's playlists)."""
+    return next((channel_of(item) for item in items if item['kind'] == 'playlist'
+                 and _playlist_id_of(item) in ('WL', 'LL')), None)
+
+
+def is_saved_playlist(item, own):
+    """Whether a listed playlist was saved from another channel, rather than made by the account: its channel
+    isn't the account's. YouTube lets the TV sign-in take those out of the library, but not delete its own."""
+    channel = channel_of(item)
+    return bool(own and channel and channel != own)
+
+
+def _playlist_id_of(item):
+    target = item['target'] or {}
+    browse_id = target.get('browse_id') or ''
+    return browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
 
 
 def _player_error_message(exc):
@@ -752,6 +775,7 @@ ROUTES = {
     'watch_later': 'watch_later',
     'playlist/save': 'playlist_save',
     'playlist/remove': 'playlist_remove',
+    'playlist/unsave': 'playlist_unsave',
     'refresh': 'refresh',
     'subscribe': 'subscribe',
     'local': 'local_subscriptions',
@@ -802,8 +826,8 @@ class Plugin(pages.Pages):
         required = {'browse': 'id', 'shelf': 'src', 'page': 'ctoken', 'related': 'v', 'play': 'v', 'play_as': 'v',
                     'play_playlist': 'list', 'play_external': 'v', 'play_kodi': 'v', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'comments': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v',
-                    'playlist/remove': 'sv', 'subscribe': 'id', 'local/add': 'id', 'local/remove': 'id',
-                    'maintenance': 'what'}
+                    'playlist/remove': 'sv', 'playlist/unsave': 'list', 'subscribe': 'id', 'local/add': 'id',
+                    'local/remove': 'id', 'maintenance': 'what'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1249,6 +1273,7 @@ class Plugin(pages.Pages):
         keep = pages.item_filter(browse_id)
         threshold = pages.watched_threshold()
         self._prefetch(items, hide_shorts)
+        own = own_channel(items)
         shown = []
         for item in items:
             if not keep(item):
@@ -1256,7 +1281,7 @@ class Plugin(pages.Pages):
             if item['kind'] == 'video':
                 self._add_video(item, threshold)
             else:
-                self._add_folder_item(item)
+                self._add_folder_item(item, own)
             shown.append(item)
         return shown
 
@@ -1334,7 +1359,7 @@ class Plugin(pages.Pages):
                            self._local(), self._external_player(), offers_kodi_player())
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
-    def _add_folder_item(self, item):
+    def _add_folder_item(self, item, own=None):
         url = _folder_url(item)
         if not url:
             return
@@ -1345,7 +1370,7 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local()))
+        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local(), own))
 
     def search(self):
         query = self.params.get('q')
@@ -1767,6 +1792,13 @@ class Plugin(pages.Pages):
             self.api.add_to_playlist(playlist_id, video_id)
         for playlist_id in removes:
             self.api.remove_from_playlist(playlist_id, video_id)
+
+    def playlist_unsave(self):
+        """Remove from library: take a playlist saved from another channel out of the account's library."""
+        self.api.remove_saved_playlist(self.params['list'])
+        self._notify(kodi.string(30335))
+        kodi.Cache.prune(0)  # cached pages would still list it
+        xbmc.executebuiltin('Container.Refresh')
 
     def playlist_remove(self):
         """Remove from playlist: take the listed entry off the account's playlist, then show it without."""

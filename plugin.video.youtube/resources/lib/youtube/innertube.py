@@ -298,6 +298,11 @@ class InnerTube:
         (the same video can be in a playlist more than once)."""
         return self._edit_playlist(playlist_id, {'action': 'ACTION_REMOVE_VIDEO', 'setVideoId': set_video_id})
 
+    def remove_saved_playlist(self, playlist_id):
+        """Take a playlist saved from another channel out of the account's library. The TV sign-in can't
+        delete the account's own playlists: YouTube refuses playlist/delete (and playlist/create) from it."""
+        return self._post('like/removelike', {'target': {'playlistId': playlist_id}}, TV)
+
     def playlist_options(self, video_id):
         """The signed-in account's playlists, and which of them hold the video, as the TV app's
         "Save to playlist" dialog lists them."""
