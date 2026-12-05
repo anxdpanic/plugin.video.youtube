@@ -1366,3 +1366,21 @@ def test_play_tells_the_service_it_came_from_watch_later(monkeypatch, setting, a
     plugin.play()
     assert published == [{'report': True, 'watch_later': expected}]
 
+
+
+def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
+    """Your videos (YouTube's My videos page) heads Library, and can go in the main menu; signed out, it's left out."""
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': []}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    monkeypatch.setattr(router.Plugin, '_signed_in', lambda self: True)
+    run('browse', '?id=FElibrary').dispatch()
+    url, li, folder = xbmcplugin.ITEMS[0]
+    assert folder and url == router.url_for('browse', id='FEmy_videos', title='str30331')
+    assert li.getProperty('SpecialSort') == 'top'
+    assert ('str30106', 'RunPlugin(%s)' % router.url_for('pin', id='FEmy_videos', title='str30331', label=30331)) \
+        in li.context_menu
+    xbmcplugin.reset()
+    monkeypatch.setattr(router.Plugin, '_signed_in', lambda self: False)
+    run('browse', '?id=FElibrary').dispatch()
+    assert not [u for u, _, _ in xbmcplugin.ITEMS if 'FEmy_videos' in u]

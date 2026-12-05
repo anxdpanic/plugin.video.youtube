@@ -1081,3 +1081,7 @@ msgstr ""
 msgctxt "#30333"
 msgid "Shows a video's subtitles when it starts: in Kodi's language when it has some, the uploaded ones before auto-generated ones, else the first offered."
 msgstr ""
+
+msgctxt "#30331"
+msgid "Your videos"
+msgstr ""
