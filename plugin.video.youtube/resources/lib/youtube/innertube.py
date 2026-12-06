@@ -11,7 +11,7 @@ import random
 import string
 import time
 
-from . import auth, http, kodi
+from . import auth, http, kodi, sts
 from .parser import text, walk_dicts
 
 API = 'https://www.youtube.com/youtubei/v1/'
@@ -363,7 +363,8 @@ class InnerTube:
     def player_tracking(self, video_id):
         """A TV player response (TV_HISTORY's) for the signed-in account. Its streams need signature
         solving and go unused, but its stats URLs are the ones YouTube counts towards history."""
-        return self._post('player', {'videoId': video_id, 'contentCheckOk': True, 'racyCheckOk': True}, TV_HISTORY)
+        timestamp = sts.tv_signature_timestamp(TV_HISTORY['ua'])
+        return self._post('player', tracking_body(video_id, timestamp), TV_HISTORY)
 
     def player(self, video_id):
         """Returns (player_response, client). Raises InnerTubeError when nothing is playable."""
@@ -440,6 +441,14 @@ def _is_bot_check(status):
 def new_cpn():
     """A client playback nonce: the random id a player request and its stats reports share."""
     return ''.join(random.choice(CPN_CHARS) for _ in range(16))
+
+
+def tracking_body(video_id, timestamp=None):
+    """The history player request's body: with the TV player's signatureTimestamp when it's known (see sts)."""
+    body = {'videoId': video_id, 'contentCheckOk': True, 'racyCheckOk': True}
+    if timestamp:
+        body['playbackContext'] = {'contentPlaybackContext': {'signatureTimestamp': timestamp}}
+    return body
 
 
 def _thumb(endpoint):
