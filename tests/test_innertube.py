@@ -133,3 +133,20 @@ def test_other_unplayable_reasons_are_not_bot_checks(api, monkeypatch):
         api.player('abcdefghijk')
     assert not err.value.bot_check
     assert set(hosts) == {'https://www.youtube.com'}
+
+
+def test_history_player_request_carries_the_tv_players_timestamp(api, monkeypatch):
+    """YouTube refuses some accounts' TV player requests without it ("The page needs to be reloaded.")."""
+    sent = []
+    monkeypatch.setattr(innertube.sts, 'tv_signature_timestamp', lambda ua: 20788001)
+    monkeypatch.setattr(innertube.InnerTube, '_post', lambda self, endpoint, body, client, **kw: sent.append(
+        (endpoint, body, client['key'])) or {})
+    api.player_tracking('abcdefghijk')
+    assert sent == [('player', {'videoId': 'abcdefghijk', 'contentCheckOk': True, 'racyCheckOk': True,
+                                'playbackContext': {'contentPlaybackContext': {'signatureTimestamp': 20788001}}},
+                     'tv_history')]
+
+
+def test_history_player_request_goes_without_a_timestamp_it_couldnt_read():
+    assert innertube.tracking_body('abcdefghijk', None) == {'videoId': 'abcdefghijk', 'contentCheckOk': True,
+                                                            'racyCheckOk': True}
