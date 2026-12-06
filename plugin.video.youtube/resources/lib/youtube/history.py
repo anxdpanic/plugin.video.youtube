@@ -16,6 +16,7 @@ from . import auth, http, innertube, kodi, pages
 
 PROPERTY = 'youtube.tracking'
 INTERVAL = 30
+DETAIL_LIMIT = 800  # characters of a refusal's playability status to log
 
 
 def tracking_info(player_resp, ua):
@@ -109,10 +110,12 @@ def publish(video_id, path, report=True, watch_later=False):
 
 
 def _account_stats(video_id):
-    resp = innertube.InnerTube(priority=http.BACKGROUND).player_tracking(video_id)
+    tube = innertube.InnerTube(priority=http.BACKGROUND)
+    resp = tube.player_tracking(video_id)
     info = tracking_info(resp, innertube.TV_HISTORY['ua'])  # report as the client that got the addresses
     if info is None:
-        kodi.log('no history stats for %s: the TV player gave %s' % (video_id, refusal(resp)))
+        kodi.log('no history stats for %s: the TV player gave %s, asked as %s (%s-%s); playabilityStatus: %s'
+                 % (video_id, refusal(resp), innertube.TV_HISTORY['key'], tube.hl, tube.gl, refusal_detail(resp)))
     return info
 
 
@@ -121,6 +124,13 @@ def refusal(player_resp):
     stats URLs carry the account (in their vm parameter), so no other response can stand in for them."""
     status = (player_resp or {}).get('playabilityStatus', {})
     return '%s (%s)' % (status.get('status'), innertube.unplayable_reason(status))
+
+
+def refusal_detail(player_resp):
+    """The refusal's playability status as sent, cut short. Its reason is worded in the viewer's language,
+    so it's the error tag in here that reports from different languages can be compared by."""
+    status = (player_resp or {}).get('playabilityStatus', {})
+    return json.dumps(status, separators=(',', ':'))[:DETAIL_LIMIT]
 
 
 class Progress:
