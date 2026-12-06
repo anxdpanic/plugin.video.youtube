@@ -642,10 +642,15 @@ def comment_plot(comment):
     return '\n'.join(lines + ['', comment['text']])
 
 
-def overlay_comment_item(comment):
-    """A comment in the player overlay: its author, likes and age, and its text."""
+def overlay_comment_item(comment, opens_replies=True):
+    """A comment in the player overlay: its author, likes, age and replies, and its text, with the token for its
+    replies when it has some (and `opens_replies`: not for the comment heading its own replies)."""
     li = xbmcgui.ListItem(comment['author'], ' • '.join(comment_details(comment)), offscreen=True)
+    li.setProperty('kind', 'comment')
+    li.setProperty('author', comment['author'])
     li.setProperty('text', comment['text'])
+    if opens_replies and comment.get('replies_token'):
+        li.setProperty('replies_token', comment['replies_token'])
     return li
 
 
@@ -654,6 +659,7 @@ def overlay_video_item(item):
     facts = [item['channel'], format_time(item['duration']) if item['duration'] else '']
     li = xbmcgui.ListItem(item['title'], ' • '.join(fact for fact in facts if fact), offscreen=True)
     relay.set_art(li, {'thumb': item['thumb']})
+    li.setProperty('kind', 'video')
     li.setProperty('video_id', video_id_of(item))
     return li
 
@@ -1578,23 +1584,33 @@ class Plugin(pages.Pages):
         if not video_id:
             return self._notify(kodi.string(30345))
         tab = overlay.RELATED if self.route.endswith(overlay.RELATED) else overlay.COMMENTS
-        chosen = overlay.show({overlay.COMMENTS: lambda: self._overlay_comments(video_id),
-                               overlay.RELATED: lambda: self._overlay_related(video_id)}, tab)
+        chosen = overlay.show({overlay.COMMENTS: lambda token: self._overlay_comments(video_id, token),
+                               overlay.RELATED: lambda token: self._overlay_related(video_id, token),
+                               overlay.REPLIES: self._overlay_replies}, tab)
         if chosen:
             playback.request_fullscreen(chosen)
             xbmc.executebuiltin('PlayMedia(%s)' % url_for('play', v=chosen))
         return None
 
-    def _overlay_comments(self, video_id):
-        """The first page of the video's top comments, as the overlay lists them; [] when they're off."""
-        token = comments.order_tokens(self.fetch({'ep': 'next', 'v': video_id})).get(comments.TOP)
-        found = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))[0] if token else []
-        return [overlay_comment_item(comment) for comment in found]
+    def _overlay_comments(self, video_id, token=None):
+        """A page of the video's top comments, as the overlay lists them, and the token for the next; the first
+        page without `token`. ([], None) when they're off."""
+        token = token or comments.order_tokens(self.fetch({'ep': 'next', 'v': video_id})).get(comments.TOP)
+        if not token:
+            return [], None
+        found, next_token = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))
+        return [overlay_comment_item(comment) for comment in found], next_token
 
-    def _overlay_related(self, video_id):
-        """The video's related videos (a page of them), as the overlay lists them."""
-        found = _related_batch(parser.parse_page(self.fetch({'ep': 'next', 'v': video_id})))[0]
-        return [overlay_video_item(item) for item in found if item['kind'] == 'video']
+    def _overlay_replies(self, token):
+        """A page of a comment's replies (the first starts with the comment itself), and the token for the next."""
+        found, next_token = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))
+        return [overlay_comment_item(comment, opens_replies=False) for comment in found], next_token
+
+    def _overlay_related(self, video_id, token=None):
+        """A page of the video's related videos, as the overlay lists them, and the token for the next."""
+        desc = {'ep': 'next', 'ctoken': token} if token else {'ep': 'next', 'v': video_id}
+        found, next_token = _related_batch(parser.parse_page(self.fetch(desc)))
+        return [overlay_video_item(item) for item in found if item['kind'] == 'video'], next_token
 
     def _resolve_for_external_player(self, video_id):
         """Kodi's default player is an external one: give it the video's YouTube address to play itself.

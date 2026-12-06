@@ -1,10 +1,12 @@
 import json
+import os
 
 import pytest
 import xbmc
 import xbmcgui
+import xbmcvfs
 
-from resources.lib.youtube import comments, overlay, parser, router
+from resources.lib.youtube import comments, kodi, overlay, parser, router
 
 
 @pytest.fixture(autouse=True)
@@ -75,7 +77,7 @@ def open_overlay(monkeypatch, route, query='', chosen=None):
 def test_overlay_routes_open_on_their_tab_for_the_playing_video(monkeypatch):
     xbmcgui.Window(10000).setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
     (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/related')
-    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.RELATED}
+    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.RELATED, overlay.REPLIES}
     (tab, _), _ = open_overlay(monkeypatch, 'overlay/comments')
     assert tab == overlay.COMMENTS
 
@@ -93,30 +95,51 @@ def test_a_related_video_picked_in_the_overlay_plays_full_screen(monkeypatch):
     assert json.loads(home('youtube.fullscreen'))['v'] == 'bbbbbbbbbbb'
 
 
-def test_overlay_lists_top_comments_and_related_videos(monkeypatch):
+def comment(author, replies_token=None):
+    return {'id': author, 'author': author, 'text': 'Text of ' + author, 'likes': '', 'published': '1 day ago',
+            'replies': 0, 'replies_token': replies_token}
+
+
+def test_overlay_pages_through_top_comments_and_replies(monkeypatch):
     fetched = []
-    comment = {'author': '@someone', 'text': 'Great video', 'likes': '', 'published': '1 day ago', 'replies': 0}
+    pages = {'TOP': ([comment('@a', 'REPLIES')], 'PAGE2'), 'PAGE2': ([comment('@b')], None),
+             'REPLIES': ([comment('@a', 'REPLIES'), comment('@reply')], 'REPLIES2')}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or desc)
+    monkeypatch.setattr(comments, 'order_tokens', lambda resp: {comments.TOP: 'TOP'})
+    monkeypatch.setattr(comments, 'parse_page', lambda resp: pages[resp['ctoken']])
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=abcdefghijk')
+    found, token = loaders[overlay.COMMENTS](None)
+    [li] = found
+    assert (li.getLabel(), li.label2, li.getProperty('text')) == ('@a', '1 day ago', 'Text of @a')
+    assert li.getProperty('kind') == 'comment' and li.getProperty('replies_token') == 'REPLIES'
+    assert token == 'PAGE2' and fetched[0] == {'ep': 'next', 'v': 'abcdefghijk'}
+    found, token = loaders[overlay.COMMENTS](token)
+    assert [i.getLabel() for i in found] == ['@b'] and token is None
+    found, token = loaders[overlay.REPLIES]('REPLIES')
+    assert [i.getLabel() for i in found] == ['@a', '@reply'] and token == 'REPLIES2'
+    assert not found[0].getProperty('replies_token')  # the comment heading its replies opens its text instead
+
+
+def test_overlay_pages_through_related_videos(monkeypatch):
+    fetched = []
     related = parser._item_base('video', 'Another video', 'https://i.ytimg.com/vi/b/hq.jpg',
                                 {'type': 'video', 'video_id': 'bbbbbbbbbbb'})
     related.update(channel='Chan', duration=125)
     monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or {})
-    monkeypatch.setattr(comments, 'order_tokens', lambda resp: {comments.TOP: 'TOP'})
-    monkeypatch.setattr(comments, 'parse_page', lambda resp: ([comment], None))
-    monkeypatch.setattr(parser, 'parse_page', lambda resp: {'shelves': [{'items': [related]}], 'continuation': None})
-    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=abcdefghijk')
-    [li] = loaders[overlay.COMMENTS]()
-    assert (li.getLabel(), li.label2, li.getProperty('text')) == ('@someone', '1 day ago', 'Great video')
-    assert {'ep': 'next', 'ctoken': 'TOP'} in fetched
-    [li] = loaders[overlay.RELATED]()
-    assert (li.getLabel(), li.label2, li.getProperty('video_id')) == ('Another video', 'Chan • 2:05',
-                                                                             'bbbbbbbbbbb')
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: {'shelves': [{'items': [related]}], 'continuation': 'MORE'})
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/related', '?v=abcdefghijk')
+    [li], token = loaders[overlay.RELATED](None)
+    assert (li.getLabel(), li.label2, li.getProperty('video_id'), li.getProperty('kind')) == (
+        'Another video', 'Chan • 2:05', 'bbbbbbbbbbb', 'video')
+    loaders[overlay.RELATED](token)
+    assert fetched == [{'ep': 'next', 'v': 'abcdefghijk'}, {'ep': 'next', 'ctoken': 'MORE'}]
 
 
 def test_overlay_lists_nothing_when_comments_are_off(monkeypatch):
     monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
     monkeypatch.setattr(comments, 'order_tokens', lambda resp: {})
     (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=abcdefghijk')
-    assert loaders[overlay.COMMENTS]() == []
+    assert loaders[overlay.COMMENTS](None) == ([], None)
 
 
 class FakeList:
@@ -128,6 +151,12 @@ class FakeList:
 
     def addItems(self, items):  # noqa: N802
         self.items.extend(items)
+
+    def selectItem(self, position):  # noqa: N802
+        self.selected = position
+
+    def getSelectedPosition(self):  # noqa: N802
+        return self.selected
 
     def getSelectedItem(self):  # noqa: N802
         return self.items[self.selected] if self.items else None
@@ -145,36 +174,114 @@ def window(monkeypatch, loaders, tab=overlay.COMMENTS):
     return win, listing, props
 
 
+def item(label, **properties):
+    li = xbmcgui.ListItem(label)
+    for key, value in properties.items():
+        li.setProperty(key, value)
+    return li
+
+
+def labels(listing):
+    return [li.getLabel() for li in listing.items]
+
+
+class Back:
+    def getId(self):  # noqa: N802
+        return 92
+
+
 def test_overlay_window_loads_each_tab_once_and_plays_a_picked_video(monkeypatch):
     loads = []
-    video = xbmcgui.ListItem('Another video')
-    video.setProperty('video_id', 'bbbbbbbbbbb')
-    loaders = {overlay.COMMENTS: lambda: loads.append('c') or [xbmcgui.ListItem('@someone')],
-               overlay.RELATED: lambda: loads.append('r') or [video]}
+    loaders = {overlay.COMMENTS: lambda token: loads.append('c') or ([item('@a', kind='comment')], None),
+               overlay.RELATED: lambda token: loads.append('r') or ([item('Video', kind='video', video_id='b')], None)}
     win, listing, props = window(monkeypatch, loaders)
     win.onInit()
     assert props['tab'] == overlay.COMMENTS and win.focus == overlay.LIST
-    win.onClick(overlay.LIST)  # a comment: nothing to play
-    assert not win.closed
     win.onClick(overlay.TAB_BUTTONS[overlay.RELATED])
     win.onClick(overlay.TAB_BUTTONS[overlay.COMMENTS])
     win.onClick(overlay.TAB_BUTTONS[overlay.RELATED])
-    assert loads == ['c', 'r'] and listing.items == [video]
+    assert loads == ['c', 'r'] and labels(listing) == ['Video']
     win.onClick(overlay.LIST)
-    assert win.closed and win.chosen == 'bbbbbbbbbbb'
+    assert win.closed and win.chosen == 'b'
+
+
+def test_show_more_adds_the_next_page_and_stays_on_the_place(monkeypatch):
+    pages = {None: ([item('1', kind='video'), item('2', kind='video')], 'P2'), 'P2': ([item('3', kind='video')], None)}
+    win, listing, _ = window(monkeypatch, {overlay.RELATED: lambda token: pages[token]}, tab=overlay.RELATED)
+    win.onInit()
+    assert labels(listing) == ['1', '2', 'str30347']
+    listing.selected = 2
+    win.onClick(overlay.LIST)
+    assert labels(listing) == ['1', '2', '3'] and listing.selected == 2
+
+
+def test_a_comment_with_replies_opens_them_and_back_returns(monkeypatch):
+    replies = []
+    loaders = {overlay.COMMENTS: lambda token: ([item('@a', kind='comment', author='@a', replies_token='R')], None),
+               overlay.REPLIES: lambda token: replies.append(token) or ([item('@a', kind='comment'),
+                                                                         item('@reply', kind='comment')], None)}
+    win, listing, props = window(monkeypatch, loaders)
+    win.onInit()
+    win.onClick(overlay.LIST)
+    assert replies == ['R'] and labels(listing) == ['@a', '@reply'] and props['heading'] == 'str30348'
+    win.onAction(Back())
+    assert not win.closed and labels(listing) == ['@a'] and props['heading'] == ''
+    win.onAction(Back())
+    assert win.closed and win.chosen is None
+
+
+def test_a_comment_without_replies_shows_its_whole_text(monkeypatch):
+    shown = []
+    monkeypatch.setattr(xbmcgui.Dialog, 'textviewer', lambda self, heading, text, *a: shown.append((heading, text)),
+                        raising=False)
+    loaders = {overlay.COMMENTS: lambda token: ([item('@a', kind='comment', author='@a', text='Long text')], None)}
+    win, _, _ = window(monkeypatch, loaders)
+    win.onInit()
+    win.onClick(overlay.LIST)
+    assert shown == [('@a', 'Long text')] and not win.closed
 
 
 def test_overlay_window_focuses_the_tab_when_it_has_nothing(monkeypatch):
-    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda: [], overlay.RELATED: lambda: []})
+    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda token: ([], None)})
     win.onInit()
     assert props['empty'] == '1' and win.focus == overlay.TAB_BUTTONS[overlay.COMMENTS]
 
 
-def test_back_closes_the_overlay(monkeypatch):
-    win, _, _ = window(monkeypatch, {})
+def test_the_overlay_layout_is_made_for_the_skins_fonts(monkeypatch):
+    from resources.lib.youtube.tv import skin
+    monkeypatch.setattr(skin, 'current_fonts', lambda roles=None: dict.fromkeys(roles, 'font_x'))
+    folder = overlay.prepare()
+    with open(os.path.join(folder, 'resources', 'skins', 'Default', '1080i', overlay.XML), encoding='utf-8') as f:
+        xml = f.read()
+    assert '<font>font_x</font>' in xml
+    assert '@font:' not in xml and '@include:' not in xml and '@media@' not in xml
 
-    class Action:
-        def getId(self):  # noqa: N802
-            return 92
-    win.onAction(Action())
-    assert win.closed and win.chosen is None
+
+@pytest.mark.parametrize('choice, keys', [
+    (0, None),
+    (1, ['<keyboard><i>', '<remote><info>']),
+    (2, ['<keyboard><c>', '<remote><title>']),
+    (6, ['<remote><blue>']),
+])
+def test_the_overlay_button_setting_writes_a_keymap(choice, keys):
+    xml = overlay.keymap_xml(choice)
+    if keys is None:
+        assert xml is None
+        return
+    assert xml.startswith('<keymap><FullscreenVideo>')
+    assert all(key in xml for key in keys) and overlay.OPEN_COMMAND in xml
+
+
+def test_the_keymap_follows_the_setting_and_kodi_reloads_it(monkeypatch):
+    import xbmcaddon
+    builtins = []
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    path = xbmcvfs.translatePath(overlay.KEYMAP_FILE)
+    xbmcaddon.SETTINGS[overlay.KEYMAP_SETTING] = 3
+    overlay.apply_keymap()
+    overlay.apply_keymap()  # unchanged: nothing to reload
+    assert os.path.exists(path) and builtins == ['Action(reloadkeymaps)']
+    xbmcaddon.SETTINGS[overlay.KEYMAP_SETTING] = 0
+    overlay.apply_keymap()
+    assert not os.path.exists(path) and builtins == ['Action(reloadkeymaps)'] * 2
+    assert kodi.setting_int(overlay.KEYMAP_SETTING) == 0

@@ -265,6 +265,14 @@ def _cleanup():
     kodi.prune_dir(kodi.TEMP_DIR, TEMP_MAX_AGE)
 
 
+def _apply_overlay_keymap():
+    """The overlay_button setting's keymap (see overlay.apply_keymap); a failure is logged, never stops the service."""
+    try:
+        overlay.apply_keymap()
+    except OSError as exc:
+        kodi.log_error('could not write the player overlay keymap: %s' % exc)
+
+
 def run():
     migrate.run()
     window = xbmcgui.Window(10000)
@@ -288,6 +296,7 @@ def run():
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
     now_playing = overlay.NowPlaying()  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)
+    _apply_overlay_keymap()
     last_cleanup = time.time()
     while not monitor.waitForAbort(5):
         if monitor.settings_changed:
@@ -297,6 +306,7 @@ def run():
                 httpd.follow_setting()
             except Exception as exc:  # a failed switch must never stop the service
                 kodi.log_error('could not apply the service port setting: %s' % exc)
+            _apply_overlay_keymap()
         tracker.tick()
         backfill.tick()
         if time.time() - last_cleanup > 1800:
