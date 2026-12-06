@@ -1133,3 +1133,11 @@ msgstr ""
 msgctxt "#30344"
 msgid "Play from the start"
 msgstr ""
+
+msgctxt "#30345"
+msgid "Nothing from YouTube is playing"
+msgstr ""
+
+msgctxt "#30346"
+msgid "Nothing to show"
+msgstr ""

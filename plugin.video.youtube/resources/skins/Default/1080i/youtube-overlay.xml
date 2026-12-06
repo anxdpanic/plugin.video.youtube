@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- plugin.video.youtube's player overlay (see resources/lib/youtube/overlay.py). A skin can lay it out its own way
+     with a youtube-overlay.xml of its own. The add-on sets these:
+       control 50: the list (a comment: Label = author, Label2 = likes and age, Property(text) = the comment;
+                   a related video: Label = title, Label2 = channel and length, Art(thumb), Property(video_id))
+       buttons 101 and 102: the Comments and Related videos tabs
+       Window.Property(tab): comments or related; Window.Property(busy): loading; Window.Property(empty): nothing to list
+     Home's Window.Property(plugin.video.youtube.video_id) names the add-on's video while it plays. -->
+<window>
+    <defaultcontrol always="true">50</defaultcontrol>
+    <controls>
+        <control type="image">
+            <width>1920</width>
+            <height>1080</height>
+            <texture colordiffuse="FF0B0F1A">white.png</texture>
+        </control>
+        <!-- the playing video -->
+        <control type="videowindow">
+            <left>60</left>
+            <top>120</top>
+            <width>1120</width>
+            <height>630</height>
+        </control>
+        <control type="label">
+            <left>60</left>
+            <top>775</top>
+            <width>1120</width>
+            <height>50</height>
+            <font>font30_title</font>
+            <scroll>true</scroll>
+            <label>$INFO[VideoPlayer.Title]</label>
+        </control>
+        <control type="label">
+            <left>60</left>
+            <top>830</top>
+            <width>1120</width>
+            <height>40</height>
+            <font>font13</font>
+            <textcolor>FFA0A6B0</textcolor>
+            <label>$INFO[VideoPlayer.Studio]</label>
+        </control>
+        <control type="progress">
+            <left>60</left>
+            <top>890</top>
+            <width>1120</width>
+            <height>10</height>
+            <info>Player.Progress</info>
+            <texturebg colordiffuse="40FFFFFF">white.png</texturebg>
+            <midtexture colordiffuse="FFE62117">white.png</midtexture>
+        </control>
+        <control type="label">
+            <left>60</left>
+            <top>912</top>
+            <width>1120</width>
+            <height>40</height>
+            <font>font13</font>
+            <label>$INFO[Player.Time]$INFO[Player.Duration, / ]</label>
+        </control>
+        <control type="label">
+            <left>60</left>
+            <top>912</top>
+            <width>1120</width>
+            <height>40</height>
+            <font>font13</font>
+            <align>right</align>
+            <textcolor>FFA0A6B0</textcolor>
+            <label>$LOCALIZE[112]</label>
+            <visible>Player.Paused</visible>
+        </control>
+        <!-- the panel -->
+        <control type="image">
+            <left>1220</left>
+            <top>0</top>
+            <width>700</width>
+            <height>1080</height>
+            <texture colordiffuse="FF151B29">white.png</texture>
+        </control>
+        <control type="grouplist">
+            <left>1250</left>
+            <top>40</top>
+            <width>640</width>
+            <height>60</height>
+            <orientation>horizontal</orientation>
+            <itemgap>20</itemgap>
+            <ondown>50</ondown>
+            <control type="button" id="101">
+                <width>220</width>
+                <height>56</height>
+                <font>font13</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <label>$ADDON[plugin.video.youtube 30311]</label>
+                <texturefocus colordiffuse="FFE62117">white.png</texturefocus>
+                <texturenofocus colordiffuse="FF262E40">white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
+            </control>
+            <control type="button" id="102">
+                <width>300</width>
+                <height>56</height>
+                <font>font13</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <label>$ADDON[plugin.video.youtube 30104]</label>
+                <texturefocus colordiffuse="FFE62117">white.png</texturefocus>
+                <texturenofocus colordiffuse="FF262E40">white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
+            </control>
+        </control>
+        <control type="image">
+            <left>1250</left>
+            <top>100</top>
+            <width>220</width>
+            <height>4</height>
+            <texture colordiffuse="FFE62117">white.png</texture>
+            <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+        </control>
+        <control type="image">
+            <left>1490</left>
+            <top>100</top>
+            <width>300</width>
+            <height>4</height>
+            <texture colordiffuse="FFE62117">white.png</texture>
+            <visible>String.IsEqual(Window.Property(tab),related)</visible>
+        </control>
+        <control type="label">
+            <left>1250</left>
+            <top>140</top>
+            <width>640</width>
+            <height>60</height>
+            <font>font13</font>
+            <textcolor>FFA0A6B0</textcolor>
+            <label>$LOCALIZE[20186]</label>
+            <visible>!String.IsEmpty(Window.Property(busy))</visible>
+        </control>
+        <control type="label">
+            <left>1250</left>
+            <top>140</top>
+            <width>640</width>
+            <height>60</height>
+            <font>font13</font>
+            <textcolor>FFA0A6B0</textcolor>
+            <label>$ADDON[plugin.video.youtube 30346]</label>
+            <visible>!String.IsEmpty(Window.Property(empty)) + String.IsEmpty(Window.Property(busy))</visible>
+        </control>
+        <control type="list" id="50">
+            <left>1250</left>
+            <top>130</top>
+            <width>640</width>
+            <height>930</height>
+            <onup>101</onup>
+            <scrolltime>200</scrolltime>
+            <itemlayout height="186">
+                <!-- a comment -->
+                <control type="label">
+                    <left>10</left>
+                    <top>10</top>
+                    <width>620</width>
+                    <height>36</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[ListItem.Label][/B]</label>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <control type="label">
+                    <left>10</left>
+                    <top>46</top>
+                    <width>620</width>
+                    <height>30</height>
+                    <font>font12</font>
+                    <textcolor>FFA0A6B0</textcolor>
+                    <label>$INFO[ListItem.Label2]</label>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <control type="textbox">
+                    <left>10</left>
+                    <top>80</top>
+                    <width>620</width>
+                    <height>102</height>
+                    <font>font12</font>
+                    <textcolor>FFD0D4DC</textcolor>
+                    <label>$INFO[ListItem.Property(text)]</label>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <!-- a related video -->
+                <control type="image">
+                    <left>10</left>
+                    <top>15</top>
+                    <width>277</width>
+                    <height>156</height>
+                    <aspectratio>scale</aspectratio>
+                    <texture background="true">$INFO[ListItem.Art(thumb)]</texture>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+                <control type="textbox">
+                    <left>305</left>
+                    <top>15</top>
+                    <width>325</width>
+                    <height>82</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Label]</label>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+                <control type="label">
+                    <left>305</left>
+                    <top>130</top>
+                    <width>325</width>
+                    <height>40</height>
+                    <font>font12</font>
+                    <textcolor>FFA0A6B0</textcolor>
+                    <label>$INFO[ListItem.Label2]</label>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+            </itemlayout>
+            <focusedlayout height="186">
+                <control type="image">
+                    <width>640</width>
+                    <height>186</height>
+                    <texture colordiffuse="FF262E40">white.png</texture>
+                    <visible>Control.HasFocus(50)</visible>
+                </control>
+                <control type="image">
+                    <width>6</width>
+                    <height>186</height>
+                    <texture colordiffuse="FFE62117">white.png</texture>
+                    <visible>Control.HasFocus(50)</visible>
+                </control>
+                <control type="label">
+                    <left>20</left>
+                    <top>10</top>
+                    <width>610</width>
+                    <height>36</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[ListItem.Label][/B]</label>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <control type="label">
+                    <left>20</left>
+                    <top>46</top>
+                    <width>610</width>
+                    <height>30</height>
+                    <font>font12</font>
+                    <textcolor>FFA0A6B0</textcolor>
+                    <label>$INFO[ListItem.Label2]</label>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <control type="textbox">
+                    <left>20</left>
+                    <top>80</top>
+                    <width>610</width>
+                    <height>102</height>
+                    <font>font12</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Property(text)]</label>
+                    <autoscroll delay="3000" time="2500" repeat="6000">Control.HasFocus(50)</autoscroll>
+                    <visible>String.IsEqual(Window.Property(tab),comments)</visible>
+                </control>
+                <control type="image">
+                    <left>20</left>
+                    <top>15</top>
+                    <width>277</width>
+                    <height>156</height>
+                    <aspectratio>scale</aspectratio>
+                    <texture background="true">$INFO[ListItem.Art(thumb)]</texture>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+                <control type="textbox">
+                    <left>315</left>
+                    <top>15</top>
+                    <width>315</width>
+                    <height>82</height>
+                    <font>font13</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Label]</label>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+                <control type="label">
+                    <left>315</left>
+                    <top>130</top>
+                    <width>315</width>
+                    <height>40</height>
+                    <font>font12</font>
+                    <textcolor>FFA0A6B0</textcolor>
+                    <label>$INFO[ListItem.Label2]</label>
+                    <visible>String.IsEqual(Window.Property(tab),related)</visible>
+                </control>
+            </focusedlayout>
+        </control>
+    </controls>
+</window>

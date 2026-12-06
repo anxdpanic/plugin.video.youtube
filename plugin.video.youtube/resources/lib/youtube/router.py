@@ -27,6 +27,7 @@ from . import (
     localsubs,
     maintenance,
     mpd,
+    overlay,
     pages,
     parser,
     playback,
@@ -641,6 +642,22 @@ def comment_plot(comment):
     return '\n'.join(lines + ['', comment['text']])
 
 
+def overlay_comment_item(comment):
+    """A comment in the player overlay: its author, likes and age, and its text."""
+    li = xbmcgui.ListItem(comment['author'], ' • '.join(comment_details(comment)), offscreen=True)
+    li.setProperty('text', comment['text'])
+    return li
+
+
+def overlay_video_item(item):
+    """A related video in the player overlay: its title, channel and length, its thumbnail, and its id to play."""
+    facts = [item['channel'], format_time(item['duration']) if item['duration'] else '']
+    li = xbmcgui.ListItem(item['title'], ' • '.join(fact for fact in facts if fact), offscreen=True)
+    relay.set_art(li, {'thumb': item['thumb']})
+    li.setProperty('video_id', video_id_of(item))
+    return li
+
+
 def replies_label(count):
     """'1 reply' or '5 replies'."""
     return kodi.string(30315) if count == 1 else kodi.string(30316) % count
@@ -793,6 +810,8 @@ ROUTES = {
     'search/remove': 'search_remove',
     'channel/search': 'channel_search',
     'channel/search/new': 'channel_search_new',
+    'overlay/comments': 'overlay',
+    'overlay/related': 'overlay',
     'related': 'related',
     'play': 'play',
     'play_as': 'play_as',
@@ -1549,7 +1568,33 @@ class Plugin(pages.Pages):
         watch_later = watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
+        overlay.expect(video_id, path)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
+
+    def overlay(self):
+        """The player overlay (see overlay.py) on its Comments or Related videos tab, for ?v= or else the add-on's
+        video playing now. A related video picked in it plays full screen."""
+        video_id = self.params.get('v') or overlay.playing_video()
+        if not video_id:
+            return self._notify(kodi.string(30345))
+        tab = overlay.RELATED if self.route.endswith(overlay.RELATED) else overlay.COMMENTS
+        chosen = overlay.show({overlay.COMMENTS: lambda: self._overlay_comments(video_id),
+                               overlay.RELATED: lambda: self._overlay_related(video_id)}, tab)
+        if chosen:
+            playback.request_fullscreen(chosen)
+            xbmc.executebuiltin('PlayMedia(%s)' % url_for('play', v=chosen))
+        return None
+
+    def _overlay_comments(self, video_id):
+        """The first page of the video's top comments, as the overlay lists them; [] when they're off."""
+        token = comments.order_tokens(self.fetch({'ep': 'next', 'v': video_id})).get(comments.TOP)
+        found = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))[0] if token else []
+        return [overlay_comment_item(comment) for comment in found]
+
+    def _overlay_related(self, video_id):
+        """The video's related videos (a page of them), as the overlay lists them."""
+        found = _related_batch(parser.parse_page(self.fetch({'ep': 'next', 'v': video_id})))[0]
+        return [overlay_video_item(item) for item in found if item['kind'] == 'video']
 
     def _resolve_for_external_player(self, video_id):
         """Kodi's default player is an external one: give it the video's YouTube address to play itself.
