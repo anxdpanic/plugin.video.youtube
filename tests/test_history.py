@@ -159,13 +159,24 @@ def test_refusal_names_the_status_and_reason():
     assert history.refusal(None) == 'None (None)'
 
 
+def test_refusal_detail_gives_the_status_as_sent_cut_short(monkeypatch):
+    detail = history.refusal_detail(REFUSED)
+    assert '"status":"UNPLAYABLE"' in detail and 'The YouTube app needs to restart.' in detail
+    assert history.refusal_detail(None) == '{}'
+    monkeypatch.setattr(history, 'DETAIL_LIMIT', 20)
+    assert history.refusal_detail(REFUSED) == detail[:20]
+
+
 def test_account_stats_logs_why_there_are_none(monkeypatch):
     logged = []
     monkeypatch.setattr(history.kodi, 'log', logged.append)
     monkeypatch.setattr(history.innertube.InnerTube, 'player_tracking', lambda self, video_id: REFUSED)
     assert history._account_stats('abcdefghijk') is None
+    tube = history.innertube.InnerTube()
     assert logged == ['no history stats for abcdefghijk: the TV player gave '
-                      'UNPLAYABLE (The page needs to be reloaded.)']
+                      'UNPLAYABLE (The page needs to be reloaded.), '
+                      'asked as tv_history (%s-%s); playabilityStatus: %s'
+                      % (tube.hl, tube.gl, history.refusal_detail(REFUSED))]
 
     logged.clear()
     monkeypatch.setattr(history.innertube.InnerTube, 'player_tracking', lambda self, video_id: resp())
