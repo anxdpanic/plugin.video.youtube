@@ -615,6 +615,27 @@ def test_subscribed_channels_folder_can_be_pinned(monkeypatch):
     assert folder and query['id'] == ['FEsubscriptions'] and query['tabs'] == ['1']
 
 
+def test_subscribed_channels_open_the_channel_page(monkeypatch):
+    """A channel in Subscriptions' channel list opens its own page, with its other rows, as Go to channel does;
+    not the Subscriptions feed narrowed to it."""
+    tab = dict(parser.channel_item('FEsubscriptions', 'Some channel'), kind='tab', channel_id='UCsome')
+    tab['target']['params'] = 'igMaChhVQ3NvbWU='
+    other = dict(parser.channel_item('FEsubscriptions', 'No channel'), kind='tab')
+    page = {'header': None, 'tabs': [{'title': 'All', 'selected': True}, tab, other], 'continuation': None,
+            'shelves': []}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=FEsubscriptions&tabs=1').dispatch()
+    queries = [urllib.parse.parse_qs(urllib.parse.urlsplit(url).query) for url, _, _ in xbmcplugin.ITEMS]
+    assert queries[0]['id'] == ['UCsome'] and 'params' not in queries[0]
+    assert queries[1]['id'] == ['FEsubscriptions']  # no channel id known: left as it was
+
+
+def test_channel_page_tab_leaves_other_tabs_alone():
+    tab = {'title': 'Music', 'target': {'type': 'browse', 'browse_id': 'FEmusic'}, 'channel_id': ''}
+    assert router.channel_page_tab(tab) is tab
+
+
 def _pin_from(item, monkeypatch):
     """Run an item's Add to main menu, as Kodi would."""
     pin_action = next(action for _, action in item.context_menu if 'pin/?' in action)
