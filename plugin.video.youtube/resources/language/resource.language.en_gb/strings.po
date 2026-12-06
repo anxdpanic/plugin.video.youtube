@@ -1097,3 +1097,31 @@ msgstr ""
 msgctxt "#30335"
 msgid "Removed from your library"
 msgstr ""
+
+msgctxt "#30336"
+msgid "Your Playlists page"
+msgstr ""
+
+msgctxt "#30337"
+msgid "Owned and Saved folders split the account's Playlists page as youtube.com does: playlists made by the account (with Watch later and Liked videos), and playlists saved from other channels."
+msgstr ""
+
+msgctxt "#30338"
+msgid "All playlists"
+msgstr ""
+
+msgctxt "#30339"
+msgid "Owned and Saved folders above them"
+msgstr ""
+
+msgctxt "#30340"
+msgid "Owned and Saved folders only"
+msgstr ""
+
+msgctxt "#30341"
+msgid "Owned"
+msgstr ""
+
+msgctxt "#30342"
+msgid "Saved"
+msgstr ""
