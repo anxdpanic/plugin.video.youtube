@@ -469,8 +469,9 @@ def _find_description(node):
 
 
 def _with_channel(item, node):
-    """Most video tiles name their channel only in the long-press menu (Go to channel)."""
-    if item and item['kind'] == 'video' and not item['channel_id']:
+    """Most video tiles name their channel only in the long-press menu (Go to channel), and so do the account's own
+    playlists (Watch later, Liked videos and those it made), whose lines say only "Private"."""
+    if item and item['kind'] in ('video', 'playlist') and not item['channel_id']:
         for value in walk_dicts(node):
             endpoint = value.get('browseEndpoint')
             browse_id = endpoint.get('browseId') or '' if isinstance(endpoint, dict) else ''
