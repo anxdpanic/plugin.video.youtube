@@ -783,6 +783,8 @@ ROUTES = {
     'search': 'search',
     'search/new': 'search_new',
     'search/remove': 'search_remove',
+    'channel/search': 'channel_search',
+    'channel/search/new': 'channel_search_new',
     'related': 'related',
     'play': 'play',
     'play_as': 'play_as',
@@ -850,7 +852,7 @@ class Plugin(pages.Pages):
                     'play_playlist': 'list', 'play_external': 'v', 'play_kodi': 'v', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'comments': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v',
                     'playlist/remove': 'sv', 'playlist/unsave': 'list', 'subscribe': 'id', 'local/add': 'id',
-                    'local/remove': 'id', 'maintenance': 'what'}
+                    'local/remove': 'id', 'maintenance': 'what', 'channel/search': 'q', 'channel/search/new': 'id'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1110,6 +1112,7 @@ class Plugin(pages.Pages):
             main, side = pages.split_channel(shelves, browse_id)
             if self.params.get('rows'):
                 return self._render_channel_rows(desc, page, side)
+            self._add_channel_search(browse_id)
             # A channel opens on its uploads, its other rows as folders above them, in one folder or left out.
             shelves = self._main_rows(desc, page, (main, self._channel_side_rows(side, browse_id)))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
@@ -1449,6 +1452,35 @@ class Plugin(pages.Pages):
     def search_remove(self):
         self._forget_search(self.params.get('q'))
         xbmc.executebuiltin('Container.Refresh')
+
+    def _add_channel_search(self, channel_id):
+        """Search this channel, at the top of a channel's page."""
+        li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30343), offscreen=True)
+        relay.set_art(li, {'icon': icons.media('new_search.png'), 'thumb': icons.media('new_search.png')})
+        li.setProperty('SpecialSort', 'top')
+        # Not a folder, as New search isn't: Kodi runs it as a script, so it can ask for the query.
+        self._add(url_for('channel/search/new', id=channel_id, title=self.params.get('title')), li, False)
+
+    def channel_search_new(self):
+        query = xbmcgui.Dialog().input(kodi.string(30343))
+        self._end(False)
+        if query:
+            xbmc.executebuiltin('Container.Update(%s)' % url_for(
+                'channel/search', id=self.params['id'], q=query, title=self.params.get('title')))
+
+    def channel_search(self):
+        """One channel's videos that match the query, a page at a time (about 30)."""
+        channel_id = self.params.get('id')
+        page = parser.parse_channel_search(self.fetch(
+            {'ep': 'channel_search', 'id': channel_id, 'q': self.params['q'], 'ctoken': self.params.get('ctoken')}))
+        self._use_channel_fanart(channel_id, None)
+        items = self._render_items(page['items'], browse_id=channel_id)
+        if page['continuation']:
+            self._add_next_url(url_for('channel/search', id=channel_id, q=self.params['q'], ctoken=page['continuation'],
+                                       title=self.params.get('title'), n=self._page_number() + 1))
+        if not page['items']:
+            self._notify(page['message'] or kodi.string(30124))
+        self._finish_listing(items or [{'kind': 'folder'}])
 
     def play_as(self):
         """Play a video as audio or with video (mode=audio|video) from where it was left off. It plays the

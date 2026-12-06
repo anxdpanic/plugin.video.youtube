@@ -1125,3 +1125,7 @@ msgstr ""
 msgctxt "#30342"
 msgid "Saved"
 msgstr ""
+
+msgctxt "#30343"
+msgid "Search this channel"
+msgstr ""

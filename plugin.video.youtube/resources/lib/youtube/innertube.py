@@ -22,6 +22,8 @@ APPS_API = 'https://youtubei.googleapis.com/youtubei/v1/'
 # Decoded field by field (field number: value):
 # A channel's About tab: 2: "about" (the tab's name) and 110: {1: {2: {}}}, which the app sends with it.
 ABOUT_PARAMS = 'EgVhYm91dPIGBAoCEgA='
+# A channel's search tab, as the mobile site sends it with the query: 2: "search" and 110: {1: {11: {}}}.
+CHANNEL_SEARCH_PARAMS = 'EgZzZWFyY2jyBgQKAloA'
 # The Shorts feed with no seed video, as the TV app's Shorts button opens it: 1: 15.
 SHORTS_PARAMS = 'CA8='
 # Player requests from IOS and ANDROID: 59: 1. Those clients were probed with it on 2026-11-19 and
@@ -236,6 +238,15 @@ class InnerTube:
         if params and not continuation:
             body['params'] = params
         return self._post('search', body, TV)
+
+    def channel_search(self, channel_id=None, query=None, continuation=None):
+        """Search one channel's videos. The TV client ignores the query and answers with the channel's usual rows,
+        so this asks as the mobile site does, signed out (see parser.parse_channel_search)."""
+        if continuation:
+            body = {'continuation': continuation}
+        else:
+            body = {'browseId': channel_id, 'params': CHANNEL_SEARCH_PARAMS, 'query': query}
+        return self._post('browse', body, MWEB, use_auth=False)
 
     def channel_about(self, channel_id):
         """A channel's About tab as the visionOS app gets it: about 15 KB with the channel's banners, where
