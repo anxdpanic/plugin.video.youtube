@@ -597,9 +597,10 @@ class TVWindow(xbmcgui.WindowXML):
         self._push(model.Screen(desc, title, self._load_page, self._keep(browse_id),
                                 kodi.string(30134), kodi.string(30204)))
 
-    def _play(self, item, start=None, choose=False, other_mode=False):
+    def _play(self, item, start=None, choose=False, other_mode=False, from_start=False):
         """Play a tile's video, from where it was left off when the viewer wants that. `choose` asks for
-        the quality first; `other_mode` plays it the other way round from the Audio only setting."""
+        the quality first; `other_mode` plays it the other way round from the Audio only setting; `from_start`
+        plays a live stream from the start of what YouTube keeps of it rather than the live edge."""
         video_id = router.video_id_of(item)
         if start is None and item['duration'] and 0 < item['watched_pct'] < self.threshold:
             resume_at = item['duration'] * item['watched_pct'] // 100
@@ -614,6 +615,7 @@ class TVWindow(xbmcgui.WindowXML):
         playback.request_fullscreen(video_id)
         xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
                                                               choose=1 if choose else None,
+                                                              from_start=1 if from_start else None,
                                                               wl=1 if in_watch_later else None))
         if item['live'] or item.get('upcoming'):
             return  # a stream keeps no progress: its position is only where the live edge was
@@ -713,6 +715,8 @@ class TVWindow(xbmcgui.WindowXML):
                 choices.append((kodi.string(30184), lambda: self._play(item, choose=True)))
             if not item.get('upcoming') and not item['live']:
                 choices.append((router.other_mode_label(), lambda: self._play(item, other_mode=True)))
+            if item['live']:
+                choices.append((kodi.string(30344), lambda: self._play(item, from_start=True)))
             if not item.get('upcoming') and router.offers_external_player():
                 label, action = router.external_player_entry(video_id)
                 choices.append((label, lambda: xbmc.executebuiltin(action)))

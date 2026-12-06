@@ -430,8 +430,9 @@ def manifest_height_cap(max_quality):
     return max_quality if 0 < max_quality < ISA_RESOLUTIONS[-1][0] else 0
 
 
-def _stream_item(path, mime, ua, live):
-    """The ListItem inputstream.adaptive plays, with YouTube's user agent on every request."""
+def _stream_item(path, mime, ua, from_start=False):
+    """The ListItem inputstream.adaptive plays, with YouTube's user agent on every request. A live stream starts at
+    the live edge, or with `from_start` at the start of what YouTube keeps of it (about the last hour)."""
     headers = 'User-Agent=%s' % urllib.parse.quote(ua)
     li = xbmcgui.ListItem(path=path, offscreen=True)
     li.setMimeType(mime)
@@ -439,9 +440,14 @@ def _stream_item(path, mime, ua, live):
     li.setProperty('inputstream', ISA)
     li.setProperty(ISA + '.manifest_headers', headers)
     li.setProperty(ISA + '.stream_headers', headers)
-    if live:
+    if from_start:
         li.setProperty(ISA + '.play_timeshift_buffer', 'true')
     return li
+
+
+def from_start_entry(video_id):
+    """Play from the start, for a live stream: from the start of what YouTube keeps of it, not the live edge."""
+    return kodi.string(30344), 'PlayMedia(%s)' % url_for('play', v=video_id, from_start=1)
 
 
 def _relayed(address, video_id):
@@ -566,6 +572,8 @@ def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=Fals
         menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
     if not item.get('upcoming') and not item['live']:
         menu.append(_other_mode_entry(video_id))
+    if item['live']:
+        menu.append(from_start_entry(video_id))
     if external_player and not item.get('upcoming'):
         menu.append(external_player_entry(video_id))
     if kodi_player and not item.get('upcoming'):
@@ -1528,7 +1536,7 @@ class Plugin(pages.Pages):
             path, mime = self._stream_source(video_id, resp, client['ua'], live)
         if not path:
             return self._fail_resolve(kodi.string(30120))
-        li = _stream_item(path, mime, client['ua'], live)
+        li = _stream_item(path, mime, client['ua'], from_start=live and bool(self.params.get('from_start')))
         if not self.params.get('choose'):
             _cap_resolution(li)
         self._apply_details(li, parser.video_details(resp))

@@ -380,6 +380,23 @@ def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
                         'PlayMedia(%s)' % router.url_for('play', v='ccccccccccc', wl=1)]
 
 
+def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
+    import xbmc
+
+    from resources.lib.youtube import router
+    from resources.lib.youtube.tv import window
+
+    builtins = []
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    win = window.TVWindow()
+    win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
+    live = dict(video('aaaaaaaaaaa'), live=True)
+    win._play(live)
+    win._play(live, from_start=True)
+    assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa'),
+                        'PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
+
+
 def test_window_offers_remove_from_watch_later_for_its_videos(monkeypatch):
     """Like any playlist: a Watch later tile, wherever it shows, is taken off in place."""
     from resources.lib.youtube import kodi

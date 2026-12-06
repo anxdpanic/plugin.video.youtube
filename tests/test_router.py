@@ -774,16 +774,16 @@ class PlayerApi:
         return False
 
 
-def play(api, monkeypatch, port='50152', reads=None):
+def play(api, monkeypatch, port='50152', reads=None, query=''):
     """Play through the router. `reads` stands in for http.request, which reads the start of a format's
-    index for the frame rate; by default nothing answers, as offline."""
+    index for the frame rate; by default nothing answers, as offline. `query` adds to the play URL's."""
     from resources.lib.youtube import http
 
     def offline(url, headers=None, **kwargs):
         raise http.HTTPError(0, b'', url)
     monkeypatch.setattr(http, 'request', reads or offline)
     monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', port)
-    plugin = run('play', '?v=abcdefghijk')
+    plugin = run('play', '?v=abcdefghijk' + query)
     plugin.api = api
     plugin.play()
     [(ok, li)] = xbmcplugin.RESOLVED
@@ -873,12 +873,20 @@ def test_play_keeps_every_quality_and_caps_through_isa(monkeypatch):
         assert 'height="2160"' in handle.read()
 
 
-def test_play_live_uses_hls_with_timeshift(monkeypatch):
+def test_play_live_uses_hls_from_the_live_edge(monkeypatch):
+    """YouTube keeps about the last hour of a live stream; starting at the start of that put it an hour behind."""
     resp = {'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'},
             'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
     ok, li = play(PlayerApi(resp), monkeypatch)
     assert ok and li.path.endswith('x.m3u8') and li.mime == 'application/vnd.apple.mpegurl'
-    assert li.properties['inputstream.adaptive.play_timeshift_buffer'] == 'true'
+    assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
+
+
+def test_play_live_from_the_start_when_asked(monkeypatch):
+    resp = {'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'},
+            'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
+    ok, li = play(PlayerApi(resp), monkeypatch, query='&from_start=1')
+    assert ok and li.properties['inputstream.adaptive.play_timeshift_buffer'] == 'true'
 
 
 def test_play_without_streams_fails_with_youtubes_reason(monkeypatch):
@@ -1010,6 +1018,15 @@ def test_video_menu_offers_play_at_a_chosen_quality():
     upcoming = router._video_menu({'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'},
                                   'abcdefghijk', None)
     assert all('choose=1' not in action for _, action in upcoming)
+
+
+def test_video_menu_offers_play_from_the_start_for_live_streams_only():
+    from resources.lib.youtube import router
+    entry = ('str30344', 'PlayMedia(plugin://plugin.video.youtube/play/?v=abcdefghijk&from_start=1)')
+    assert entry in router._video_menu({'live': True, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
+    for item in ({'live': False, 'short': False, 'channel': 'C'},
+                 {'live': False, 'short': False, 'upcoming': 'Upcoming', 'channel': 'C'}):
+        assert entry not in router._video_menu(item, 'abcdefghijk', None)
 
 
 def test_video_listings_offer_date_duration_channel_and_watched_sorts():
