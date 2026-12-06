@@ -136,6 +136,14 @@ def test_read_fonts_keeps_skin_named_fonts(tmp_path):
     assert skin.read_fonts(str(font_xml), 'A', 1080) == [('youtube_badge', 20.0, False, False)]
 
 
+def test_a_skins_default_resolution_comes_first():
+    """Estuary lists 4:3 at 1440 lines first; its fonts are sized for its default, 16:9 at 1080."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring('<addon><extension><res height="1440" folder="xml"/><res height="1280" folder="xml"/>'
+                         '<res height="1080" default="true" folder="xml"/></extension></addon>')
+    assert [r.get('height') for r in skin.resolutions(root)] == ['1080', '1440', '1280']
+
+
 def test_read_fonts_scales_and_skips(tmp_path):
     font_xml = tmp_path / 'Font.xml'
     font_xml.write_text('''<fonts><fontset id="Other"><font><name>x</name><filename>a.ttf</filename><size>9</size>

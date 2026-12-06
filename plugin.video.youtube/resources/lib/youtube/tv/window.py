@@ -182,6 +182,20 @@ class TVWindow(xbmcgui.WindowXML):
             self._more_items()
         elif focus == ROWS[0] and action_id in ACTION_CONTEXT:
             self._context_menu()
+        elif focus == RAIL and action_id in ACTION_CONTEXT:
+            self._rail_menu()
+
+    def _rail_menu(self):
+        """The Now playing entry's menu: the playing video's comments or related videos in the player overlay, beside
+        the video. Other rail entries have none."""
+        position = self.getControl(RAIL).getSelectedPosition()
+        entries = self._rail_entries()
+        if not 0 <= position < len(entries) or entries[position]['id'] != items.NOW_PLAYING:
+            return
+        routes = ['overlay/comments', 'overlay/related']
+        choice = xbmcgui.Dialog().contextmenu([kodi.string(30311), kodi.string(30104)])
+        if choice >= 0:
+            xbmc.executebuiltin('RunPlugin(%s)' % router.url_for(routes[choice]))
 
     def _restart_plot_scroll(self):
         """Make the next description wait its full pause before scrolling. Kodi's text box counts the pause

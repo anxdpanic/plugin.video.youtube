@@ -1133,3 +1133,55 @@ msgstr ""
 msgctxt "#30344"
 msgid "Play from the start"
 msgstr ""
+
+msgctxt "#30345"
+msgid "Nothing from YouTube is playing"
+msgstr ""
+
+msgctxt "#30346"
+msgid "Nothing to show"
+msgstr ""
+
+msgctxt "#30347"
+msgid "Show more"
+msgstr ""
+
+msgctxt "#30348"
+msgid "Replies to %s"
+msgstr ""
+
+msgctxt "#30349"
+msgid "Button that opens comments and related videos"
+msgstr ""
+
+msgctxt "#30350"
+msgid "In full screen video, this button opens the player overlay: the video in a box with its comments and related videos beside it. It replaces what the button does in full screen video, for any video; other videos get a message that nothing from YouTube is playing."
+msgstr ""
+
+msgctxt "#30351"
+msgid "None"
+msgstr ""
+
+msgctxt "#30352"
+msgid "Info"
+msgstr ""
+
+msgctxt "#30353"
+msgid "Context menu"
+msgstr ""
+
+msgctxt "#30354"
+msgid "Red"
+msgstr ""
+
+msgctxt "#30355"
+msgid "Green"
+msgstr ""
+
+msgctxt "#30356"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "#30357"
+msgid "Blue"
+msgstr ""

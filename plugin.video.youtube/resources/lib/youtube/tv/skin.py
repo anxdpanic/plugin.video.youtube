@@ -109,11 +109,17 @@ def _skin_font_xml():
     """The current skin's Font.xml and the height its layouts are made for."""
     skin_path = xbmcvfs.translatePath('special://skin/')
     root = ET.parse(os.path.join(skin_path, 'addon.xml')).getroot()
-    for res in root.iter('res'):
+    for res in resolutions(root):
         path = os.path.join(skin_path, res.get('folder', ''), 'Font.xml')
         if os.path.exists(path):
             return path, int(res.get('height') or 1080)
     return None, 1080
+
+
+def resolutions(root):
+    """A skin addon.xml's resolutions, the one it marks default first. That is the one a 16:9 screen gets; the
+    first listed can be another (Estuary lists 4:3 at 1440 lines first, which made every font look 3/4 its size)."""
+    return sorted(root.iter('res'), key=lambda res: res.get('default') != 'true')
 
 
 def _fontset():
@@ -122,14 +128,16 @@ def _fontset():
     return reply.get('result', {}).get('value', 'Default')
 
 
-def current_fonts():
+def current_fonts(roles=None):
+    """The current skin's font for each of `roles` (the TV window's unless given), as pick_fonts chooses them."""
+    roles = roles or ROLES
     try:
         path, height = _skin_font_xml()
         if path:
-            return pick_fonts(read_fonts(path, _fontset(), height))
+            return pick_fonts(read_fonts(path, _fontset(), height), roles)
     except (OSError, ET.ParseError, ValueError) as exc:
-        kodi.log('TV interface: reading the skin fonts failed: %s' % exc)
-    return dict.fromkeys(ROLES, FALLBACK)
+        kodi.log('reading the skin fonts failed: %s' % exc)
+    return dict.fromkeys(roles, FALLBACK)
 
 
 def geometry(columns=DEFAULT_COLUMNS):
@@ -191,13 +199,18 @@ def render(template, fonts, media, icon, measures=None):
 
 def prepare(columns=None):
     """Write the window for the current skin and tile count; returns the folder to open it from."""
-    with open(TEMPLATE, encoding='utf-8') as handle:
-        template = handle.read()
     fonts = current_fonts()
     kodi.log('TV interface fonts for %s: %s' % (xbmc.getSkinDir(), fonts))
-    icon = os.path.join(MEDIA, 'icon.png')
-    target = os.path.join(WINDOW_DIR, 'resources', 'skins', 'Default', '1080i')
+    return write_window(TEMPLATE, XML_NAME, WINDOW_DIR, fonts, geometry(columns or columns_setting()))
+
+
+def write_window(template_path, xml_name, folder, fonts, measures=None):
+    """Write a window template made for the current skin (see render) where Kodi opens it from `folder`; returns
+    `folder`. A skin's own file of that name still comes first: Kodi looks in the skin before the add-on."""
+    with open(template_path, encoding='utf-8') as handle:
+        template = handle.read()
+    target = os.path.join(folder, 'resources', 'skins', 'Default', '1080i')
     os.makedirs(target, exist_ok=True)
-    with open(os.path.join(target, XML_NAME), 'w', encoding='utf-8') as handle:
-        handle.write(render(template, fonts, MEDIA, icon, geometry(columns or columns_setting())))
-    return WINDOW_DIR
+    with open(os.path.join(target, xml_name), 'w', encoding='utf-8') as handle:
+        handle.write(render(template, fonts, MEDIA, os.path.join(MEDIA, 'icon.png'), measures))
+    return folder
