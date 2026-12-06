@@ -1129,3 +1129,7 @@ msgstr ""
 msgctxt "#30343"
 msgid "Search this channel"
 msgstr ""
+
+msgctxt "#30344"
+msgid "Play from the start"
+msgstr ""
