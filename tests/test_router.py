@@ -523,7 +523,7 @@ def test_channel_lists_its_videos_with_other_rows_as_folders_on_top(monkeypatch)
     folders = [li.label for _, li, folder in xbmcplugin.ITEMS if folder and li.getProperty('SpecialSort') == 'top']
     assert folders == ['For You', 'Popular videos', 'Past live streams']
     videos = [urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['v'][0]
-              for url, _, folder in xbmcplugin.ITEMS if not folder]
+              for url, _, folder in xbmcplugin.ITEMS if not folder and 'channel/search' not in url]
     assert videos == ['newestxxxxx', 'olderxxxxxx']
     next_url = xbmcplugin.ITEMS[-1][0]
     assert next_url.startswith(router.url_for('page')) and 'ctoken=MORE' in next_url
@@ -548,7 +548,44 @@ def _open_channel(monkeypatch, query='?id=UCchan&title=Chan', mode=None):
     monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
     monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
     run('browse', query).dispatch()
-    return [(li.label, folder) for _, li, folder in xbmcplugin.ITEMS]
+    return [(li.label, folder) for url, li, folder in xbmcplugin.ITEMS if 'channel/search' not in url]
+
+
+def test_a_channel_offers_search_this_channel_on_top(monkeypatch):
+    _open_channel(monkeypatch)
+    url, li, folder = xbmcplugin.ITEMS[0]
+    assert li.label == '[B]str30343[/B]' and li.getProperty('SpecialSort') == 'top' and not folder
+    assert url == router.url_for('channel/search/new', id='UCchan', title='Chan')
+
+
+def test_search_this_channel_asks_and_opens_the_results(monkeypatch):
+    calls = []
+    monkeypatch.setattr(xbmcgui.Dialog, 'input', lambda self, heading, *a, **k: 'phone')
+    monkeypatch.setattr(xbmc, 'executebuiltin', calls.append)
+    run('channel/search/new', '?id=UCchan&title=Chan').dispatch()
+    assert calls == ['Container.Update(%s)' % router.url_for('channel/search', id='UCchan', q='phone', title='Chan')]
+
+
+def test_channel_search_lists_the_results_and_pages_on(monkeypatch):
+    fetched = []
+    page = {'items': [video('aaaaaaaaaaa'), video('bbbbbbbbbbb')], 'continuation': 'MORE', 'message': ''}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or {})
+    monkeypatch.setattr(parser, 'parse_channel_search', lambda resp: page)
+    run('channel/search', '?id=UCchan&q=phone').dispatch()
+    assert fetched == [{'ep': 'channel_search', 'id': 'UCchan', 'q': 'phone', 'ctoken': None}]
+    urls = [url for url, _, _ in xbmcplugin.ITEMS]
+    assert ['v=' + v in u for u, v in zip(urls, ('aaaaaaaaaaa', 'bbbbbbbbbbb'))] == [True, True]
+    assert urls[-1] == router.url_for('channel/search', id='UCchan', q='phone', ctoken='MORE', n=2)
+
+
+def test_channel_search_says_when_nothing_matched(monkeypatch):
+    shown = []
+    page = {'items': [], 'continuation': None, 'message': 'This channel has no content that matched "x".'}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_channel_search', lambda resp: page)
+    monkeypatch.setattr(router, '_notify', lambda message, error=False: shown.append(message))
+    run('channel/search', '?id=UCchan&q=x').dispatch()
+    assert shown == [page['message']] and not xbmcplugin.ITEMS
 
 
 def test_a_channels_other_rows_can_be_hidden(monkeypatch):
@@ -562,7 +599,7 @@ def test_a_channels_other_rows_can_go_in_one_folder(monkeypatch):
     and opens a listing of just those rows."""
     listed = _open_channel(monkeypatch, mode=router.CHANNEL_ROWS_GROUP)
     assert listed == [('str30327 (2)', True), ('newestxxxxx', False), ('olderxxxxxx', False)]
-    more_url = xbmcplugin.ITEMS[0][0]
+    more_url = xbmcplugin.ITEMS[1][0]  # after Search this channel
     assert more_url == router.url_for('browse', id='UCchan', rows=1, title='Chan')
     xbmcplugin.reset()
     assert _open_channel(monkeypatch, '?' + more_url.split('?', 1)[1]) == [

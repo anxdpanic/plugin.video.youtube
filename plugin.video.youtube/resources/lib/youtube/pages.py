@@ -166,6 +166,8 @@ class Pages:
             resp = self.api.browse(desc.get('id'), desc.get('params'), continuation=token)
         elif ep == 'search':
             resp = self.api.search(desc.get('q'), desc.get('params'), continuation=token)
+        elif ep == 'channel_search':
+            resp = self.api.channel_search(desc.get('id'), desc.get('q'), continuation=token)
         elif ep == 'next':
             resp = self.api.next(desc.get('v'), desc.get('list'), continuation=token)
         else:
