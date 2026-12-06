@@ -109,11 +109,17 @@ def _skin_font_xml():
     """The current skin's Font.xml and the height its layouts are made for."""
     skin_path = xbmcvfs.translatePath('special://skin/')
     root = ET.parse(os.path.join(skin_path, 'addon.xml')).getroot()
-    for res in root.iter('res'):
+    for res in resolutions(root):
         path = os.path.join(skin_path, res.get('folder', ''), 'Font.xml')
         if os.path.exists(path):
             return path, int(res.get('height') or 1080)
     return None, 1080
+
+
+def resolutions(root):
+    """A skin addon.xml's resolutions, the one it marks default first. That is the one a 16:9 screen gets; the
+    first listed can be another (Estuary lists 4:3 at 1440 lines first, which made every font look 3/4 its size)."""
+    return sorted(root.iter('res'), key=lambda res: res.get('default') != 'true')
 
 
 def _fontset():
