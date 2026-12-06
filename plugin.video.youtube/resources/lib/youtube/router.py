@@ -43,6 +43,10 @@ ROW_PAGES = 3  # pages of rows per listing at least: one page holds only three o
 RELATED_PAGES = 5  # pages of related videos per listing at least: YouTube offers a few pages of 30
 # The channel_rows setting: a channel's other rows (Shorts, Live, Playlists) above its uploads, grouped, or hidden.
 CHANNEL_ROWS_SHOW, CHANNEL_ROWS_GROUP, CHANNEL_ROWS_HIDE = 0, 1, 2
+# The playlists_page setting: the account's Playlists page as one list, with Owned and Saved folders above it, or
+# only those folders.
+PLAYLISTS_ALL, PLAYLISTS_FOLDERS_ABOVE, PLAYLISTS_FOLDERS_ONLY = 0, 1, 2
+PLAYLISTS_PAGE = 'FEplaylist_aggregation'
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -309,6 +313,16 @@ def is_saved_playlist(item, own):
     isn't the account's. YouTube lets the TV sign-in take those out of the library, but not delete its own."""
     channel = channel_of(item)
     return bool(own and channel and channel != own)
+
+
+def split_own_playlists(items, own):
+    """(owned, saved) playlists of the account's Playlists page: those of its channel, Watch later and Liked videos
+    among them, and the rest, saved from other channels or a Mix (which has no channel)."""
+    playlists = [item for item in items if item['kind'] == 'playlist']
+    if not own:
+        return playlists, []
+    owned = [item for item in playlists if channel_of(item) == own]
+    return owned, [item for item in playlists if item not in owned]
 
 
 def _playlist_id_of(item):
@@ -1153,6 +1167,29 @@ class Plugin(pages.Pages):
         li.setProperty('SpecialSort', 'top')
         self._add(url_for('browse', id=browse_id, rows=1, title=self.params.get('title')), li, True)
 
+    def _playlists_page_items(self, items, own):
+        """The playlists to list on the account's Playlists page: one of the Owned and Saved folders' halves when
+        opened from one (?own=1 or 0); otherwise every playlist, those folders first as the playlists_page
+        setting says, or only the folders."""
+        owned, saved = split_own_playlists(items, own)
+        if self.params.get('own') is not None:
+            return owned if self.params['own'] == '1' else saved
+        mode = kodi.setting_int('playlists_page')
+        if mode == PLAYLISTS_ALL or self.params.get('ctoken'):
+            return items
+        self._add_own_playlists_folder(30341, 1, owned)
+        self._add_own_playlists_folder(30342, 0, saved)
+        return items if mode == PLAYLISTS_FOLDERS_ABOVE else []
+
+    def _add_own_playlists_folder(self, label_id, own, playlists):
+        """The Owned or Saved folder at the top of the account's Playlists page."""
+        label = kodi.string(label_id)
+        li = xbmcgui.ListItem('%s (%d)' % (label, len(playlists)), offscreen=True)
+        relay.set_art(li, {'icon': icons.media('playlist.png'), 'thumb': icons.media('playlist.png')})
+        li.getVideoInfoTag().setPlot('\n'.join('• ' + p['title'] for p in playlists[:40]))
+        li.setProperty('SpecialSort', 'top')
+        self._add(url_for('browse', id=PLAYLISTS_PAGE, own=own, title=label), li, True)
+
     def _render_channel_rows(self, desc, page, side):
         """A channel's other rows on their own, each a folder: the More from this channel folder."""
         visible = pages.visible_shelves(page)
@@ -1281,8 +1318,10 @@ class Plugin(pages.Pages):
         hide_shorts = kodi.setting_bool('hide_shorts')
         keep = pages.item_filter(browse_id)
         threshold = pages.watched_threshold()
-        self._prefetch(items, hide_shorts)
         own = own_channel(items)
+        if browse_id == PLAYLISTS_PAGE:
+            items = self._playlists_page_items(items, own)
+        self._prefetch(items, hide_shorts)
         shown = []
         for item in items:
             if not keep(item):

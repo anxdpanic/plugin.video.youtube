@@ -1423,6 +1423,55 @@ def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
     assert router.own_channel(items[1:]) is None
 
 
+def _playlists_page(monkeypatch):
+    """The account's Playlists page: Watch later, one of its own, one saved from another channel, and a Mix."""
+    items = []
+    for playlist_id, channel_id in (('WL', 'UCme'), ('PLmine', 'UCme'), ('PLsaved', 'UCother'), ('RDmix', '')):
+        item = parser._item_base('playlist', playlist_id, '', {'type': 'browse', 'browse_id': 'VL' + playlist_id})
+        item.update(id=playlist_id, channel_id=channel_id)
+        items.append(item)
+    page = {'header': None, 'tabs': [], 'continuation': None, 'shelves': [
+        {'title': '', 'items': items, 'continuation': None, 'shorts': False, 'endpoint': None}]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+
+
+def _listed(query):
+    del xbmcplugin.ITEMS[:]
+    run('browse', query).dispatch()
+    return [li.getLabel() for _, li, _ in xbmcplugin.ITEMS]
+
+
+@pytest.mark.parametrize('mode, expected', [
+    (0, ['WL', 'PLmine', 'PLsaved', 'RDmix']),
+    (1, ['str30341 (2)', 'str30342 (2)', 'WL', 'PLmine', 'PLsaved', 'RDmix']),
+    (2, ['str30341 (2)', 'str30342 (2)']),
+])
+def test_playlists_page_adds_owned_and_saved_folders_as_set(monkeypatch, mode, expected):
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'playlists_page', mode)
+    _playlists_page(monkeypatch)
+    assert _listed('?id=FEplaylist_aggregation') == expected
+
+
+def test_owned_and_saved_folders_list_their_half(monkeypatch):
+    """Owned holds the account's playlists, Watch later and Liked videos among them; Saved the others (a Mix too),
+    which keep their Remove from library."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'playlists_page', 1)
+    _playlists_page(monkeypatch)
+    _listed('?id=FEplaylist_aggregation')
+    owned, saved = (urllib.parse.urlsplit(url).query for url, _, _ in xbmcplugin.ITEMS[:2])
+    assert _listed('?' + owned) == ['WL', 'PLmine']
+    assert _listed('?' + saved) == ['PLsaved', 'RDmix']
+    _, li, _ = xbmcplugin.ITEMS[0]
+    assert any(label == 'str30334' for label, _ in li.context_menu)
+
+
+def test_other_playlist_listings_get_no_owned_and_saved_folders(monkeypatch):
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'playlists_page', 2)
+    _playlists_page(monkeypatch)
+    assert _listed('?id=FElibrary') == ['WL', 'PLmine', 'PLsaved', 'RDmix']
+
+
 def test_remove_from_library_asks_youtube_and_refreshes(monkeypatch):
     calls = []
     monkeypatch.setattr(router.InnerTube, 'remove_saved_playlist', lambda self, playlist_id: calls.append(playlist_id))
