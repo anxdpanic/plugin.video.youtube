@@ -233,6 +233,15 @@ def _folder_url(item):
     return None
 
 
+def channel_page_tab(tab):
+    """A subscribed channel's tab, leading to the channel's own page (as Go to channel does) rather than to the
+    Subscriptions feed narrowed to that channel, which has its uploads only and none of its other rows."""
+    channel_id = tab.get('channel_id') or ''
+    if not channel_id.startswith('UC'):
+        return tab
+    return dict(tab, target={'type': 'browse', 'browse_id': channel_id})
+
+
 def _folder_plot(item):
     lines = list(item['plot_lines'])
     if item['badges']:
@@ -1101,7 +1110,7 @@ class Plugin(pages.Pages):
             tabs = sorted(tabs, key=lambda t: t['title'].lower())
         self.banners.fetch_batch([channel_of(tab) for tab in tabs])
         for tab in tabs:
-            self._add_folder_item(tab)
+            self._add_folder_item(channel_page_tab(tab))
         self._finish_listing([{'kind': 'folder'}])
 
     def _add_your_videos(self):
