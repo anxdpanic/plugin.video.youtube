@@ -425,3 +425,15 @@ def test_a_video_listed_without_a_title_is_named_deleted_or_private():
     item = parser.parse_item(tile(title='', lines=[]))
     assert item['title'] == 'str30330' and item['unavailable']
     assert 'unavailable' not in parser.parse_item(tile(lines=[]))
+
+
+def test_the_accounts_own_playlists_take_their_channel_from_go_to_channel():
+    """The account's Playlists page lines its own playlists with "Private" only; their channel, the account's, is in
+    the long-press menu's Go to channel. Remove from library tells saved playlists from them by it."""
+    go_to_channel = {'menuNavigationItemRenderer': {'text': {'simpleText': 'Go to channel'},
+                                                    'navigationEndpoint': {'browseEndpoint': {'browseId': 'UCme'}}}}
+    node = tile('WL', 'Watch later', lines=[line('Private')], contentType='TILE_CONTENT_TYPE_PLAYLIST',
+                onSelectCommand={'browseEndpoint': {'browseId': 'VLWL'}},
+                onLongPressCommand={'showMenuCommand': {'menu': {'menuRenderer': {'items': [go_to_channel]}}}})
+    item = parser.parse_item(node)
+    assert item['kind'] == 'playlist' and item['channel_id'] == 'UCme'
