@@ -558,6 +558,36 @@ def test_a_channel_offers_search_this_channel_on_top(monkeypatch):
     assert url == router.url_for('channel/search/new', id='UCchan', title='Chan')
 
 
+def test_search_this_channel_can_move_to_the_videos_menus(monkeypatch):
+    """With hide_channel_search, a channel's page starts with its videos, and their menus offer the search."""
+    xbmcaddon.SETTINGS[router.HIDE_CHANNEL_SEARCH] = True
+    page = _channel_page()
+    for shelf in page['shelves']:
+        for item in shelf['items']:
+            item.update(channel_id='UCchan', channel='Chan')
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=UCchan&title=Chan').dispatch()
+    assert not [url for url, _, _ in xbmcplugin.ITEMS if 'channel/search' in url]
+    videos = [li for url, li, _ in xbmcplugin.ITEMS if '/play/' in url]
+    entry = ('str30343', 'RunPlugin(%s)' % router.url_for('channel/search/new', id='UCchan', title='Chan'))
+    assert videos and all(entry in li.context_menu for li in videos)
+
+
+def test_videos_menus_have_no_channel_search_while_the_page_shows_it(monkeypatch):
+    _open_channel(monkeypatch)
+    assert not [li for url, li, _ in xbmcplugin.ITEMS
+                if '/play/' in url and any('channel/search' in action for _, action in li.context_menu)]
+
+
+def test_search_this_channel_from_a_menu_asks_and_opens_the_results(monkeypatch):
+    calls = []
+    monkeypatch.setattr(xbmcgui.Dialog, 'input', lambda self, heading, *a, **k: 'mars')
+    monkeypatch.setattr(xbmc, 'executebuiltin', calls.append)
+    router.Plugin(['plugin://plugin.video.youtube/channel/search/new', '-1', '?id=UCchan&title=Chan']).dispatch()
+    assert calls == ['Container.Update(%s)' % router.url_for('channel/search', id='UCchan', q='mars', title='Chan')]
+
+
 def test_search_this_channel_asks_and_opens_the_results(monkeypatch):
     calls = []
     monkeypatch.setattr(xbmcgui.Dialog, 'input', lambda self, heading, *a, **k: 'phone')

@@ -48,6 +48,8 @@ CHANNEL_ROWS_SHOW, CHANNEL_ROWS_GROUP, CHANNEL_ROWS_HIDE = 0, 1, 2
 # only those folders.
 PLAYLISTS_ALL, PLAYLISTS_FOLDERS_ABOVE, PLAYLISTS_FOLDERS_ONLY = 0, 1, 2
 PLAYLISTS_PAGE = 'FEplaylist_aggregation'
+# Search this channel leaves a channel's page for its videos' menus.
+HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -669,6 +671,11 @@ def replies_label(count):
     return kodi.string(30315) if count == 1 else kodi.string(30316) % count
 
 
+def channel_search_entry(channel_id, name):
+    """'Search this channel', for a video's channel: in the video's menu when the channel's page doesn't show it."""
+    return kodi.string(30343), 'RunPlugin(%s)' % url_for('channel/search/new', id=channel_id, title=name or None)
+
+
 def comments_entry(video_id):
     """'Comments': lists the video's comments."""
     return kodi.string(30311), 'Container.Update(%s)' % url_for('comments', v=video_id)
@@ -1145,7 +1152,8 @@ class Plugin(pages.Pages):
             main, side = pages.split_channel(shelves, browse_id)
             if self.params.get('rows'):
                 return self._render_channel_rows(desc, page, side)
-            self._add_channel_search(browse_id)
+            if not kodi.setting_bool(HIDE_CHANNEL_SEARCH):
+                self._add_channel_search(browse_id)
             # A channel opens on its uploads, its other rows as folders above them, in one folder or left out.
             shelves = self._main_rows(desc, page, (main, self._channel_side_rows(side, browse_id)))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
@@ -1441,6 +1449,8 @@ class Plugin(pages.Pages):
         in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
                            self._local(), self._external_player(), offers_kodi_player())
+        if channel_id and kodi.setting_bool(HIDE_CHANNEL_SEARCH):
+            menu.append(channel_search_entry(channel_id, item['channel']))
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
     def _add_folder_item(self, item, own=None):
