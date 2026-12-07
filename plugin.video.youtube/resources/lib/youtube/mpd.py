@@ -407,11 +407,15 @@ def _native_subtitles(tracks, include_asr, fmt='vtt'):
 
 
 def _translated_subtitles(renderer, source, native, translate_to, fmt='vtt'):
+    """Machine translations of `source` into the wanted languages that have no uploaded track. None into
+    `source`'s own language: a video with only auto-generated English would get an English "translation" of that
+    same track, which brings no subtitles, and Turn on subtitles automatically could pick it."""
     languages = renderer.get('translationLanguages', [])
     translatable = {t.get('languageCode') for t in languages}
     names = {t.get('languageCode'): text(t.get('languageName')) for t in languages}
+    source_lang = source.get('languageCode', '').split('-')[0]
     for wanted in translate_to or []:
-        if not wanted or wanted.split('-')[0] in native:
+        if not wanted or wanted.split('-')[0] in native or wanted.split('-')[0] == source_lang:
             continue
         lang = _translatable_code(wanted, translatable)
         if lang:
