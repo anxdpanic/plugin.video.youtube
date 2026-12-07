@@ -1193,3 +1193,27 @@ msgstr ""
 msgctxt "#30359"
 msgid "A channel's page then starts with its videos. Search this channel is in the menu of its videos instead."
 msgstr ""
+
+msgctxt "#30360"
+msgid "Leave out of a video's menu"
+msgstr ""
+
+msgctxt "#30361"
+msgid "The add-on's entries to leave out of a video's context menu. Kodi's own entries, such as Queue item and Play next, stay: they are Kodi's."
+msgstr ""
+
+msgctxt "#30362"
+msgid "Play (audio only or with video)"
+msgstr ""
+
+msgctxt "#30363"
+msgid "Save to or remove from Watch later"
+msgstr ""
+
+msgctxt "#30364"
+msgid "Subscribe or unsubscribe"
+msgstr ""
+
+msgctxt "#30365"
+msgid "Add to or remove from local subscriptions"
+msgstr ""

@@ -1041,6 +1041,46 @@ def test_play_choose_quality_of_a_live_stream_plays_one_variant(monkeypatch):
     assert 'itag/233' in served and 'itag/300' in served and 'itag/301' not in served
 
 
+def menu_item(**extra):
+    return dict({'live': False, 'short': False, 'channel': 'C'}, **extra)
+
+
+def test_every_switchable_menu_entry_has_a_setting_option():
+    """The entries the menu_hidden setting can leave out are those settings.xml offers, in the same order."""
+    import os
+    import xml.etree.ElementTree as ET
+    path = os.path.join(os.path.dirname(router.__file__), '..', '..', 'settings.xml')
+    setting = next(s for s in ET.parse(path).getroot().iter('setting') if s.get('id') == router.MENU_SETTING)
+    assert tuple(o.text for o in setting.iter('option')) == router.MENU_ENTRIES
+    keys = {key for key, _ in router._video_menu_entries(menu_item(), 'abcdefghijk', 'UCc', signed_in=True,
+                                                         subscribed=set(), local=set())}
+    keys |= {key for key, _ in router._video_menu_entries(menu_item(live=True), 'abcdefghijk', None)}
+    assert keys - {None} == set(router.MENU_ENTRIES)
+
+
+def test_video_menu_leaves_out_the_entries_the_setting_names():
+    xbmcaddon.SETTINGS[router.MENU_SETTING] = 'related|chapters|play_mode|nonsense'
+    hidden = router.hidden_menu_entries()
+    assert hidden == {'related', 'chapters', 'play_mode'}
+    full = router._video_menu(menu_item(), 'abcdefghijk', 'UCc')
+    menu = router._video_menu(menu_item(), 'abcdefghijk', 'UCc', hidden=hidden)
+    left_out = [label for label, _ in full if (label, _) not in menu]
+    assert left_out == ['str30240', 'str30104', 'str30139'] and menu[0][0] == 'str30184'
+
+
+def test_nothing_is_left_out_by_default():
+    assert router.hidden_menu_entries() == frozenset()
+
+
+def test_listed_videos_follow_the_menu_setting(monkeypatch):
+    xbmcaddon.SETTINGS[router.MENU_SETTING] = 'related'
+    plugin = run('browse', '?id=FEtopics')
+    plugin._render_items([video('aaaaaaaaaaa')])
+    _, li, _ = xbmcplugin.ITEMS[-1]
+    assert not any('related' in action for _, action in li.context_menu)
+    assert any('choose=1' in action for _, action in li.context_menu)
+
+
 def test_video_menu_offers_play_at_a_chosen_quality():
     from resources.lib.youtube import router
     menu = router._video_menu({'live': True, 'short': False, 'channel': 'C'}, 'abcdefghijk', None)
