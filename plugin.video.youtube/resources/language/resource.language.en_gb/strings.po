@@ -1185,3 +1185,11 @@ msgstr ""
 msgctxt "#30357"
 msgid "Blue"
 msgstr ""
+
+msgctxt "#30358"
+msgid "Hide Search this channel on a channel's page"
+msgstr ""
+
+msgctxt "#30359"
+msgid "A channel's page then starts with its videos. Search this channel is in the menu of its videos instead."
+msgstr ""
