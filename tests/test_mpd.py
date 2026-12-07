@@ -255,6 +255,29 @@ def test_subtitle_tracks_native_asr_and_translation():
     assert [s['kind'] for s in without_asr] == ['']
 
 
+def test_no_translation_into_the_only_tracks_own_language():
+    """Only auto-generated English: an English "translation" of it brings nothing, and the automatic subtitles
+    setting would pick it over the real track. Other languages are still translated from it."""
+    player = captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en&kind=asr', 'languageCode': 'en',
+         'kind': 'asr', 'name': {'simpleText': 'English (auto-generated)'}},
+    ], translations=('en', 'de'))
+    subs = mpd.subtitle_tracks(player, include_asr=True, translate_to=['en', 'de'])
+    assert [(s['lang'], s['kind']) for s in subs] == [('en', 'asr'), ('de', 'translated')]
+
+
+def test_a_translation_from_another_language_is_still_offered():
+    player = captions([
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=fr', 'languageCode': 'fr',
+         'name': {'simpleText': 'French'}},
+        {'baseUrl': 'https://www.youtube.com/api/timedtext?v=x&lang=en&kind=asr', 'languageCode': 'en',
+         'kind': 'asr', 'name': {'simpleText': 'English (auto-generated)'}},
+    ], translations=('en',))
+    subs = mpd.subtitle_tracks(player, include_asr=True, translate_to=['en'])
+    assert [(s['lang'], s['kind']) for s in subs] == [('fr', ''), ('en', 'asr'), ('en', 'translated')]
+    assert subs[2]['url'].endswith('lang=fr&fmt=vtt&tlang=en')
+
+
 def test_subtitle_tracks_none_without_captions():
     assert mpd.subtitle_tracks({}) == []
 
