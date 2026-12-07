@@ -50,6 +50,11 @@ PLAYLISTS_ALL, PLAYLISTS_FOLDERS_ABOVE, PLAYLISTS_FOLDERS_ONLY = 0, 1, 2
 PLAYLISTS_PAGE = 'FEplaylist_aggregation'
 # Search this channel leaves a channel's page for its videos' menus.
 HIDE_CHANNEL_SEARCH = 'hide_channel_search'
+# The menu_hidden setting: the add-on's video menu entries a viewer can leave out, in settings order. Kodi's own
+# entries (Queue item, Play next, Information, Mark as watched) aren't the add-on's to leave out.
+MENU_SETTING = 'menu_hidden'
+MENU_ENTRIES = ('quality', 'play_mode', 'from_start', 'channel', 'related', 'comments', 'chapters', 'rate',
+                'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription')
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -562,46 +567,62 @@ def _other_mode_entry(video_id):
 
 
 def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None,
-                local=None, external_player=False, kodi_player=False):
-    """A video's context menu: play at a chosen quality, audio only (or with video when audio only is the
-    setting), with an external player (when Kodi has one), with Kodi's own player (when the default player
-    is external), its channel, related videos, comments, details, chapters,
-    and when signed in: rating it, saving it to (or, listed there, removing it from) Watch later, saving it
-    to the account's playlists, removing it from the account's own playlist it's listed in, and subscribing
-    to its channel or unsubscribing (`subscribed` is the account's channel ids); then adding its channel to
-    the local subscriptions or removing it (`local` is their ids)."""
+                local=None, external_player=False, kodi_player=False, hidden=frozenset()):
+    """A video's context menu (see _video_menu_entries), without the entries `hidden` names (MENU_ENTRIES keys,
+    as hidden_menu_entries reads them from the menu_hidden setting)."""
+    entries = _video_menu_entries(item, video_id, channel_id, signed_in, in_watch_later, subscribed, local,
+                                  external_player, kodi_player)
+    return [entry for key, entry in entries if key not in hidden]
+
+
+def _video_menu_entries(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None,
+                        local=None, external_player=False, kodi_player=False):
+    """A video's context menu entries, each with its MENU_ENTRIES key (None for those always shown): play at a
+    chosen quality, audio only (or with video when audio only is the setting) or a live stream from the start,
+    with an external player (when Kodi has one), with Kodi's own player (when the default player is external), its
+    channel, related videos, comments, chapters, and when signed in: rating it, saving it to (or, listed there,
+    removing it from) Watch later, saving it to the account's playlists, removing it from the account's own
+    playlist it's listed in, and subscribing to its channel or unsubscribing (`subscribed` is the account's
+    channel ids); then adding its channel to the local subscriptions or removing it (`local` is their ids)."""
     menu = []
     if not item.get('upcoming'):
-        menu.append((kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1)))
+        menu.append(('quality', (kodi.string(30184), 'PlayMedia(%s)' % url_for('play', v=video_id, choose=1))))
     if not item.get('upcoming') and not item['live']:
-        menu.append(_other_mode_entry(video_id))
+        menu.append(('play_mode', _other_mode_entry(video_id)))
     if item['live']:
-        menu.append(from_start_entry(video_id))
+        menu.append(('from_start', from_start_entry(video_id)))
     if external_player and not item.get('upcoming'):
-        menu.append(external_player_entry(video_id))
+        menu.append((None, external_player_entry(video_id)))
     if kodi_player and not item.get('upcoming'):
-        menu.append(kodi_player_entry(video_id))
+        menu.append((None, kodi_player_entry(video_id)))
     if channel_id:
-        menu.append((kodi.string(30103), 'Container.Update(%s)' % url_for(
-            'browse', id=channel_id, title=item['channel'])))
-    menu.append((kodi.string(30104), 'Container.Update(%s)' % url_for('related', v=video_id)))
+        menu.append(('channel', (kodi.string(30103), 'Container.Update(%s)' % url_for(
+            'browse', id=channel_id, title=item['channel']))))
+    menu.append(('related', (kodi.string(30104), 'Container.Update(%s)' % url_for('related', v=video_id))))
     if not item.get('upcoming'):
-        menu.append(comments_entry(video_id))
+        menu.append(('comments', comments_entry(video_id)))
     if not item['live'] and not item['short']:
-        menu.append((kodi.string(30139), 'RunPlugin(%s)' % url_for('chapters', v=video_id)))
+        menu.append(('chapters', (kodi.string(30139), 'RunPlugin(%s)' % url_for('chapters', v=video_id))))
     if signed_in and not item.get('upcoming'):
-        menu.append((kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id)))
+        menu.append(('rate', (kodi.string(30253), 'RunPlugin(%s)' % url_for('rate', v=video_id))))
     if signed_in:
-        menu.append(watch_later_entry(video_id, in_watch_later))
-        menu.append(save_to_playlist_entry(video_id))
+        menu.append(('watch_later', watch_later_entry(video_id, in_watch_later)))
+        menu.append(('save_to_playlist', save_to_playlist_entry(video_id)))
     entry = item.get('playlist_entry')
     if signed_in and entry and entry['playlist_id'] != WATCH_LATER:  # Watch later has its own entry
-        menu.append(remove_from_playlist_entry(entry))
+        menu.append((None, remove_from_playlist_entry(entry)))
     if signed_in and channel_id and subscribed is not None:
-        menu.append(subscription_entry(channel_id, item['channel'], channel_id in subscribed))
+        menu.append(('subscribe', subscription_entry(channel_id, item['channel'], channel_id in subscribed)))
     if channel_id and local is not None:
-        menu.append(local_subscription_entry(channel_id, item['channel'], channel_id in local))
+        menu.append(('local_subscription', local_subscription_entry(channel_id, item['channel'],
+                                                                     channel_id in local)))
     return menu
+
+
+def hidden_menu_entries():
+    """The video menu entries the menu_hidden setting leaves out: MENU_ENTRIES keys, which Kodi keeps
+    '|'-separated for a list setting."""
+    return frozenset(key for key in kodi.setting(MENU_SETTING).split('|') if key in MENU_ENTRIES)
 
 
 def comment_line(comment):
@@ -877,6 +898,7 @@ class Plugin(pages.Pages):
         self.signed_in = None  # read when first needed (see _signed_in)
         self.subscriptions = None  # the account's channel ids, read when first needed (see _subscribed)
         self.local_ids = None  # the local subscriptions' channel ids, read when first needed (see _local)
+        self.hidden_menu = None  # the video menu entries the menu_hidden setting leaves out (see _hidden_menu)
         self.external_player = None  # whether to offer an external player, found when first needed
         self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
@@ -1448,7 +1470,7 @@ class Plugin(pages.Pages):
         li.setProperty('youtube.video_id', video_id)
         in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
-                           self._local(), self._external_player(), offers_kodi_player())
+                           self._local(), self._external_player(), offers_kodi_player(), self._hidden_menu())
         if channel_id and kodi.setting_bool(HIDE_CHANNEL_SEARCH):
             menu.append(channel_search_entry(channel_id, item['channel']))
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
@@ -1835,6 +1857,12 @@ class Plugin(pages.Pages):
                 kodi.log('no subscriptions for the menus: %s' % exc)
                 self.subscriptions = set()
         return self.subscriptions
+
+    def _hidden_menu(self):
+        """The video menu entries to leave out, read once per listing."""
+        if self.hidden_menu is None:
+            self.hidden_menu = hidden_menu_entries()
+        return self.hidden_menu
 
     def _local(self):
         """The local subscriptions' channel ids, read once per listing."""

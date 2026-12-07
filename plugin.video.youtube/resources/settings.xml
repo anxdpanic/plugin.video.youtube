@@ -220,6 +220,31 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="menu_hidden" type="list[string]" label="30360" help="30361">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <options>
+                            <option label="30184">quality</option>
+                            <option label="30362">play_mode</option>
+                            <option label="30344">from_start</option>
+                            <option label="30103">channel</option>
+                            <option label="30104">related</option>
+                            <option label="30311">comments</option>
+                            <option label="30139">chapters</option>
+                            <option label="30253">rate</option>
+                            <option label="30363">watch_later</option>
+                            <option label="30277">save_to_playlist</option>
+                            <option label="30364">subscribe</option>
+                            <option label="30365">local_subscription</option>
+                        </options>
+                        <allowempty>true</allowempty>
+                        <delimiter>|</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
+                </setting>
                 <setting id="playlists_page" type="integer" label="30336" help="30337">
                     <level>0</level>
                     <default>0</default>
