@@ -143,7 +143,7 @@
             <height>60</height>
             <font>@font:item_title@</font>
             <textcolor>FFA0A6B0</textcolor>
-            <label>$LOCALIZE[20200]</label>
+            <label>$ADDON[plugin.video.youtube 30373]</label>
             <visible>!String.IsEmpty(Window.Property(busy)) + Integer.IsEqual(Container(50).NumItems,0)</visible>
         </control>
         <control type="label">
