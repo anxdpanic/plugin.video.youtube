@@ -598,6 +598,9 @@ def _video_menu_entries(item, video_id, channel_id, signed_in=False, in_watch_la
     if channel_id:
         menu.append(('channel', (kodi.string(30103), 'Container.Update(%s)' % url_for(
             'browse', id=channel_id, title=item['channel']))))
+    else:  # the tile names no channel id (Home's rows): looked up once chosen (see Plugin.go_to_channel)
+        menu.append(('channel', (kodi.string(30103), 'RunPlugin(%s)' % url_for(
+            'channel/of', v=video_id, title=item['channel'] or None))))
     menu.append(('related', (kodi.string(30104), 'Container.Update(%s)' % url_for('related', v=video_id))))
     if not item.get('upcoming'):
         menu.append(('comments', comments_entry(video_id)))
@@ -844,6 +847,7 @@ ROUTES = {
     'search/remove': 'search_remove',
     'channel/search': 'channel_search',
     'channel/search/new': 'channel_search_new',
+    'channel/of': 'go_to_channel',
     'overlay/comments': 'overlay',
     'overlay/related': 'overlay',
     'related': 'related',
@@ -914,7 +918,8 @@ class Plugin(pages.Pages):
                     'play_playlist': 'list', 'play_external': 'v', 'play_kodi': 'v', 'pin': 'id', 'unpin': 'id',
                     'chapters': 'v', 'comments': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v',
                     'playlist/remove': 'sv', 'playlist/unsave': 'list', 'subscribe': 'id', 'local/add': 'id',
-                    'local/remove': 'id', 'maintenance': 'what', 'channel/search': 'q', 'channel/search/new': 'id'}
+                    'local/remove': 'id', 'maintenance': 'what', 'channel/search': 'q', 'channel/search/new': 'id',
+                    'channel/of': 'v'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1525,6 +1530,14 @@ class Plugin(pages.Pages):
         li.setProperty('SpecialSort', 'top')
         # Not a folder, as New search isn't: Kodi runs it as a script, so it can ask for the query.
         self._add(url_for('channel/search/new', id=channel_id, title=self.params.get('title')), li, False)
+
+    def go_to_channel(self):
+        """Go to channel for a video whose tile named no channel id: read from its watch page now, then opened."""
+        channel_id = describe.video_channel(self.params['v'], self.descriptions)
+        if not channel_id:
+            return self._notify(kodi.string(30366), error=True)
+        xbmc.executebuiltin('Container.Update(%s)' % url_for('browse', id=channel_id, title=self.params.get('title')))
+        return None
 
     def channel_search_new(self):
         query = xbmcgui.Dialog().input(kodi.string(30343))

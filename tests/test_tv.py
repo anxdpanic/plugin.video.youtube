@@ -405,6 +405,34 @@ def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
                         'PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
 
 
+def test_window_menus_know_a_videos_channel_from_its_tile_or_watch_page(monkeypatch):
+    from resources.lib.youtube.tv import window
+
+    win = window.TVWindow()
+    assert win._menu_channel(dict(video('aaaaaaaaaaa'), channel_id='UCtile')) == 'UCtile'
+    monkeypatch.setattr(win.descriptions, 'get', lambda video_id: {'c': 'UCwatch'})
+    assert win._menu_channel(video('aaaaaaaaaaa')) == 'UCwatch'
+    monkeypatch.setattr(win.descriptions, 'get', lambda video_id: None)
+    assert win._menu_channel(video('aaaaaaaaaaa')) == ''  # Home's tiles: Go to channel looks it up when chosen
+
+
+def test_window_go_to_channel_looks_the_channel_up_then_opens_it(monkeypatch):
+    from resources.lib.youtube import describe
+    from resources.lib.youtube.tv import window
+
+    opened = []
+    win = window.TVWindow()
+    monkeypatch.setattr(win, '_open_browse', lambda browse_id, params, title: opened.append((browse_id, title)))
+    monkeypatch.setattr(describe, 'video_channel', lambda video_id, store, fetch=None: 'UCchan')
+    win._go_to_channel_of(dict(video('aaaaaaaaaaa'), channel='Chan'))
+    assert opened == [('UCchan', 'Chan')]
+    shown = []
+    monkeypatch.setattr(describe, 'video_channel', lambda video_id, store, fetch=None: '')
+    monkeypatch.setattr(xbmcgui.Dialog, 'notification', lambda self, *args, **kwargs: shown.append(args[1]))
+    win._go_to_channel_of(video('aaaaaaaaaaa'))
+    assert opened == [('UCchan', 'Chan')] and shown == ['str30366']
+
+
 def test_window_offers_remove_from_watch_later_for_its_videos(monkeypatch):
     """Like any playlist: a Watch later tile, wherever it shows, is taken off in place."""
     from resources.lib.youtube import kodi
