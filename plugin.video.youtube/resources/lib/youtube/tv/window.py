@@ -721,7 +721,7 @@ class TVWindow(xbmcgui.WindowXML):
             return
         if item['kind'] == 'action':
             return
-        channel_id = router.channel_of(item)
+        channel_id = self._menu_channel(item)
         choices = []
         if item['kind'] == 'video':
             video_id = router.video_id_of(item)
@@ -754,7 +754,9 @@ class TVWindow(xbmcgui.WindowXML):
             if auth.active_account()[0] and entry and entry['playlist_id'] != WATCH_LATER:
                 choices.append((router.remove_from_playlist_entry(entry)[0],
                                 lambda: self._remove_from_playlist(entry)))
-        if channel_id and channel_id != self._screen_id():
+        if item['kind'] == 'video' and not channel_id:  # the tile names no channel id: looked up once chosen
+            choices.append((kodi.string(30103), lambda: self._go_to_channel_of(item)))
+        elif channel_id and channel_id != self._screen_id():
             choices.append((kodi.string(30103),
                             lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
         if channel_id and auth.active_account()[0]:
@@ -766,6 +768,22 @@ class TVWindow(xbmcgui.WindowXML):
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
         if choice >= 0:
             self._guarded(choices[choice][1])
+
+    def _menu_channel(self, item):
+        """The channel a tile's menu is about: the one it is or names, else, for a video, the one its watch page
+        named when that was read. '' when neither is known (Home's tiles name the channel but not its id)."""
+        channel_id = router.channel_of(item)
+        if channel_id or item['kind'] != 'video':
+            return channel_id or ''
+        return self._channel_of(item, self.descriptions.get(router.video_id_of(item)))
+
+    def _go_to_channel_of(self, item):
+        """Go to channel for a video whose channel id isn't known yet: read from its watch page now."""
+        channel_id = describe.video_channel(router.video_id_of(item), self.descriptions)
+        if not channel_id:
+            return xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), kodi.string(30366),
+                                                 xbmcgui.NOTIFICATION_ERROR, 4000)
+        return self._open_browse(channel_id, None, item['channel'] or item['title'])
 
     def _watch_later_choice(self, item, video_id):
         """Save to Watch later, or for a tile listed there, Remove from Watch later, which takes it off in

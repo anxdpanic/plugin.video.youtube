@@ -1217,3 +1217,7 @@ msgstr ""
 msgctxt "#30365"
 msgid "Add to or remove from local subscriptions"
 msgstr ""
+
+msgctxt "#30366"
+msgid "The video's channel couldn't be found"
+msgstr ""

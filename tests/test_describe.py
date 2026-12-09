@@ -137,3 +137,50 @@ def test_utc_converts_youtube_times_for_kodi():
     assert describe.utc('2026-07-30T06:13:49-07:00') == '2026-07-30T13:13:49Z'
     assert describe.utc('2026-11-28T00:30:00+01:00') == '2026-11-27T23:30:00Z'
     assert describe.utc('') == describe.utc('2026-07-30') == describe.utc(None) == ''
+
+
+def test_a_videos_channel_is_read_from_its_watch_page_once():
+    """Go to channel on a tile that names no channel id (Home's rows): the watch page says it."""
+    fetched = []
+
+    def fetch(video_id):
+        fetched.append(video_id)
+        return dict(details(video_id), channel_id='UCchan')
+
+    store = descriptions.Descriptions()
+    assert describe.video_channel('aaaaaaaaaaa', store, fetch) == 'UCchan'
+    assert describe.video_channel('aaaaaaaaaaa', store, fetch) == 'UCchan'  # kept: not read again
+    assert fetched == ['aaaaaaaaaaa']
+
+
+def test_a_videos_channel_is_empty_when_its_watch_page_fails():
+    def fetch(video_id):
+        raise InnerTubeError('down')
+
+    assert describe.video_channel('aaaaaaaaaaa', descriptions.Descriptions(), fetch) == ''
+
+
+def test_plugin_menus_always_offer_go_to_channel():
+    """A tile without the channel's id still gets Go to channel; the id is looked up once it's chosen."""
+    menu = router._video_menu(video('aaaaaaaaaaa'), 'aaaaaaaaaaa', None)
+    assert (('str30103', 'RunPlugin(%s)' % router.url_for('channel/of', v='aaaaaaaaaaa', title='Chan'))
+            in menu)
+    known = router._video_menu(video('aaaaaaaaaaa'), 'aaaaaaaaaaa', 'UCchan')
+    assert ('str30103', 'Container.Update(%s)' % router.url_for('browse', id='UCchan', title='Chan')) in known
+
+
+def test_go_to_channel_reads_the_channel_then_opens_it(monkeypatch):
+    import xbmc
+    builtins = []
+    monkeypatch.setattr(describe, 'video_channel', lambda video_id, store, fetch=None: 'UCchan')
+    monkeypatch.setattr(xbmc, 'executebuiltin', builtins.append)
+    router.Plugin(['plugin://plugin.video.youtube/channel/of', '-1', '?v=aaaaaaaaaaa&title=Chan']).dispatch()
+    assert builtins == ['Container.Update(%s)' % router.url_for('browse', id='UCchan', title='Chan')]
+
+
+def test_go_to_channel_says_so_when_the_channel_cant_be_found(monkeypatch):
+    shown = []
+    monkeypatch.setattr(describe, 'video_channel', lambda video_id, store, fetch=None: '')
+    monkeypatch.setattr(router, '_notify', lambda message, error=False: shown.append((message, error)))
+    router.Plugin(['plugin://plugin.video.youtube/channel/of', '-1', '?v=aaaaaaaaaaa']).dispatch()
+    assert shown == [('str30366', True)]

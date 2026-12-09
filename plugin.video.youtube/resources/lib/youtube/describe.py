@@ -70,3 +70,13 @@ def fetch_all(video_ids, store, fetch=None):
         store.remember_all(found.values())
     kodi.log('read %d of %d watch pages' % (len(found), total))
     return len(found)
+
+
+def video_channel(video_id, store, fetch=None):
+    """A video's channel id, for Go to channel on a tile that names its channel but not the id (Home's rows): what
+    its watch page said, read now when it wasn't yet, and kept in `store`. '' when it can't be read."""
+    known = store.get(video_id) or {}
+    if not known.get('c'):
+        fetch_all([video_id], store, fetch)
+        known = store.get(video_id) or {}
+    return known.get('c') or ''
