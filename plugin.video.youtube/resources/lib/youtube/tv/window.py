@@ -20,6 +20,7 @@ from .. import (
     favourites,
     http,
     kodi,
+    localfeed,
     localsubs,
     maintenance,
     pages,
@@ -46,6 +47,7 @@ PLOT_SETTLE = 0.3  # seconds the description's scrolling stays off after a move
 ACTION_LEFT, ACTION_RIGHT, ACTION_UP, ACTION_DOWN = 1, 2, 3, 4
 ACTION_BACK = (9, 10, 92)  # parent dir, previous menu, back
 ACTION_CONTEXT = (11, 117)  # info, context menu
+LOCAL_FEED_TILES = 100  # videos the TV interface's New uploads (the local subscriptions' feed) shows
 
 
 def resume_label(position):
@@ -570,11 +572,16 @@ class TVWindow(xbmcgui.WindowXML):
         return rows
 
     def _local_rows(self):
-        """The local subscriptions screen: Import, then the channels followed here, GRID_COLUMNS to a row."""
-        rows = [model.Row('', [{'kind': 'action', 'title': kodi.string(30284), 'icon': 'subscriptions',
-                                'target': {'type': 'import_local'}, 'plot': kodi.string(30285)}])]
-        tiles = [parser.channel_item(c['id'], c['title'], self.banners.avatar_address(c['id']))
-                 for c in localsubs.channels()]
+        """The local subscriptions screen: Import (and New uploads, their feed, once there are channels), then the
+        channels followed here, GRID_COLUMNS to a row."""
+        followed = localsubs.channels()
+        actions = [{'kind': 'action', 'title': kodi.string(30284), 'icon': 'subscriptions',
+                    'target': {'type': 'import_local'}, 'plot': kodi.string(30285)}]
+        if followed:
+            actions.append({'kind': 'action', 'title': kodi.string(30204), 'icon': 'subscriptions',
+                            'target': {'type': 'local_feed'}, 'plot': kodi.string(30384)})
+        rows = [model.Row('', actions)]
+        tiles = [parser.channel_item(c['id'], c['title'], self.banners.avatar_address(c['id'])) for c in followed]
         for start in range(0, len(tiles), model.GRID_COLUMNS):
             rows.append(model.Row(kodi.string(30134) if start == 0 else '', tiles[start:start + model.GRID_COLUMNS],
                                   grid=True, avatars=True))
@@ -608,6 +615,21 @@ class TVWindow(xbmcgui.WindowXML):
         elif action == 'import_local':
             if router.import_local_subscriptions():
                 self._refresh_screen()
+        elif action == 'local_feed':
+            self._push(model.LocalScreen(kodi.string(30204), self._local_feed_rows))
+
+    def _local_feed_rows(self):
+        """New uploads: the local subscriptions' newest uploads (see localfeed), newest first, GRID_COLUMNS to a row;
+        a message when there are none."""
+        channel_ids = [channel['id'] for channel in localsubs.channels()]
+        shown = localfeed.newest(channel_ids, localfeed.read_unread(channel_ids))[:LOCAL_FEED_TILES]
+        router.remember_feed(self.descriptions, shown)
+        tiles = [router.feed_item(video) for video in shown]
+        if not tiles:
+            return [model.Row('', [{'kind': 'action', 'title': kodi.string(30385), 'icon': 'subscriptions',
+                                    'target': {'type': 'none'}, 'plot': ''}])]
+        return [model.Row('', tiles[start:start + model.GRID_COLUMNS], grid=True)
+                for start in range(0, len(tiles), model.GRID_COLUMNS)]
 
     def _search(self, query):
         self.pages._remember_search(query)

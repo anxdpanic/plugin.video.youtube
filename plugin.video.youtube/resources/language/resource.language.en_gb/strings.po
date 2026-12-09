@@ -1313,3 +1313,15 @@ msgstr ""
 msgctxt "#30392"
 msgid "Version 7's bookmarks couldn't be read"
 msgstr ""
+
+msgctxt "#30384"
+msgid "The newest uploads of the channels followed here, newest first."
+msgstr ""
+
+msgctxt "#30385"
+msgid "No uploads found for the channels followed here"
+msgstr ""
+
+msgctxt "#30386"
+msgid "Read %d of %d channels so far: the rest come in the background"
+msgstr ""

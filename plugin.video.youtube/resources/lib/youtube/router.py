@@ -27,6 +27,7 @@ from . import (
     icons,
     kodi,
     livechat,
+    localfeed,
     localsubs,
     maintenance,
     mpd,
@@ -52,6 +53,7 @@ CHANNEL_ROWS_SHOW, CHANNEL_ROWS_GROUP, CHANNEL_ROWS_HIDE = 0, 1, 2
 # only those folders.
 PLAYLISTS_ALL, PLAYLISTS_FOLDERS_ABOVE, PLAYLISTS_FOLDERS_ONLY = 0, 1, 2
 PLAYLISTS_PAGE = 'FEplaylist_aggregation'
+LOCAL_FEED_PAGE = 50  # videos on a page of the local subscriptions' feed
 # Search this channel leaves a channel's page for its videos' menus.
 HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 # The menu_hidden setting: the add-on's video menu entries a viewer can leave out, in settings order. Kodi's own
@@ -715,6 +717,23 @@ def overlay_comment_item(comment, opens_replies=True):
     return li
 
 
+def remember_feed(store, videos):
+    """Keep what the local feed says of each video (its description, upload time and channel) in `store`, as a watch
+    page's would be, so listings show and sort by them; written once."""
+    for index, video in enumerate(videos):
+        store.remember(video['id'], video['description'], video['published'][:10],
+                       {'c': video['channel_id'], 'u': describe.utc(video['published'])},
+                       save=index == len(videos) - 1)
+
+
+def feed_item(video):
+    """A video of the local subscriptions' feed (see localfeed.parse) as the parser's item, to list as any other."""
+    item = parser._item_base('video', video['title'], video['thumb'], {'type': 'video', 'video_id': video['id']})
+    item.update(id=video['id'], channel=video['channel'], channel_id=video['channel_id'], views=video['views'],
+                short=video['short'])
+    return item
+
+
 def overlay_video_item(item):
     """A related video in the player overlay: its title, channel and length, its thumbnail, and its id to play."""
     facts = [item['channel'], format_time(item['duration']) if item['duration'] else '']
@@ -979,6 +998,7 @@ ROUTES = {
     'subscribe': 'subscribe',
     'local': 'local_subscriptions',
     'local/import': 'local_import',
+    'local/feed': 'local_feed',
     'local/add': 'local_add',
     'local/remove': 'local_remove',
     'favourites': 'favourites_list',
@@ -2100,12 +2120,50 @@ class Plugin(pages.Pages):
             xbmc.executebuiltin('Container.Refresh')
 
     def local_subscriptions(self):
-        """Import at the top, then a folder per channel followed here, by name."""
+        """Import at the top, then New uploads (the feed) once there are channels, then a folder per channel followed
+        here, by name."""
         self._add_import_item()
-        for channel in localsubs.channels():
+        followed = localsubs.channels()
+        if followed:
+            self._add_local_feed_item()
+        for channel in followed:
             self._add_folder_item(parser.channel_item(channel['id'], channel['title'],
                                                       self.banners.avatar_address(channel['id'])))
         self._finish_listing([{'kind': 'folder'}])
+
+    def _add_local_feed_item(self):
+        li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30204), offscreen=True)
+        li.getVideoInfoTag().setPlot(kodi.string(30384))
+        relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
+        li.setProperty('SpecialSort', 'top')
+        self._add(url_for('local/feed'), li, True)
+
+    def local_feed(self):
+        """The local subscriptions' newest uploads, newest first, as the service has read them (see localfeed),
+        LOCAL_FEED_PAGE at a time. A short list's channels never read are read now; while channels are left to
+        read, it says how many have been."""
+        channel_ids = [channel['id'] for channel in localsubs.channels()]
+        channels = localfeed.read_unread(channel_ids)
+        videos = localfeed.newest(channel_ids, channels)
+        offset = self._feed_offset()
+        shown = videos[offset:offset + LOCAL_FEED_PAGE]
+        remember_feed(self.descriptions, shown)
+        items = [feed_item(video) for video in shown]
+        rendered = self._render_items(items)
+        if offset + LOCAL_FEED_PAGE < len(videos):
+            self._add_next_url(url_for('local/feed', offset=offset + LOCAL_FEED_PAGE, n=self._page_number() + 1))
+        read = sum(1 for channel_id in channel_ids if channel_id in channels)
+        if read < len(channel_ids):
+            self._notify(kodi.formatted(30386, read, len(channel_ids)))
+        elif not items:
+            self._notify(kodi.string(30385))
+        self._finish_listing(rendered or [{'kind': 'folder'}])
+
+    def _feed_offset(self):
+        try:
+            return max(0, int(self.params.get('offset') or 0))
+        except ValueError:
+            return 0
 
     def _add_import_item(self):
         li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30284), offscreen=True)

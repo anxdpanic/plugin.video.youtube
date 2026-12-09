@@ -22,6 +22,8 @@ from . import (
     history,
     http,
     kodi,
+    localfeed,
+    localsubs,
     migrate,
     overlay,
     playback,
@@ -265,6 +267,15 @@ def _cleanup():
     kodi.prune_dir(kodi.TEMP_DIR, TEMP_MAX_AGE)
 
 
+def _refresh_local_feed(refresher):
+    """Read the most due local subscription's feed (see localfeed.Refresher); a failure is logged, never stops the
+    service."""
+    try:
+        refresher.tick()
+    except (OSError, ValueError) as exc:
+        kodi.log_error('could not keep the local subscriptions feed: %s' % exc)
+
+
 def _apply_overlay_keymap():
     """The overlay_button setting's keymap (see overlay.apply_keymap); a failure is logged, never stops the service."""
     try:
@@ -291,6 +302,7 @@ def run():
     tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching,
                               ended=related.after_ending)
     backfill = art.Backfill()
+    local_feed = localfeed.Refresher(lambda: [channel['id'] for channel in localsubs.channels()])
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
@@ -309,6 +321,7 @@ def run():
             _apply_overlay_keymap()
         tracker.tick()
         backfill.tick()
+        _refresh_local_feed(local_feed)
         if time.time() - last_cleanup > 1800:
             _cleanup()
             last_cleanup = time.time()
