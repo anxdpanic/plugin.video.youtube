@@ -629,11 +629,78 @@ def test_a_channels_other_rows_can_go_in_one_folder(monkeypatch):
     and opens a listing of just those rows."""
     listed = _open_channel(monkeypatch, mode=router.CHANNEL_ROWS_GROUP)
     assert listed == [('str30327 (2)', True), ('newestxxxxx', False), ('olderxxxxxx', False)]
-    more_url = xbmcplugin.ITEMS[1][0]  # after Search this channel
+    assert not [url for url, _, _ in xbmcplugin.ITEMS if 'channel/search' in url]  # it went in the folder
+    more_url = xbmcplugin.ITEMS[0][0]
     assert more_url == router.url_for('browse', id='UCchan', rows=1, title='Chan')
     xbmcplugin.reset()
     assert _open_channel(monkeypatch, '?' + more_url.split('?', 1)[1]) == [
         ('For You', True), ('Past live streams', True)]
+
+
+CHANNEL_HEADER = {'kind': 'channel', 'title': 'Chan', 'plot_lines': ['@chan'], 'thumb': '', 'fanart': ''}
+
+
+def _open_channel_with_header(monkeypatch, query='?id=UCchan&title=Chan', mode=None):
+    """A channel's page with its name entry: every item listed, as (label, url)."""
+    if mode is not None:
+        xbmcaddon.SETTINGS['channel_rows'] = mode
+    page = dict(_channel_page(), header=CHANNEL_HEADER)
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    xbmcplugin.reset()
+    run('browse', query).dispatch()
+    return [(li.label, url) for url, li, _ in xbmcplugin.ITEMS]
+
+
+def kinds(listed):
+    """Each listed item as name (the channel's name entry), search, more (the folder), a row's title or a video."""
+    def kind(label, url):
+        if label == '[B]Chan[/B]':
+            return 'name'
+        if 'channel/search' in url:
+            return 'search'
+        if 'rows=1' in url:
+            return 'more'
+        return label if '/play/' not in url else 'video'
+    return [kind(label, url) for label, url in listed]
+
+
+def test_a_channels_name_and_search_follow_its_other_rows(monkeypatch):
+    """#1671: shown, they're above the rows; grouped, in the More from this channel folder, first; hidden, left
+    out, and Search this channel is in the videos' menus."""
+    assert kinds(_open_channel_with_header(monkeypatch)) == [
+        'name', 'search', 'For You', 'Past live streams', 'video', 'video']
+    grouped = _open_channel_with_header(monkeypatch, mode=router.CHANNEL_ROWS_GROUP)
+    assert kinds(grouped) == ['more', 'video', 'video']
+    folder = '?' + grouped[0][1].split('?', 1)[1]
+    assert kinds(_open_channel_with_header(monkeypatch, folder)) == ['name', 'search', 'For You', 'Past live streams']
+    assert kinds(_open_channel_with_header(monkeypatch, mode=router.CHANNEL_ROWS_HIDE)) == ['video', 'video']
+    assert router.channel_search_in_menus()
+
+
+def test_hide_channel_search_still_moves_search_to_the_menus_when_grouped(monkeypatch):
+    xbmcaddon.SETTINGS[router.HIDE_CHANNEL_SEARCH] = True
+    grouped = _open_channel_with_header(monkeypatch, mode=router.CHANNEL_ROWS_GROUP)
+    folder = '?' + grouped[0][1].split('?', 1)[1]
+    assert kinds(_open_channel_with_header(monkeypatch, folder)) == ['name', 'For You', 'Past live streams']
+    assert router.channel_search_in_menus()
+
+
+def test_search_stays_off_the_menus_while_a_channel_page_shows_it():
+    xbmcaddon.SETTINGS['channel_rows'] = router.CHANNEL_ROWS_GROUP
+    assert not router.channel_search_in_menus()
+
+
+def test_other_pages_keep_their_name_entry_whatever_channel_rows_says(monkeypatch):
+    xbmcaddon.SETTINGS['channel_rows'] = router.CHANNEL_ROWS_HIDE
+    header = dict(CHANNEL_HEADER, kind='playlist', title='A playlist')
+    page = {'header': header, 'tabs': [], 'continuation': None,
+            'shelves': [{'title': '', 'items': [video('aaaaaaaaaaa')], 'continuation': None, 'shorts': False,
+                         'endpoint': None}]}
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: {})
+    monkeypatch.setattr(parser, 'parse_page', lambda resp: page)
+    run('browse', '?id=VLPLx').dispatch()
+    assert xbmcplugin.ITEMS[0][1].label == '[B]A playlist[/B]'
 
 
 def test_a_channels_other_rows_show_above_its_videos_by_default(monkeypatch):

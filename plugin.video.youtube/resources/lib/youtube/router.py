@@ -695,6 +695,12 @@ def replies_label(count):
     return kodi.string(30315) if count == 1 else kodi.string(30316) % count
 
 
+def channel_search_in_menus():
+    """Whether videos' menus offer Search this channel: when channel pages don't, because the hide_channel_search
+    setting moves it, or channel_rows leaves out everything a channel lists above its videos."""
+    return kodi.setting_bool(HIDE_CHANNEL_SEARCH) or kodi.setting_int('channel_rows') == CHANNEL_ROWS_HIDE
+
+
 def channel_search_entry(channel_id, name):
     """'Search this channel', for a video's channel: in the video's menu when the channel's page doesn't show it."""
     return kodi.string(30343), 'RunPlugin(%s)' % url_for('channel/search/new', id=channel_id, title=name or None)
@@ -1160,7 +1166,9 @@ class Plugin(pages.Pages):
     def render(self, desc, browse_id=None):
         page = parser.parse_page(self.fetch(desc))
         self._use_channel_fanart(browse_id, page['header'])
-        if page['header']:
+        shelves = self._listing_shelves(desc, page)
+        channel_page = self._is_channel_page(desc, shelves, browse_id)
+        if page['header'] and not channel_page:  # a channel's goes with its other rows (see _channel_side_rows)
             self._add_header(page['header'], header_playlist(browse_id))
         if browse_id == 'FElibrary' and not desc.get('ctoken') and self._signed_in():
             self._add_your_videos()
@@ -1170,19 +1178,17 @@ class Plugin(pages.Pages):
         if len(tabs) > 2 and not desc.get('params'):
             # Like the TV app: show the selected tab ("All") and put the other tabs in one folder.
             self._add_channels_folder([t for t in tabs if not t.get('selected')], browse_id, desc.get('params'))
-        shelves = self._listing_shelves(desc, page)
         if pages.is_feed(browse_id):
             shelves = self._main_rows(desc, page, pages.split_feed(shelves))
         elif desc['ep'] == 'search':
             shelves = self._main_rows(desc, page, pages.split_search(shelves))
-        elif not desc.get('ctoken') and pages.videos_row(shelves, browse_id):
+        elif channel_page:
             main, side = pages.split_channel(shelves, browse_id)
             if self.params.get('rows'):
                 return self._render_channel_rows(desc, page, side)
-            if not kodi.setting_bool(HIDE_CHANNEL_SEARCH):
-                self._add_channel_search(browse_id)
-            # A channel opens on its uploads, its other rows as folders above them, in one folder or left out.
-            shelves = self._main_rows(desc, page, (main, self._channel_side_rows(side, browse_id)))
+            # A channel opens on its uploads, what it lists above them (its name, Search this channel and its other
+            # rows) shown above them, in one folder or left out.
+            shelves = self._main_rows(desc, page, (main, self._channel_side_rows(page, side, browse_id)))
         rendered = self._render_shelves(desc, page, shelves, browse_id)
         if not tabs and not shelves and not page['header']:
             self._notify(self._empty_message(page, browse_id))
@@ -1221,13 +1227,32 @@ class Plugin(pages.Pages):
                 'pin', id=icons.SUBSCRIBED_CHANNELS, browse=browse_id, tabs=1, title=label, label=30134)))
         self._add(url_for('browse', id=browse_id, params=params, tabs=1), li, True, menu)
 
-    def _channel_side_rows(self, side, browse_id):
-        """The channel's other rows to list as folders above its uploads, as the channel_rows setting says: all
-        of them; none, with one More from this channel folder added in their place; or none at all."""
+    def _is_channel_page(self, desc, shelves, browse_id):
+        """Whether this is a channel's own page, opening on its uploads (its Videos row), rather than a feed, search
+        results or a continuation."""
+        return (not pages.is_feed(browse_id) and desc['ep'] != 'search' and not desc.get('ctoken')
+                and bool(pages.videos_row(shelves, browse_id)))
+
+    def _channel_side_rows(self, page, side, browse_id):
+        """The channel's other rows to list as folders above its uploads, as the channel_rows setting says: all of
+        them, below its name entry and Search this channel (see _add_channel_extras); none, with one More from this
+        channel folder holding all of those in their place; or none at all, the page then listing only its videos
+        (Search this channel is in their menus, see channel_search_in_menus)."""
         mode = kodi.setting_int('channel_rows')
-        if mode == CHANNEL_ROWS_GROUP and side:
+        if mode == CHANNEL_ROWS_SHOW:
+            self._add_channel_extras(page['header'], browse_id)
+            return side
+        if mode == CHANNEL_ROWS_GROUP and (side or page['header'] or not kodi.setting_bool(HIDE_CHANNEL_SEARCH)):
             self._add_more_from_channel(side, browse_id)
-        return side if mode == CHANNEL_ROWS_SHOW else []
+        return []
+
+    def _add_channel_extras(self, header, browse_id):
+        """What a channel lists above its rows: its name entry (its details) and Search this channel, unless the
+        hide_channel_search setting moves that to the videos' menus."""
+        if header:
+            self._add_header(header, header_playlist(browse_id))
+        if not kodi.setting_bool(HIDE_CHANNEL_SEARCH):
+            self._add_channel_search(browse_id)
 
     def _add_more_from_channel(self, side, browse_id):
         """One folder at the top holding the channel's other rows (see _render_channel_rows)."""
@@ -1262,7 +1287,9 @@ class Plugin(pages.Pages):
         self._add(url_for('browse', id=PLAYLISTS_PAGE, own=own, title=label), li, True)
 
     def _render_channel_rows(self, desc, page, side):
-        """A channel's other rows on their own, each a folder: the More from this channel folder."""
+        """The More from this channel folder: the channel's name entry and Search this channel, then its other rows,
+        each a folder."""
+        self._add_channel_extras(page['header'], desc['id'])
         visible = pages.visible_shelves(page)
         for shelf in side:
             self._add_shelf_folder(desc, visible.index(shelf), shelf)
@@ -1476,7 +1503,7 @@ class Plugin(pages.Pages):
         in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
                            self._local(), self._external_player(), offers_kodi_player(), self._hidden_menu())
-        if channel_id and kodi.setting_bool(HIDE_CHANNEL_SEARCH):
+        if channel_id and channel_search_in_menus():
             menu.append(channel_search_entry(channel_id, item['channel']))
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
 
