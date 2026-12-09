@@ -123,6 +123,23 @@ class View:
         return self.items + ([more_item()] if self.token else [])
 
 
+class PlaybackEnd(xbmc.Player):
+    """Calls `ended` when playback stops, ends or fails: the overlay then has no video left to sit beside."""
+
+    def __init__(self, ended):
+        xbmc.Player.__init__(self)
+        self.ended = ended
+
+    def onPlayBackStopped(self):  # noqa: N802 (Kodi API)
+        self.ended()
+
+    def onPlayBackEnded(self):  # noqa: N802
+        self.ended()
+
+    def onPlayBackError(self):  # noqa: N802
+        self.ended()
+
+
 class OverlayWindow(xbmcgui.WindowXML):
     """The overlay. `loaders` maps COMMENTS, RELATED and REPLIES to View loaders: a comment's replies take its
     replies_token as their first token. Items say what they are in the property kind (comment, video, more); a
@@ -136,6 +153,7 @@ class OverlayWindow(xbmcgui.WindowXML):
         self.roots = {}  # tab -> its View, loaded once
         self.views = []  # the tab's View, then a comment's replies while they are listed
         self.chosen = None
+        self.watcher = PlaybackEnd(lambda: self.close())  # closes it when playback stops or ends
 
     def onInit(self):  # noqa: N802 (Kodi API)
         self.show_tab(self.tab)

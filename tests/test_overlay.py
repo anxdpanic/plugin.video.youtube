@@ -190,6 +190,14 @@ class Back:
         return 92
 
 
+@pytest.mark.parametrize('event', ['onPlayBackStopped', 'onPlayBackEnded', 'onPlayBackError'])
+def test_the_overlay_closes_when_playback_stops_or_ends(monkeypatch, event):
+    """#1669: with no video left to sit beside, the overlay goes."""
+    win, _, _ = window(monkeypatch, {})
+    getattr(win.watcher, event)()
+    assert win.closed and win.chosen is None
+
+
 def test_overlay_window_loads_each_tab_once_and_plays_a_picked_video(monkeypatch):
     loads = []
     loaders = {overlay.COMMENTS: lambda token: loads.append('c') or ([item('@a', kind='comment')], None),
