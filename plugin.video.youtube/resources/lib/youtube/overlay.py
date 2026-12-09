@@ -39,7 +39,9 @@ ROLES = {
 VIDEO_PROPERTY = 'plugin.video.youtube.video_id'
 PENDING_PROPERTY = 'youtube.overlay_pending'
 COMMENTS, RELATED, REPLIES = 'comments', 'related', 'replies'
+NEWEST_COMMENTS = 'comments_newest'  # the comments, newest first: the order button's other order
 TAB_BUTTONS = {COMMENTS: 101, RELATED: 102}
+ORDER_BUTTON = 103
 LIST = 50
 CLOSE_ACTIONS = (9, 10, 92)  # parent dir, previous menu, back
 TAB_STEPS = {1: -1, 2: 1}  # Left and Right in the list: the tab before or after
@@ -142,8 +144,9 @@ class PlaybackEnd(xbmc.Player):
 
 
 class OverlayWindow(xbmcgui.WindowXML):
-    """The overlay. `loaders` maps COMMENTS, RELATED and REPLIES to View loaders: a comment's replies take its
-    replies_token as their first token. Items say what they are in the property kind (comment, video, more); a
+    """The overlay. `loaders` maps COMMENTS, RELATED and REPLIES to View loaders, and NEWEST_COMMENTS for the
+    comments newest first when that order can be chosen: a comment's replies take its replies_token as their first
+    token. Items say what they are in the property kind (comment, video, more); a
     comment carries author and text, and replies_token when it has replies; a video carries video_id. After it
     closes, `chosen` is the video picked, or None."""
 
@@ -151,22 +154,34 @@ class OverlayWindow(xbmcgui.WindowXML):
         super().__init__(*args)
         self.loaders = kwargs['loaders']
         self.tab = kwargs['tab']
-        self.roots = {}  # tab -> its View, loaded once
+        self.roots = {}  # loader key -> its View, loaded once
         self.views = []  # the tab's View, then a comment's replies while they are listed
+        self.newest = False  # the comments newest first rather than top first (see ORDER_BUTTON)
         self.chosen = None
         self.watcher = PlaybackEnd(lambda: self.close())  # closes it when playback stops or ends
 
     def onInit(self):  # noqa: N802 (Kodi API)
+        self.setProperty('can_order', '1' if NEWEST_COMMENTS in self.loaders else '')
         self.show_tab(self.tab)
 
     def show_tab(self, tab):
         self.tab = tab
         self.setProperty('tab', tab)
-        if tab not in self.roots:
-            self.roots[tab] = View(self.loaders[tab])
-            self._loading(self.roots[tab].first_page)
-        self.views = [self.roots[tab]]
+        self._show_order()
+        key = self._root_key()
+        if key not in self.roots:
+            self.roots[key] = View(self.loaders[key])
+            self._loading(self.roots[key].first_page)
+        self.views = [self.roots[key]]
         self.show_view()
+
+    def _root_key(self):
+        """The loader for the tab shown: the comments' newest first ones when that order is chosen."""
+        return NEWEST_COMMENTS if self.tab == COMMENTS and self.newest else self.tab
+
+    def _show_order(self):
+        """The order button's label: the order it switches to."""
+        self.setProperty('order', kodi.string(30312 if self.newest else 30313))
 
     def show_view(self):
         """List the current view's items, back on the one it was left on."""
@@ -193,6 +208,9 @@ class OverlayWindow(xbmcgui.WindowXML):
         for tab, button in TAB_BUTTONS.items():
             if control_id == button:
                 return self.show_tab(tab)
+        if control_id == ORDER_BUTTON:
+            self.newest = not self.newest
+            return self.show_tab(COMMENTS)
         if control_id == LIST:
             listing = self.getControl(LIST)
             item = listing.getSelectedItem()

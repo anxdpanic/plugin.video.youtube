@@ -6,7 +6,8 @@
          comment: Label = author, Label2 = likes, age and replies, Property(text) = the comment
          video:   Label = title, Label2 = channel and length, Art(thumb), Property(video_id)
          more:    Label = Show more; choosing it adds the next page
-       buttons 101 and 102: the Comments and Related videos tabs
+       buttons 101 and 102: the Comments and Related videos tabs; button 103: the comments' order, labelled
+         Window.Property(order), shown with Window.Property(can_order)
        Window.Property(tab): comments or related
        Window.Property(heading): set while a comment's replies are listed (Back goes back to the comments)
        Window.Property(busy): loading; Window.Property(empty): nothing to list
@@ -87,6 +88,7 @@
             <height>60</height>
             <orientation>horizontal</orientation>
             <itemgap>20</itemgap>
+            <ondown condition="Control.IsVisible(103)">103</ondown>
             <ondown>50</ondown>
             <control type="button" id="101">
                 <width>220</width>
@@ -136,6 +138,23 @@
             <textcolor>FFA0A6B0</textcolor>
             <label>$INFO[Window.Property(heading)]</label>
         </control>
+        <!-- the comments' order: Window.Property(order) names the one it switches to -->
+        <control type="button" id="103">
+            <left>1650</left>
+            <top>108</top>
+            <width>240</width>
+            <height>40</height>
+            <font>@font:item_meta@</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <label>$INFO[Window.Property(order)]</label>
+            <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
+            <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
+            <textcolor>FFFFFFFF</textcolor>
+            <onup>101</onup>
+            <ondown>50</ondown>
+            <visible>String.IsEqual(Window.Property(tab),comments) + String.IsEmpty(Window.Property(heading)) + !String.IsEmpty(Window.Property(can_order))</visible>
+        </control>
         <control type="label">
             <left>1250</left>
             <top>160</top>
@@ -161,6 +180,7 @@
             <top>150</top>
             <width>640</width>
             <height>930</height>
+            <onup condition="Control.IsVisible(103)">103</onup>
             <onup>101</onup>
             <scrolltime>200</scrolltime>
             <itemlayout height="200">

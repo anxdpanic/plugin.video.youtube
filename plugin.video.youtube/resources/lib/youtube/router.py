@@ -1674,6 +1674,8 @@ class Plugin(pages.Pages):
             return self._notify(kodi.string(30345))
         tab = overlay.RELATED if self.route.endswith(overlay.RELATED) else overlay.COMMENTS
         chosen = overlay.show({overlay.COMMENTS: lambda token: self._overlay_comments(video_id, token),
+                               overlay.NEWEST_COMMENTS: lambda token: self._overlay_comments(video_id, token,
+                                                                                             comments.NEWEST),
                                overlay.RELATED: lambda token: self._overlay_related(video_id, token),
                                overlay.REPLIES: self._overlay_replies}, tab)
         if chosen:
@@ -1681,10 +1683,13 @@ class Plugin(pages.Pages):
             xbmc.executebuiltin('PlayMedia(%s)' % url_for('play', v=chosen))
         return None
 
-    def _overlay_comments(self, video_id, token=None):
-        """A page of the video's top comments, as the overlay lists them, and the token for the next; the first
-        page without `token`. ([], None) when they're off."""
-        token = token or comments.order_tokens(self.fetch({'ep': 'next', 'v': video_id})).get(comments.TOP)
+    def _overlay_comments(self, video_id, token=None, order=comments.TOP):
+        """A page of the video's comments in `order` (top or newest first, else top when YouTube offers only that),
+        as the overlay lists them, and the token for the next; the first page without `token`. ([], None) when
+        they're off."""
+        if not token:
+            tokens = comments.order_tokens(self.fetch({'ep': 'next', 'v': video_id}))
+            token = tokens.get(order) or tokens.get(comments.TOP)
         if not token:
             return [], None
         found, next_token = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))

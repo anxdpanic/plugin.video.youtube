@@ -77,7 +77,8 @@ def open_overlay(monkeypatch, route, query='', chosen=None):
 def test_overlay_routes_open_on_their_tab_for_the_playing_video(monkeypatch):
     xbmcgui.Window(10000).setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
     (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/related')
-    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.RELATED, overlay.REPLIES}
+    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.NEWEST_COMMENTS, overlay.RELATED,
+                                                       overlay.REPLIES}
     (tab, _), _ = open_overlay(monkeypatch, 'overlay/comments')
     assert tab == overlay.COMMENTS
 
@@ -181,6 +182,36 @@ class Key:
 
     def getId(self):  # noqa: N802
         return self.action_id
+
+
+def test_the_order_button_switches_the_comments_between_top_and_newest(monkeypatch):
+    """#1669: each order is loaded once; the button is labelled with the order it switches to."""
+    loads = []
+    loaders = {overlay.COMMENTS: lambda token: loads.append('top') or ([item('@top', kind='comment')], None),
+               overlay.NEWEST_COMMENTS: lambda token: loads.append('new') or ([item('@new', kind='comment')], None)}
+    win, listing, props = window(monkeypatch, loaders)
+    win.onInit()
+    assert props['can_order'] == '1' and props['order'] == 'str30313' and labels(listing) == ['@top']
+    win.onClick(overlay.ORDER_BUTTON)
+    assert props['order'] == 'str30312' and labels(listing) == ['@new']
+    win.onClick(overlay.ORDER_BUTTON)
+    assert labels(listing) == ['@top'] and loads == ['top', 'new']
+
+
+def test_no_order_button_without_a_newest_first_loader(monkeypatch):
+    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda token: ([], None)})
+    win.onInit()
+    assert props['can_order'] == ''
+
+
+def test_overlay_comments_newest_first_take_youtubes_newest_token(monkeypatch):
+    fetched = []
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or desc)
+    monkeypatch.setattr(comments, 'order_tokens', lambda resp: {comments.TOP: 'TOP', comments.NEWEST: 'NEW'})
+    monkeypatch.setattr(comments, 'parse_page', lambda resp: ([comment('@' + resp['ctoken'])], None))
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=abcdefghijk')
+    assert [li.getLabel() for li in loaders[overlay.NEWEST_COMMENTS](None)[0]] == ['@NEW']
+    assert [li.getLabel() for li in loaders[overlay.COMMENTS](None)[0]] == ['@TOP']
 
 
 def test_left_and_right_in_the_list_switch_tabs(monkeypatch):
