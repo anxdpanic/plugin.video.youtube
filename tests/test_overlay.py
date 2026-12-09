@@ -168,10 +168,36 @@ def window(monkeypatch, loaders, tab=overlay.COMMENTS):
     win.closed = False
     monkeypatch.setattr(win, 'getControl', lambda control_id: listing, raising=False)
     monkeypatch.setattr(win, 'setFocusId', lambda control_id: setattr(win, 'focus', control_id), raising=False)
+    monkeypatch.setattr(win, 'getFocusId', lambda: getattr(win, 'focus', None), raising=False)
     monkeypatch.setattr(win, 'setProperty', props.__setitem__)
     monkeypatch.setattr(win, 'clearProperty', lambda key: props.pop(key, None))
     monkeypatch.setattr(win, 'close', lambda: setattr(win, 'closed', True), raising=False)
     return win, listing, props
+
+
+class Key:
+    def __init__(self, action_id):
+        self.action_id = action_id
+
+    def getId(self):  # noqa: N802
+        return self.action_id
+
+
+def test_left_and_right_in_the_list_switch_tabs(monkeypatch):
+    """#1669: Left and Right go to the tab before or after, and no further than the first or last."""
+    loaders = {overlay.COMMENTS: lambda token: ([item('@a', kind='comment')], None),
+               overlay.RELATED: lambda token: ([item('Video', kind='video', video_id='b')], None)}
+    win, listing, props = window(monkeypatch, loaders)
+    win.onInit()
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.RELATED and labels(listing) == ['Video']
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.RELATED
+    win.onAction(Key(1))
+    assert props['tab'] == overlay.COMMENTS and labels(listing) == ['@a']
+    win.focus = overlay.TAB_BUTTONS[overlay.COMMENTS]  # on the tab buttons Kodi moves the focus itself
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.COMMENTS
 
 
 def item(label, **properties):

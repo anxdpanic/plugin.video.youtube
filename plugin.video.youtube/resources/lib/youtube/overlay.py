@@ -42,6 +42,7 @@ COMMENTS, RELATED, REPLIES = 'comments', 'related', 'replies'
 TAB_BUTTONS = {COMMENTS: 101, RELATED: 102}
 LIST = 50
 CLOSE_ACTIONS = (9, 10, 92)  # parent dir, previous menu, back
+TAB_STEPS = {1: -1, 2: 1}  # Left and Right in the list: the tab before or after
 # The overlay_button setting: which remote button opens the overlay in full screen video.
 KEYMAP_SETTING = 'overlay_button'
 KEYMAP_FILE = 'special://profile/keymaps/plugin.video.youtube.overlay.xml'
@@ -222,8 +223,24 @@ class OverlayWindow(xbmcgui.WindowXML):
         self.show_view()
 
     def onAction(self, action):  # noqa: N802 (Kodi API)
-        if action.getId() not in CLOSE_ACTIONS:
-            return
+        action_id = action.getId()
+        if action_id in TAB_STEPS and self.getFocusId() == LIST:
+            self._step_tab(TAB_STEPS[action_id])
+        elif action_id in CLOSE_ACTIONS:
+            self._back()
+
+    def tabs(self):
+        """The tabs this overlay has, in order."""
+        return [tab for tab in TAB_BUTTONS if tab in self.loaders]
+
+    def _step_tab(self, step):
+        """The tab before (-1) or after (1) the one shown; none past the first or last."""
+        tabs = self.tabs()
+        index = tabs.index(self.tab) + step
+        if 0 <= index < len(tabs):
+            self.show_tab(tabs[index])
+
+    def _back(self):
         if len(self.views) > 1:  # back from a comment's replies to the comments
             self.views.pop()
             self.show_view()
