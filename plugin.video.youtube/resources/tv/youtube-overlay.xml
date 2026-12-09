@@ -167,6 +167,7 @@
                 @include:comment_unfocused@
                 @include:video_unfocused@
                 @include:more_unfocused@
+                @include:divider@
             </itemlayout>
             <focusedlayout height="200">
                 <control type="image">
@@ -184,9 +185,21 @@
                 @include:comment_focused@
                 @include:video_focused@
                 @include:more_focused@
+                @include:divider@
             </focusedlayout>
         </control>
     </controls>
+    <!-- A line under every row. Kodi gives a list's rows one height, so a one-line comment's row has room left
+         below it where a three-line one has none; the line keeps the rows reading as even. -->
+    <include name="divider">
+                <control type="image">
+                    <left>10</left>
+                    <top>198</top>
+                    <width>620</width>
+                    <height>2</height>
+                    <texture colordiffuse="30FFFFFF">@media@/white.png</texture>
+                </control>
+    </include>
     <include name="comment_unfocused">
                 <control type="label">
                     <left>10</left>
