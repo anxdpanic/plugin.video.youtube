@@ -1047,7 +1047,7 @@ msgid "A channel's other rows"
 msgstr ""
 
 msgctxt "#30323"
-msgid "Rows such as Shorts, Live and Playlists, which a channel lists above its videos. Grouped, they go in one folder; hidden, the channel opens on its videos, newest first."
+msgid "What a channel lists above its videos: its name, Search this channel, and rows such as Shorts, Live and Playlists. Grouped, they go in one folder; hidden, the channel opens on its videos, newest first, and Search this channel is in their menus."
 msgstr ""
 
 msgctxt "#30324"
