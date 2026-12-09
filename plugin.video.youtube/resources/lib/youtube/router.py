@@ -24,6 +24,7 @@ from . import (
     http,
     icons,
     kodi,
+    livechat,
     localsubs,
     maintenance,
     mpd,
@@ -707,6 +708,23 @@ def overlay_video_item(item):
     return li
 
 
+def overlay_chat_item(message):
+    """A live chat message in the player overlay: its author (and a Super Chat's amount) and its text."""
+    author = ' • '.join(part for part in (message['author'], message['amount']) if part)
+    li = xbmcgui.ListItem(author, offscreen=True)
+    li.setProperty('kind', 'chat')
+    li.setProperty('text', message['text'])
+    return li
+
+
+def overlay_notice_item(text):
+    """A line of YouTube's own in the overlay's chat list, such as why a live stream has no chat."""
+    li = xbmcgui.ListItem('', offscreen=True)
+    li.setProperty('kind', 'notice')
+    li.setProperty('text', text)
+    return li
+
+
 def replies_label(count):
     """'1 reply' or '5 replies'."""
     return kodi.string(30315) if count == 1 else kodi.string(30316) % count
@@ -873,6 +891,7 @@ ROUTES = {
     'channel/of': 'go_to_channel',
     'overlay/comments': 'overlay',
     'overlay/related': 'overlay',
+    'overlay/chat': 'overlay',
     'related': 'related',
     'play': 'play',
     'play_as': 'play_as',
@@ -1663,21 +1682,24 @@ class Plugin(pages.Pages):
         watch_later = watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
-        overlay.expect(video_id, path)
+        overlay.expect(video_id, path, live)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def overlay(self):
-        """The player overlay (see overlay.py) on its Comments or Related videos tab, for ?v= or else the add-on's
-        video playing now. A related video picked in it plays full screen."""
+        """The player overlay (see overlay.py) on its Comments, Related videos or (for a live stream playing now)
+        Live chat tab, for ?v= or else the add-on's video playing now. A related video picked in it plays full
+        screen."""
         video_id = self.params.get('v') or overlay.playing_video()
         if not video_id:
             return self._notify(kodi.string(30345))
-        tab = overlay.RELATED if self.route.endswith(overlay.RELATED) else overlay.COMMENTS
-        chosen = overlay.show({overlay.COMMENTS: lambda token: self._overlay_comments(video_id, token),
-                               overlay.NEWEST_COMMENTS: lambda token: self._overlay_comments(video_id, token,
-                                                                                             comments.NEWEST),
-                               overlay.RELATED: lambda token: self._overlay_related(video_id, token),
-                               overlay.REPLIES: self._overlay_replies}, tab)
+        loaders = {overlay.COMMENTS: lambda token: self._overlay_comments(video_id, token),
+                   overlay.NEWEST_COMMENTS: lambda token: self._overlay_comments(video_id, token, comments.NEWEST),
+                   overlay.RELATED: lambda token: self._overlay_related(video_id, token),
+                   overlay.REPLIES: self._overlay_replies}
+        if video_id == overlay.playing_video() and overlay.playing_live():
+            loaders[overlay.CHAT] = lambda token: self._overlay_chat(video_id, token)
+        tab = self.route.split('/')[-1]
+        chosen = overlay.show(loaders, tab if tab in loaders else overlay.COMMENTS)
         if chosen:
             playback.request_fullscreen(chosen)
             xbmc.executebuiltin('PlayMedia(%s)' % url_for('play', v=chosen))
@@ -1694,6 +1716,18 @@ class Plugin(pages.Pages):
             return [], None
         found, next_token = comments.parse_page(self.fetch({'ep': 'next', 'ctoken': token}))
         return [overlay_comment_item(comment) for comment in found], next_token
+
+    def _overlay_chat(self, video_id, token=None):
+        """A live stream's chat messages since `token` (the first ones without it), as the overlay lists them, the
+        token for the next read and the seconds to wait for it. Where it has no chat, YouTube's reason as one notice
+        and no token."""
+        if not token:
+            page = self.api.live_chat_page(video_id)
+            token = livechat.first_token(page)
+            if not token:
+                return [overlay_notice_item(livechat.unavailable_message(page) or kodi.string(30374))], None, 0
+        messages, next_token, wait = livechat.parse(self.api.live_chat(token))
+        return [overlay_chat_item(message) for message in messages], next_token, wait
 
     def _overlay_replies(self, token):
         """A page of a comment's replies (the first starts with the comment itself), and the token for the next."""

@@ -58,6 +58,14 @@ MWEB = {
     'ua': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
           'Version/18.5 Mobile/15E148 Safari/604.1',
 }
+# The desktop site, for a live stream's chat only: no other client's watch page carries it (see livechat.py).
+WEB = {
+    'key': 'web',
+    'id': 1,
+    'context': {'clientName': 'WEB', 'clientVersion': '2.20251201.01.00'},
+    'ua': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 '
+          'Safari/537.36',
+}
 
 # Player clients tried in order. Each returned direct, non-ciphered adaptive URLs (up to
 # 2160p VP9/AV1) and HLS for live streams when probed on 2026-11-19.
@@ -253,6 +261,15 @@ class InnerTube:
         the TV client's channel page is 0.4-1 MB."""
         body = {'browseId': channel_id, 'params': ABOUT_PARAMS}
         return self._post('browse', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+
+    def live_chat_page(self, video_id):
+        """A live stream's watch page as the desktop site gets it, signed out: the one with its chat's first token
+        (see livechat.first_token)."""
+        return self._post('next', {'videoId': video_id}, WEB, use_auth=False)
+
+    def live_chat(self, continuation):
+        """A live stream's chat messages since `continuation` (see livechat.parse), as the desktop site reads them."""
+        return self._post('live_chat/get_live_chat', {'continuation': continuation}, WEB, use_auth=False)
 
     def watch_page(self, video_id):
         """The watch page as the visionOS app gets it: unlike the TV client's, it carries the description,

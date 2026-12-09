@@ -12,7 +12,7 @@ from resources.lib.youtube import comments, kodi, overlay, parser, router
 @pytest.fixture(autouse=True)
 def nothing_playing(monkeypatch):
     monkeypatch.setattr(xbmc.Player, 'PLAYING', '')
-    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY):
+    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY, overlay.LIVE_PROPERTY):
         xbmcgui.Window(10000).clearProperty(key)
 
 
@@ -61,7 +61,7 @@ def test_playing_a_video_tells_the_service_which_it_is(monkeypatch):
     plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk'])
     plugin.api = Api()
     plugin.play()
-    assert json.loads(home(overlay.PENDING_PROPERTY)) == {'v': 'abcdefghijk',
+    assert json.loads(home(overlay.PENDING_PROPERTY)) == {'v': 'abcdefghijk', 'live': True,
                                                           'path': 'https://manifest.googlevideo.com/x.m3u8'}
 
 
@@ -350,3 +350,120 @@ def test_the_keymap_follows_the_setting_and_kodi_reloads_it(monkeypatch):
     overlay.apply_keymap()
     assert not os.path.exists(path) and builtins == ['Action(reloadkeymaps)'] * 2
     assert kodi.setting_int(overlay.KEYMAP_SETTING) == 0
+
+
+def test_the_service_notes_a_live_stream_while_it_plays(monkeypatch):
+    overlay.expect('abcdefghijk', 'https://manifest.googlevideo.com/x.m3u8', live=True)
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', 'https://manifest.googlevideo.com/x.m3u8')
+    player = overlay.NowPlaying()
+    player.onAVStarted()
+    assert overlay.playing_live()
+    player.onPlayBackEnded()
+    assert not overlay.playing_live() and not overlay.playing_video()
+
+
+def playing_live_stream():
+    window = xbmcgui.Window(10000)
+    window.setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
+    window.setProperty(overlay.LIVE_PROPERTY, '1')
+
+
+def test_a_live_stream_playing_has_a_chat_tab_and_a_route_to_it(monkeypatch):
+    playing_live_stream()
+    (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    assert tab == overlay.CHAT and overlay.CHAT in loaders
+
+
+def test_other_videos_have_no_chat_tab(monkeypatch):
+    xbmcgui.Window(10000).setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
+    (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')  # not live: comments instead
+    assert tab == overlay.COMMENTS and overlay.CHAT not in loaders
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=bbbbbbbbbbb')  # not the one playing
+    assert overlay.CHAT not in loaders
+
+
+def test_the_chat_loader_reads_the_first_token_then_messages(monkeypatch):
+    from test_livechat import reply, text_message, watch_page_with_chat
+    asked = []
+    monkeypatch.setattr(router.InnerTube, 'live_chat_page', lambda self, v: asked.append(v) or watch_page_with_chat())
+    monkeypatch.setattr(router.InnerTube, 'live_chat', lambda self, token: asked.append(token) or reply(
+        [text_message('@a', [{'text': 'hello'}])], 'NEXT', 5000))
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    items, token, wait = loaders[overlay.CHAT](None)
+    assert [(li.getLabel(), li.getProperty('text'), li.getProperty('kind')) for li in items] == [
+        ('@a', 'hello', 'chat')]
+    assert (token, wait) == ('NEXT', 5.0) and asked == ['abcdefghijk', 'FIRST']
+    loaders[overlay.CHAT]('NEXT')
+    assert asked[-1] == 'NEXT'
+
+
+def test_a_stream_without_chat_lists_youtubes_reason(monkeypatch):
+    page = {'conversationBar': {'conversationBarRenderer': {'availabilityMessage': {'messageRenderer': {
+        'text': {'simpleText': 'Chat is disabled for this live stream.'}}}}}}
+    monkeypatch.setattr(router.InnerTube, 'live_chat_page', lambda self, v: page)
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    [notice], token, wait = loaders[overlay.CHAT](None)
+    assert notice.getProperty('kind') == 'notice' and notice.getProperty('text') == page[
+        'conversationBar']['conversationBarRenderer']['availabilityMessage']['messageRenderer']['text']['simpleText']
+    assert token is None and wait == 0
+
+
+def chat_window(monkeypatch, reads):
+    """An overlay on its Live chat tab whose feed reads synchronously: each of `reads` is one read's messages."""
+    feed = iter(reads)
+
+    def load(token):
+        messages = next(feed, [])
+        return [item(text, kind='chat', text=text) for text in messages], 'T', 1
+
+    monkeypatch.setattr(overlay.ChatFeed, 'start', lambda self: self.read())
+    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda token: ([], None), overlay.CHAT: load},
+                           tab=overlay.CHAT)
+    chat_list = FakeList()
+    monkeypatch.setattr(win, 'getControl', lambda control_id: chat_list, raising=False)
+    return win, chat_list, props
+
+
+def test_the_chat_tab_lists_messages_and_follows_new_ones(monkeypatch):
+    win, chat_list, props = chat_window(monkeypatch, [['one', 'two']])
+    win.onInit()
+    assert props['has_chat'] == '1' and props['tab'] == overlay.CHAT
+    assert labels(chat_list) == ['one', 'two'] and chat_list.selected == 1 and win.focus == overlay.CHAT_LIST
+    win._add_chat([item('three', kind='chat')])
+    assert labels(chat_list) == ['one', 'two', 'three'] and chat_list.selected == 2  # on the last: it follows
+
+
+def test_the_chat_stays_on_an_older_message_and_keeps_the_newest(monkeypatch):
+    monkeypatch.setattr(overlay, 'CHAT_KEEP', 3)
+    win, chat_list, _ = chat_window(monkeypatch, [['one', 'two', 'three']])
+    win.onInit()
+    chat_list.selected = 1  # reading 'two'
+    win._add_chat([item('four', kind='chat')])
+    assert labels(chat_list) == ['two', 'three', 'four'] and chat_list.selected == 0  # still on 'two'
+
+
+def test_the_chat_feed_stops_with_the_overlay(monkeypatch):
+    win, _, _ = chat_window(monkeypatch, [['one']])
+    win.onInit()
+    win.stop_chat()
+    assert win.chat.done.is_set()
+
+
+def test_the_chat_feed_ends_with_the_chat_and_retries_a_failed_read(monkeypatch):
+    from resources.lib.youtube.innertube import InnerTubeError
+    added, waits = [], []
+    answers = iter([InnerTubeError('busy'), ([item('one')], 'T', 2), ([], None, 0)])
+
+    def load(token):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    feed = overlay.ChatFeed(load, added.extend)
+    monkeypatch.setattr(feed.done, 'wait', waits.append)
+    feed.run()
+    assert [li.getLabel() for li in added] == ['one'] and waits == [overlay.CHAT_RETRY, 2]
