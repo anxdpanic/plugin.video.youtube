@@ -534,6 +534,21 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="single_video" type="boolean" label="30367" help="30368">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="single_audio" type="boolean" label="30369" help="30370">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="single_subtitle" type="boolean" label="30371" help="30372">
+                    <level>1</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
         <category id="maintenance" label="30150">

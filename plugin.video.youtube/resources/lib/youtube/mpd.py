@@ -316,14 +316,30 @@ def _subtitle_set(set_id, index, sub):
             '    </AdaptationSet>']
 
 
+def _best_only(groups, best):
+    """Of (key, formats) groups, only the first (the one playback starts on), holding only its `best` format."""
+    return [(groups[0][0], [max(groups[0][1], key=best)])] if groups else []
+
+
+def _best_video(fmt):
+    return fmt.get('height', 0), fmt.get('fps', 0), fmt.get('bitrate', 0)
+
+
+def _best_audio(fmt):
+    return fmt.get('bitrate', 0)
+
+
 def _adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate=None, audio_codec='any',
-                     remove_similar=False):
+                     remove_similar=False, single_video=False, single_audio=False):
     """A maker per AdaptationSet in manifest order (video with the preferred codec first, audio with the
     default track first and the preferred format before others, subtitles); each takes the set's id and
-    returns its lines. `remove_similar` leaves out streams an earlier set already offers in another codec."""
+    returns its lines. `remove_similar` leaves out streams an earlier set already offers in another codec.
+    `single_video` and `single_audio` keep only the stream playback would start on: the first set's best."""
     video_groups = _group_videos(videos, codec)
     if remove_similar:
         video_groups = _drop_similar_videos(video_groups)
+    if single_video:
+        video_groups = _best_only(video_groups, _best_video)
     for index, ((mime, _family, hdr), group) in enumerate(video_groups):
         yield partial(_video_set, mime=mime, hdr=hdr, group=group, main=index == 0, rate=rate)
     groups = _group_audios(audios)
@@ -332,6 +348,8 @@ def _adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate
     audio_groups = sorted(groups.items(), key=lambda kv: (not is_main(kv[0]), kv[0][4] != first))
     if remove_similar:
         audio_groups = _drop_similar_audios(audio_groups)
+    if single_audio:
+        audio_groups = _best_only(audio_groups, _best_audio)
     for key, group in audio_groups:
         yield partial(_audio_set, key=key, group=group, main=is_main(key))
     for index, sub in enumerate(subtitles or []):
@@ -347,13 +365,15 @@ def _mpd_open(duration):
 
 def build(player_resp, max_height=0, codec='any', allow_hdr=True, audio_pref='original', ui_lang='en',
           subtitles=None, quality=None, rate=None, audio_codecs=SUPPORTED_AUDIO, audio_codec='any',
-          surround=True, remove_similar=False):
+          surround=True, remove_similar=False, single_video=False, single_audio=False):
     """Returns the MPD as a string, or None when there is nothing usable. It offers every quality and codec
     (up to `max_height`, when given), so ISA's Manual OSD and Ask quality modes can offer them all; `codec`
     only decides which video set ISA starts on. With `remove_similar`, a quality or audio track is offered
     once, in the first codec that has it. Audio is limited to `audio_codecs` (and stereo unless
     `surround`), with `audio_codec` first. `rate` is rate_kind()'s answer for the video: with 'ntsc' the
-    frame rates are 1000/1001 of YouTube's, otherwise YouTube's own."""
+    frame rates are 1000/1001 of YouTube's, otherwise YouTube's own. `single_video` and `single_audio` offer
+    only the stream playback would start on (see _adaptation_sets), for players that read every stream
+    offered before they start (MPV)."""
     formats = player_resp.get('streamingData', {}).get('adaptiveFormats', [])
     videos = select_video(formats, max_height, allow_hdr, quality)
     audios = select_audio(formats, audio_codecs, surround)
@@ -361,23 +381,25 @@ def build(player_resp, max_height=0, codec='any', allow_hdr=True, audio_pref='or
         return None
     out = _mpd_open(_duration(videos + audios, player_resp.get('videoDetails', {}).get('lengthSeconds')))
     for set_id, make in enumerate(_adaptation_sets(videos, codec, audios, audio_pref, ui_lang, subtitles, rate,
-                                                   audio_codec, remove_similar)):
+                                                   audio_codec, remove_similar, single_video, single_audio)):
         out.extend(make(set_id))
     out.extend(['  </Period>', '</MPD>'])
     return '\n'.join(out)
 
 
 def build_audio(player_resp, audio_pref='original', ui_lang='en', audio_codecs=SUPPORTED_AUDIO, audio_codec='any',
-                surround=True, remove_similar=False):
+                surround=True, remove_similar=False, single_audio=False):
     """An audio-only manifest: the audio sets build() would offer (the same formats, surround, preferred
-    format and similar streams removed), without video or subtitles. None when there is no usable audio."""
+    format, similar streams removed and `single_audio`), without video or subtitles. None when there is no
+    usable audio."""
     formats = player_resp.get('streamingData', {}).get('adaptiveFormats', [])
     audios = select_audio(formats, audio_codecs, surround)
     if not audios:
         return None
     out = _mpd_open(_duration(audios, player_resp.get('videoDetails', {}).get('lengthSeconds')))
     for set_id, make in enumerate(_adaptation_sets([], 'any', audios, audio_pref, ui_lang, None,
-                                                   audio_codec=audio_codec, remove_similar=remove_similar)):
+                                                   audio_codec=audio_codec, remove_similar=remove_similar,
+                                                   single_audio=single_audio)):
         out.extend(make(set_id))
     out.extend(['  </Period>', '</MPD>'])
     return '\n'.join(out)

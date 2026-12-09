@@ -55,6 +55,9 @@ HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 MENU_SETTING = 'menu_hidden'
 MENU_ENTRIES = ('quality', 'play_mode', 'from_start', 'channel', 'related', 'comments', 'chapters', 'rate',
                 'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription')
+# External players' settings: offer one video stream, audio stream or caption track, as players that read every
+# stream offered before they start (MPV) take 15-40 seconds over a whole manifest.
+SINGLE_VIDEO, SINGLE_AUDIO, SINGLE_SUBTITLE = 'single_video', 'single_audio', 'single_subtitle'
 ISA = 'inputstream.adaptive'
 RATE_TIMEOUT = 2  # seconds for the read of a format's index: playback waits on it
 DASH_MIME = 'application/dash+xml'
@@ -415,9 +418,23 @@ def _audio_codecs():
 
 
 def _subtitles(resp, hl):
-    """The caption tracks the Subtitles settings ask for."""
-    return mpd.subtitle_tracks(resp, kodi.setting_bool('subs_asr'), _subtitle_languages(hl),
+    """The caption tracks the Subtitles settings ask for; only one with the single_subtitle setting."""
+    subs = mpd.subtitle_tracks(resp, kodi.setting_bool('subs_asr'), _subtitle_languages(hl),
                                mode=kodi.setting('subs_mode') or 'all', fmt=kodi.setting('subs_format') or 'vtt')
+    return one_subtitle(subs, hl) if kodi.setting_bool(SINGLE_SUBTITLE) else subs
+
+
+def one_subtitle(subs, hl):
+    """The one caption track to offer: the first in Kodi's language `hl` (uploaded tracks come first), else the
+    first. For players that read every track offered before they start (MPV)."""
+    wanted = [sub for sub in subs if sub['lang'].split('-')[0] == hl.split('-')[0]]
+    return (wanted or subs)[:1]
+
+
+def manifest_height(max_quality, single_video):
+    """The height to cut the manifest down to. With one video stream (single_video) that's the Maximum quality
+    setting, as ISA has no other streams to keep within it; otherwise only where ISA can't cap it."""
+    return max_quality if single_video else manifest_height_cap(max_quality)
 
 
 # ISA's resolution caps (inputstream.adaptive.chooser_resolution_max), tallest first.
@@ -1697,7 +1714,8 @@ class Plugin(pages.Pages):
         manifest = mpd.build_audio(resp, audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
                                    audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
                                    surround=kodi.setting_bool('audio_surround'),
-                                   remove_similar=kodi.setting_bool('remove_similar_streams'))
+                                   remove_similar=kodi.setting_bool('remove_similar_streams'),
+                                   single_audio=kodi.setting_bool(SINGLE_AUDIO))
         path = self._write_manifest(video_id, manifest) if manifest else None
         if path:
             return path, DASH_MIME
@@ -1767,13 +1785,16 @@ class Plugin(pages.Pages):
             _proxy_subtitles(video_id, subs, ua, port)
         elif port:
             subs = _blank_subtitles(video_id, ua, port)
-        manifest = mpd.build(resp, max_height=0 if quality else manifest_height_cap(kodi.setting_int('max_quality')),
+        single_video = kodi.setting_bool(SINGLE_VIDEO)
+        manifest = mpd.build(resp, max_height=0 if quality else manifest_height(kodi.setting_int('max_quality'),
+                                                                               single_video),
                              codec=kodi.setting('codec') or 'any', allow_hdr=kodi.setting_bool('allow_hdr'),
                              audio_pref=kodi.setting('audio_track') or 'original', ui_lang=self.api.hl,
                              subtitles=subs, quality=quality, rate=_rate_kind(resp, ua) if port else None,
                              audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
                              surround=kodi.setting_bool('audio_surround'),
-                             remove_similar=kodi.setting_bool('remove_similar_streams'))
+                             remove_similar=kodi.setting_bool('remove_similar_streams'),
+                             single_video=single_video, single_audio=kodi.setting_bool(SINGLE_AUDIO))
         if not manifest:
             return None
         return self._write_manifest(video_id, manifest)

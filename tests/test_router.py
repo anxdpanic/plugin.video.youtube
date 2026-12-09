@@ -831,6 +831,38 @@ def test_play_serves_a_dash_manifest(monkeypatch):
     assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
 
 
+def test_play_offers_single_streams_for_external_players(monkeypatch):
+    """#1670: with the single stream settings, the served manifest holds one video (within Maximum quality) and
+    one audio stream; MPV reads every stream offered before it starts."""
+    from test_mpd import FORMATS, base_urls, itag
+
+    from resources.lib.youtube import kodi
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'max_quality', 1080)
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'codec', 'vp9')
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.SINGLE_VIDEO, True)
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.SINGLE_AUDIO, True)
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    ok, _ = play(PlayerApi(resp), monkeypatch)
+    with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
+        streams = [itag(url) for url in base_urls(handle.read()) if 'itag=' in url]
+    assert ok and len(streams) == 2 and streams[0] == '248'  # VP9 at 1080p, and the one allowed audio stream
+    assert streams[1] in ('140', '251')
+
+
+def test_one_subtitle_prefers_kodis_language():
+    subs = [{'lang': 'fr'}, {'lang': 'en-US'}, {'lang': 'en'}]
+    assert router.one_subtitle(subs, 'en') == [{'lang': 'en-US'}]
+    assert router.one_subtitle(subs, 'de') == [{'lang': 'fr'}]
+    assert router.one_subtitle([], 'en') == []
+
+
+def test_maximum_quality_cuts_the_manifest_only_where_isa_cant_or_with_one_video_stream():
+    assert router.manifest_height(1080, single_video=False) == 0  # ISA keeps within it
+    assert router.manifest_height(360, single_video=False) == 360
+    assert router.manifest_height(1080, single_video=True) == 1080
+    assert router.manifest_height(0, single_video=True) == 0
+
+
 def frame_rate_play(monkeypatch, reads):
     """Play a 24 fps video with `reads` answering the index reads; the served frame rates and the reads."""
     from test_mpd import FORMATS, fmt

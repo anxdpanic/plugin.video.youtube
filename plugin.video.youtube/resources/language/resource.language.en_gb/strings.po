@@ -1221,3 +1221,27 @@ msgstr ""
 msgctxt "#30366"
 msgid "The video's channel couldn't be found"
 msgstr ""
+
+msgctxt "#30367"
+msgid "Offer one video stream"
+msgstr ""
+
+msgctxt "#30368"
+msgid "Players such as MPV read every stream a video's manifest offers before they start, which can take 15 to 40 seconds. This offers only the one playback starts on: the preferred codec, at the Maximum quality. It applies to every play, so Kodi's own player can't change quality then."
+msgstr ""
+
+msgctxt "#30369"
+msgid "Offer one audio stream"
+msgstr ""
+
+msgctxt "#30370"
+msgid "Offers only the audio playback starts on: the preferred track, in the preferred format. It applies to every play, so other tracks can't be chosen then."
+msgstr ""
+
+msgctxt "#30371"
+msgid "Offer one subtitle track"
+msgstr ""
+
+msgctxt "#30372"
+msgid "Offers only one subtitle track: the first in Kodi's language, else the first. It applies to every play."
+msgstr ""
