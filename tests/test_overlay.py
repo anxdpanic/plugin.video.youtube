@@ -12,7 +12,7 @@ from resources.lib.youtube import comments, kodi, overlay, parser, router
 @pytest.fixture(autouse=True)
 def nothing_playing(monkeypatch):
     monkeypatch.setattr(xbmc.Player, 'PLAYING', '')
-    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY):
+    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY, overlay.LIVE_PROPERTY):
         xbmcgui.Window(10000).clearProperty(key)
 
 
@@ -61,7 +61,7 @@ def test_playing_a_video_tells_the_service_which_it_is(monkeypatch):
     plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk'])
     plugin.api = Api()
     plugin.play()
-    assert json.loads(home(overlay.PENDING_PROPERTY)) == {'v': 'abcdefghijk',
+    assert json.loads(home(overlay.PENDING_PROPERTY)) == {'v': 'abcdefghijk', 'live': True,
                                                           'path': 'https://manifest.googlevideo.com/x.m3u8'}
 
 
@@ -77,7 +77,8 @@ def open_overlay(monkeypatch, route, query='', chosen=None):
 def test_overlay_routes_open_on_their_tab_for_the_playing_video(monkeypatch):
     xbmcgui.Window(10000).setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
     (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/related')
-    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.RELATED, overlay.REPLIES}
+    assert tab == overlay.RELATED and set(loaders) == {overlay.COMMENTS, overlay.NEWEST_COMMENTS, overlay.RELATED,
+                                                       overlay.REPLIES}
     (tab, _), _ = open_overlay(monkeypatch, 'overlay/comments')
     assert tab == overlay.COMMENTS
 
@@ -168,10 +169,66 @@ def window(monkeypatch, loaders, tab=overlay.COMMENTS):
     win.closed = False
     monkeypatch.setattr(win, 'getControl', lambda control_id: listing, raising=False)
     monkeypatch.setattr(win, 'setFocusId', lambda control_id: setattr(win, 'focus', control_id), raising=False)
+    monkeypatch.setattr(win, 'getFocusId', lambda: getattr(win, 'focus', None), raising=False)
     monkeypatch.setattr(win, 'setProperty', props.__setitem__)
     monkeypatch.setattr(win, 'clearProperty', lambda key: props.pop(key, None))
     monkeypatch.setattr(win, 'close', lambda: setattr(win, 'closed', True), raising=False)
     return win, listing, props
+
+
+class Key:
+    def __init__(self, action_id):
+        self.action_id = action_id
+
+    def getId(self):  # noqa: N802
+        return self.action_id
+
+
+def test_the_order_button_switches_the_comments_between_top_and_newest(monkeypatch):
+    """#1669: each order is loaded once; the button is labelled with the order it switches to."""
+    loads = []
+    loaders = {overlay.COMMENTS: lambda token: loads.append('top') or ([item('@top', kind='comment')], None),
+               overlay.NEWEST_COMMENTS: lambda token: loads.append('new') or ([item('@new', kind='comment')], None)}
+    win, listing, props = window(monkeypatch, loaders)
+    win.onInit()
+    assert props['can_order'] == '1' and props['order'] == 'str30313' and labels(listing) == ['@top']
+    win.onClick(overlay.ORDER_BUTTON)
+    assert props['order'] == 'str30312' and labels(listing) == ['@new']
+    win.onClick(overlay.ORDER_BUTTON)
+    assert labels(listing) == ['@top'] and loads == ['top', 'new']
+
+
+def test_no_order_button_without_a_newest_first_loader(monkeypatch):
+    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda token: ([], None)})
+    win.onInit()
+    assert props['can_order'] == ''
+
+
+def test_overlay_comments_newest_first_take_youtubes_newest_token(monkeypatch):
+    fetched = []
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: fetched.append(desc) or desc)
+    monkeypatch.setattr(comments, 'order_tokens', lambda resp: {comments.TOP: 'TOP', comments.NEWEST: 'NEW'})
+    monkeypatch.setattr(comments, 'parse_page', lambda resp: ([comment('@' + resp['ctoken'])], None))
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=abcdefghijk')
+    assert [li.getLabel() for li in loaders[overlay.NEWEST_COMMENTS](None)[0]] == ['@NEW']
+    assert [li.getLabel() for li in loaders[overlay.COMMENTS](None)[0]] == ['@TOP']
+
+
+def test_left_and_right_in_the_list_switch_tabs(monkeypatch):
+    """#1669: Left and Right go to the tab before or after, and no further than the first or last."""
+    loaders = {overlay.COMMENTS: lambda token: ([item('@a', kind='comment')], None),
+               overlay.RELATED: lambda token: ([item('Video', kind='video', video_id='b')], None)}
+    win, listing, props = window(monkeypatch, loaders)
+    win.onInit()
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.RELATED and labels(listing) == ['Video']
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.RELATED
+    win.onAction(Key(1))
+    assert props['tab'] == overlay.COMMENTS and labels(listing) == ['@a']
+    win.focus = overlay.TAB_BUTTONS[overlay.COMMENTS]  # on the tab buttons Kodi moves the focus itself
+    win.onAction(Key(2))
+    assert props['tab'] == overlay.COMMENTS
 
 
 def item(label, **properties):
@@ -188,6 +245,14 @@ def labels(listing):
 class Back:
     def getId(self):  # noqa: N802
         return 92
+
+
+@pytest.mark.parametrize('event', ['onPlayBackStopped', 'onPlayBackEnded', 'onPlayBackError'])
+def test_the_overlay_closes_when_playback_stops_or_ends(monkeypatch, event):
+    """#1669: with no video left to sit beside, the overlay goes."""
+    win, _, _ = window(monkeypatch, {})
+    getattr(win.watcher, event)()
+    assert win.closed and win.chosen is None
 
 
 def test_overlay_window_loads_each_tab_once_and_plays_a_picked_video(monkeypatch):
@@ -285,3 +350,120 @@ def test_the_keymap_follows_the_setting_and_kodi_reloads_it(monkeypatch):
     overlay.apply_keymap()
     assert not os.path.exists(path) and builtins == ['Action(reloadkeymaps)'] * 2
     assert kodi.setting_int(overlay.KEYMAP_SETTING) == 0
+
+
+def test_the_service_notes_a_live_stream_while_it_plays(monkeypatch):
+    overlay.expect('abcdefghijk', 'https://manifest.googlevideo.com/x.m3u8', live=True)
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', 'https://manifest.googlevideo.com/x.m3u8')
+    player = overlay.NowPlaying()
+    player.onAVStarted()
+    assert overlay.playing_live()
+    player.onPlayBackEnded()
+    assert not overlay.playing_live() and not overlay.playing_video()
+
+
+def playing_live_stream():
+    window = xbmcgui.Window(10000)
+    window.setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
+    window.setProperty(overlay.LIVE_PROPERTY, '1')
+
+
+def test_a_live_stream_playing_has_a_chat_tab_and_a_route_to_it(monkeypatch):
+    playing_live_stream()
+    (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    assert tab == overlay.CHAT and overlay.CHAT in loaders
+
+
+def test_other_videos_have_no_chat_tab(monkeypatch):
+    xbmcgui.Window(10000).setProperty(overlay.VIDEO_PROPERTY, 'abcdefghijk')
+    (tab, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')  # not live: comments instead
+    assert tab == overlay.COMMENTS and overlay.CHAT not in loaders
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/comments', '?v=bbbbbbbbbbb')  # not the one playing
+    assert overlay.CHAT not in loaders
+
+
+def test_the_chat_loader_reads_the_first_token_then_messages(monkeypatch):
+    from test_livechat import reply, text_message, watch_page_with_chat
+    asked = []
+    monkeypatch.setattr(router.InnerTube, 'live_chat_page', lambda self, v: asked.append(v) or watch_page_with_chat())
+    monkeypatch.setattr(router.InnerTube, 'live_chat', lambda self, token: asked.append(token) or reply(
+        [text_message('@a', [{'text': 'hello'}])], 'NEXT', 5000))
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    items, token, wait = loaders[overlay.CHAT](None)
+    assert [(li.getLabel(), li.getProperty('text'), li.getProperty('kind')) for li in items] == [
+        ('@a', 'hello', 'chat')]
+    assert (token, wait) == ('NEXT', 5.0) and asked == ['abcdefghijk', 'FIRST']
+    loaders[overlay.CHAT]('NEXT')
+    assert asked[-1] == 'NEXT'
+
+
+def test_a_stream_without_chat_lists_youtubes_reason(monkeypatch):
+    page = {'conversationBar': {'conversationBarRenderer': {'availabilityMessage': {'messageRenderer': {
+        'text': {'simpleText': 'Chat is disabled for this live stream.'}}}}}}
+    monkeypatch.setattr(router.InnerTube, 'live_chat_page', lambda self, v: page)
+    playing_live_stream()
+    (_, loaders), _ = open_overlay(monkeypatch, 'overlay/chat')
+    [notice], token, wait = loaders[overlay.CHAT](None)
+    assert notice.getProperty('kind') == 'notice' and notice.getProperty('text') == page[
+        'conversationBar']['conversationBarRenderer']['availabilityMessage']['messageRenderer']['text']['simpleText']
+    assert token is None and wait == 0
+
+
+def chat_window(monkeypatch, reads):
+    """An overlay on its Live chat tab whose feed reads synchronously: each of `reads` is one read's messages."""
+    feed = iter(reads)
+
+    def load(token):
+        messages = next(feed, [])
+        return [item(text, kind='chat', text=text) for text in messages], 'T', 1
+
+    monkeypatch.setattr(overlay.ChatFeed, 'start', lambda self: self.read())
+    win, _, props = window(monkeypatch, {overlay.COMMENTS: lambda token: ([], None), overlay.CHAT: load},
+                           tab=overlay.CHAT)
+    chat_list = FakeList()
+    monkeypatch.setattr(win, 'getControl', lambda control_id: chat_list, raising=False)
+    return win, chat_list, props
+
+
+def test_the_chat_tab_lists_messages_and_follows_new_ones(monkeypatch):
+    win, chat_list, props = chat_window(monkeypatch, [['one', 'two']])
+    win.onInit()
+    assert props['has_chat'] == '1' and props['tab'] == overlay.CHAT
+    assert labels(chat_list) == ['one', 'two'] and chat_list.selected == 1 and win.focus == overlay.CHAT_LIST
+    win._add_chat([item('three', kind='chat')])
+    assert labels(chat_list) == ['one', 'two', 'three'] and chat_list.selected == 2  # on the last: it follows
+
+
+def test_the_chat_stays_on_an_older_message_and_keeps_the_newest(monkeypatch):
+    monkeypatch.setattr(overlay, 'CHAT_KEEP', 3)
+    win, chat_list, _ = chat_window(monkeypatch, [['one', 'two', 'three']])
+    win.onInit()
+    chat_list.selected = 1  # reading 'two'
+    win._add_chat([item('four', kind='chat')])
+    assert labels(chat_list) == ['two', 'three', 'four'] and chat_list.selected == 0  # still on 'two'
+
+
+def test_the_chat_feed_stops_with_the_overlay(monkeypatch):
+    win, _, _ = chat_window(monkeypatch, [['one']])
+    win.onInit()
+    win.stop_chat()
+    assert win.chat.done.is_set()
+
+
+def test_the_chat_feed_ends_with_the_chat_and_retries_a_failed_read(monkeypatch):
+    from resources.lib.youtube.innertube import InnerTubeError
+    added, waits = [], []
+    answers = iter([InnerTubeError('busy'), ([item('one')], 'T', 2), ([], None, 0)])
+
+    def load(token):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    feed = overlay.ChatFeed(load, added.extend)
+    monkeypatch.setattr(feed.done, 'wait', waits.append)
+    feed.run()
+    assert [li.getLabel() for li in added] == ['one'] and waits == [overlay.CHAT_RETRY, 2]

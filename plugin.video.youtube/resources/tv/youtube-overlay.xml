@@ -6,8 +6,11 @@
          comment: Label = author, Label2 = likes, age and replies, Property(text) = the comment
          video:   Label = title, Label2 = channel and length, Art(thumb), Property(video_id)
          more:    Label = Show more; choosing it adds the next page
-       buttons 101 and 102: the Comments and Related videos tabs
-       Window.Property(tab): comments or related
+       buttons 101, 102 and 104: the Comments, Related videos and Live chat tabs (104 with
+         Window.Property(has_chat)); control 51: the live chat list (kind chat: Label = author, Property(text));
+       button 103: the comments' order, labelled
+         Window.Property(order), shown with Window.Property(can_order)
+       Window.Property(tab): comments, related or chat
        Window.Property(heading): set while a comment's replies are listed (Back goes back to the comments)
        Window.Property(busy): loading; Window.Property(empty): nothing to list
      Home's Window.Property(plugin.video.youtube.video_id) names the add-on's video while it plays. -->
@@ -87,9 +90,11 @@
             <height>60</height>
             <orientation>horizontal</orientation>
             <itemgap>20</itemgap>
+            <ondown condition="Control.IsVisible(103)">103</ondown>
+            <ondown condition="String.IsEqual(Window.Property(tab),chat)">51</ondown>
             <ondown>50</ondown>
             <control type="button" id="101">
-                <width>220</width>
+                <width>180</width>
                 <height>56</height>
                 <font>@font:tab@</font>
                 <align>center</align>
@@ -100,7 +105,7 @@
                 <textcolor>FFFFFFFF</textcolor>
             </control>
             <control type="button" id="102">
-                <width>300</width>
+                <width>250</width>
                 <height>56</height>
                 <font>@font:tab@</font>
                 <align>center</align>
@@ -110,22 +115,42 @@
                 <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
                 <textcolor>FFFFFFFF</textcolor>
             </control>
+            <control type="button" id="104">
+                <width>170</width>
+                <height>56</height>
+                <font>@font:tab@</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <label>$ADDON[plugin.video.youtube 30375]</label>
+                <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
+                <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
+                <textcolor>FFFFFFFF</textcolor>
+                <visible>!String.IsEmpty(Window.Property(has_chat))</visible>
+            </control>
         </control>
         <control type="image">
             <left>1250</left>
             <top>100</top>
-            <width>220</width>
+            <width>180</width>
             <height>4</height>
             <texture colordiffuse="FFE62117">@media@/white.png</texture>
             <visible>String.IsEqual(Window.Property(tab),comments)</visible>
         </control>
         <control type="image">
-            <left>1490</left>
+            <left>1450</left>
             <top>100</top>
-            <width>300</width>
+            <width>250</width>
             <height>4</height>
             <texture colordiffuse="FFE62117">@media@/white.png</texture>
             <visible>String.IsEqual(Window.Property(tab),related)</visible>
+        </control>
+        <control type="image">
+            <left>1720</left>
+            <top>100</top>
+            <width>170</width>
+            <height>4</height>
+            <texture colordiffuse="FFE62117">@media@/white.png</texture>
+            <visible>String.IsEqual(Window.Property(tab),chat)</visible>
         </control>
         <control type="label">
             <left>1250</left>
@@ -136,6 +161,23 @@
             <textcolor>FFA0A6B0</textcolor>
             <label>$INFO[Window.Property(heading)]</label>
         </control>
+        <!-- the comments' order: Window.Property(order) names the one it switches to -->
+        <control type="button" id="103">
+            <left>1650</left>
+            <top>108</top>
+            <width>240</width>
+            <height>40</height>
+            <font>@font:item_meta@</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <label>$INFO[Window.Property(order)]</label>
+            <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
+            <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
+            <textcolor>FFFFFFFF</textcolor>
+            <onup>101</onup>
+            <ondown>50</ondown>
+            <visible>String.IsEqual(Window.Property(tab),comments) + String.IsEmpty(Window.Property(heading)) + !String.IsEmpty(Window.Property(can_order))</visible>
+        </control>
         <control type="label">
             <left>1250</left>
             <top>160</top>
@@ -143,8 +185,8 @@
             <height>60</height>
             <font>@font:item_title@</font>
             <textcolor>FFA0A6B0</textcolor>
-            <label>$LOCALIZE[20200]</label>
-            <visible>!String.IsEmpty(Window.Property(busy)) + Integer.IsEqual(Container(50).NumItems,0)</visible>
+            <label>$ADDON[plugin.video.youtube 30373]</label>
+            <visible>!String.IsEmpty(Window.Property(busy)) + [[String.IsEqual(Window.Property(tab),chat) + Integer.IsEqual(Container(51).NumItems,0)] | [!String.IsEqual(Window.Property(tab),chat) + Integer.IsEqual(Container(50).NumItems,0)]]</visible>
         </control>
         <control type="label">
             <left>1250</left>
@@ -161,12 +203,15 @@
             <top>150</top>
             <width>640</width>
             <height>930</height>
+            <onup condition="Control.IsVisible(103)">103</onup>
             <onup>101</onup>
             <scrolltime>200</scrolltime>
+            <visible>!String.IsEqual(Window.Property(tab),chat)</visible>
             <itemlayout height="200">
                 @include:comment_unfocused@
                 @include:video_unfocused@
                 @include:more_unfocused@
+                @include:divider@
             </itemlayout>
             <focusedlayout height="200">
                 <control type="image">
@@ -184,9 +229,70 @@
                 @include:comment_focused@
                 @include:video_focused@
                 @include:more_focused@
+                @include:divider@
+            </focusedlayout>
+        </control>
+        <!-- a live stream's chat: one short row per message, newest at the bottom -->
+        <control type="list" id="51">
+            <left>1250</left>
+            <top>120</top>
+            <width>640</width>
+            <height>960</height>
+            <onup>104</onup>
+            <scrolltime>150</scrolltime>
+            <visible>String.IsEqual(Window.Property(tab),chat)</visible>
+            <itemlayout height="120">
+                @include:chat_row@
+            </itemlayout>
+            <focusedlayout height="120">
+                <control type="image">
+                    <width>640</width>
+                    <height>120</height>
+                    <texture colordiffuse="FF262E40">@media@/white.png</texture>
+                    <visible>Control.HasFocus(51)</visible>
+                </control>
+                @include:chat_row@
             </focusedlayout>
         </control>
     </controls>
+    <include name="chat_row">
+                <control type="label">
+                    <left>14</left>
+                    <top>6</top>
+                    <width>612</width>
+                    <height>32</height>
+                    <font>@font:item_meta@</font>
+                    <textcolor>FF9FB4D8</textcolor>
+                    <label>$INFO[ListItem.Label]</label>
+                </control>
+                <control type="textbox">
+                    <left>14</left>
+                    <top>38</top>
+                    <width>612</width>
+                    <height>76</height>
+                    <font>@font:item_meta@</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>$INFO[ListItem.Property(text)]</label>
+                </control>
+                <control type="image">
+                    <left>14</left>
+                    <top>118</top>
+                    <width>612</width>
+                    <height>2</height>
+                    <texture colordiffuse="20FFFFFF">@media@/white.png</texture>
+                </control>
+    </include>
+    <!-- A line under every row. Kodi gives a list's rows one height, so a one-line comment's row has room left
+         below it where a three-line one has none; the line keeps the rows reading as even. -->
+    <include name="divider">
+                <control type="image">
+                    <left>10</left>
+                    <top>198</top>
+                    <width>620</width>
+                    <height>2</height>
+                    <texture colordiffuse="30FFFFFF">@media@/white.png</texture>
+                </control>
+    </include>
     <include name="comment_unfocused">
                 <control type="label">
                     <left>10</left>

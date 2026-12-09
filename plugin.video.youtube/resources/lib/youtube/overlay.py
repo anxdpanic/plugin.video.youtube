@@ -17,12 +17,14 @@ Its layout is the template resources/tv/youtube-overlay.xml, made for the curren
 before it opens. A skin can lay it out its own way with a youtube-overlay.xml of its own."""
 import json
 import os
+import threading
 
 import xbmc
 import xbmcgui
 import xbmcvfs
 
-from . import kodi
+from . import http, kodi
+from .innertube import InnerTubeError
 
 XML = 'youtube-overlay.xml'
 TEMPLATE = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', XML)
@@ -38,10 +40,17 @@ ROLES = {
 }
 VIDEO_PROPERTY = 'plugin.video.youtube.video_id'
 PENDING_PROPERTY = 'youtube.overlay_pending'
-COMMENTS, RELATED, REPLIES = 'comments', 'related', 'replies'
-TAB_BUTTONS = {COMMENTS: 101, RELATED: 102}
+LIVE_PROPERTY = 'plugin.video.youtube.live'
+COMMENTS, RELATED, REPLIES, CHAT = 'comments', 'related', 'replies', 'chat'
+NEWEST_COMMENTS = 'comments_newest'  # the comments, newest first: the order button's other order
+TAB_BUTTONS = {COMMENTS: 101, RELATED: 102, CHAT: 104}
+ORDER_BUTTON = 103
 LIST = 50
+CHAT_LIST = 51  # a live stream's chat: shorter rows than the other lists'
+CHAT_KEEP = 200  # messages the chat list holds; older ones go
+CHAT_RETRY = 10  # seconds before a chat read that failed is tried again
 CLOSE_ACTIONS = (9, 10, 92)  # parent dir, previous menu, back
+TAB_STEPS = {1: -1, 2: 1}  # Left and Right in the list: the tab before or after
 # The overlay_button setting: which remote button opens the overlay in full screen video.
 KEYMAP_SETTING = 'overlay_button'
 KEYMAP_FILE = 'special://profile/keymaps/plugin.video.youtube.overlay.xml'
@@ -61,13 +70,25 @@ def playing_video():
     return xbmcgui.Window(10000).getProperty(VIDEO_PROPERTY)
 
 
-def expect(video_id, path):
+def playing_live():
+    """Whether the add-on's video playing now is a live stream (it then has a Live chat tab)."""
+    return bool(xbmcgui.Window(10000).getProperty(LIVE_PROPERTY))
+
+
+def expect(video_id, path, live=False):
     """From the plugin, as it hands Kodi a video's streams: name the video once it plays from `path`."""
-    xbmcgui.Window(10000).setProperty(PENDING_PROPERTY, json.dumps({'v': video_id, 'path': path}))
+    xbmcgui.Window(10000).setProperty(PENDING_PROPERTY, json.dumps({'v': video_id, 'path': path, 'live': live}))
+
+
+def _forget_playing():
+    window = xbmcgui.Window(10000)
+    window.clearProperty(VIDEO_PROPERTY)
+    window.clearProperty(LIVE_PROPERTY)
 
 
 class NowPlaying(xbmc.Player):
-    """Lives in the service; keeps VIDEO_PROPERTY naming the add-on's video while it plays."""
+    """Lives in the service; keeps VIDEO_PROPERTY naming the add-on's video while it plays, and LIVE_PROPERTY set
+    while that is a live stream."""
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         window = xbmcgui.Window(10000)
@@ -80,17 +101,18 @@ class NowPlaying(xbmc.Player):
         if wanted and (wanted['path'] == playing or wanted['v'] in playing):
             window.clearProperty(PENDING_PROPERTY)
             window.setProperty(VIDEO_PROPERTY, wanted['v'])
+            window.setProperty(LIVE_PROPERTY, '1' if wanted.get('live') else '')
         else:
-            window.clearProperty(VIDEO_PROPERTY)  # something else plays
+            _forget_playing()  # something else plays
 
     def onPlayBackStopped(self):  # noqa: N802
-        xbmcgui.Window(10000).clearProperty(VIDEO_PROPERTY)
+        _forget_playing()
 
     def onPlayBackEnded(self):  # noqa: N802
-        xbmcgui.Window(10000).clearProperty(VIDEO_PROPERTY)
+        _forget_playing()
 
     def onPlayBackError(self):  # noqa: N802
-        xbmcgui.Window(10000).clearProperty(VIDEO_PROPERTY)
+        _forget_playing()
 
 
 def more_item():
@@ -123,31 +145,143 @@ class View:
         return self.items + ([more_item()] if self.token else [])
 
 
+class PlaybackEnd(xbmc.Player):
+    """Calls `ended` when playback stops, ends or fails: the overlay then has no video left to sit beside."""
+
+    def __init__(self, ended):
+        xbmc.Player.__init__(self)
+        self.ended = ended
+
+    def onPlayBackStopped(self):  # noqa: N802 (Kodi API)
+        self.ended()
+
+    def onPlayBackEnded(self):  # noqa: N802
+        self.ended()
+
+    def onPlayBackError(self):  # noqa: N802
+        self.ended()
+
+
+class ChatFeed(threading.Thread):
+    """Reads a live stream's chat until stopped or it ends: `load(token)` returns (ListItems, the token for the next
+    read or None, seconds to wait for it), the first read without a token; `add(items)` gets each read's."""
+
+    def __init__(self, load, add):
+        threading.Thread.__init__(self, name='youtube-live-chat', daemon=True)
+        self.load = load
+        self.add = add
+        self.token = None
+        self.done = threading.Event()
+
+    def read(self):
+        """One read; the seconds to wait for the next, 0 when the chat has ended."""
+        items, self.token, wait = self.load(self.token)
+        self.add(items)
+        return wait if self.token else 0
+
+    def run(self):
+        while not self.done.is_set():
+            try:
+                wait = self.read()
+            except (InnerTubeError, http.HTTPError) as exc:
+                kodi.log('live chat: %s' % exc)
+                wait = CHAT_RETRY  # a read that failed is tried again
+            if not wait:
+                break
+            self.done.wait(wait)
+
+    def stop(self):
+        self.done.set()
+
+
 class OverlayWindow(xbmcgui.WindowXML):
-    """The overlay. `loaders` maps COMMENTS, RELATED and REPLIES to View loaders: a comment's replies take its
-    replies_token as their first token. Items say what they are in the property kind (comment, video, more); a
-    comment carries author and text, and replies_token when it has replies; a video carries video_id. After it
-    closes, `chosen` is the video picked, or None."""
+    """The overlay. `loaders` maps COMMENTS, RELATED and REPLIES to View loaders, NEWEST_COMMENTS for the comments
+    newest first when that order can be chosen, and CHAT for a live stream's chat (see ChatFeed): a comment's
+    replies take its replies_token as their first token. Items say what they are in the property kind (comment,
+    video, more, chat, notice); a comment carries author and text, and replies_token when it has replies; a video
+    carries video_id; a chat message author and text. After it closes, `chosen` is the video picked, or None."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args)
         self.loaders = kwargs['loaders']
         self.tab = kwargs['tab']
-        self.roots = {}  # tab -> its View, loaded once
+        self.roots = {}  # loader key -> its View, loaded once
         self.views = []  # the tab's View, then a comment's replies while they are listed
+        self.newest = False  # the comments newest first rather than top first (see ORDER_BUTTON)
         self.chosen = None
+        self.watcher = PlaybackEnd(lambda: self.close())  # closes it when playback stops or ends
+        self.chat = None  # the ChatFeed, once the Live chat tab was shown
+        self.chat_items = []  # the newest CHAT_KEEP messages
+        self.chat_lock = threading.Lock()
 
     def onInit(self):  # noqa: N802 (Kodi API)
+        self.setProperty('can_order', '1' if NEWEST_COMMENTS in self.loaders else '')
+        self.setProperty('has_chat', '1' if CHAT in self.loaders else '')
         self.show_tab(self.tab)
 
     def show_tab(self, tab):
         self.tab = tab
         self.setProperty('tab', tab)
-        if tab not in self.roots:
-            self.roots[tab] = View(self.loaders[tab])
-            self._loading(self.roots[tab].first_page)
-        self.views = [self.roots[tab]]
+        if tab == CHAT:
+            return self._show_chat()
+        self._show_order()
+        key = self._root_key()
+        if key not in self.roots:
+            self.roots[key] = View(self.loaders[key])
+            self._loading(self.roots[key].first_page)
+        self.views = [self.roots[key]]
         self.show_view()
+        return None
+
+    def _show_chat(self):
+        """The Live chat tab: the messages so far, newest at the bottom, and more as they come (see _add_chat)."""
+        self.setProperty('heading', '')
+        with self.chat_lock:
+            self._list_chat(len(self.chat_items) - 1)
+        if self.chat is None:
+            self.setProperty('busy', '1')
+            self.chat = ChatFeed(self.loaders[CHAT], self._add_chat)
+            self.chat.start()
+
+    def _list_chat(self, selected):
+        """List the chat's messages on `selected` (holding the chat lock)."""
+        listing = self.getControl(CHAT_LIST)
+        listing.reset()
+        listing.addItems(self.chat_items)
+        self.setProperty('empty', '' if self.chat_items else '1')
+        if self.chat_items:
+            listing.selectItem(max(0, min(selected, len(self.chat_items) - 1)))
+            self.setFocusId(CHAT_LIST)
+        else:
+            self.setFocusId(TAB_BUTTONS[CHAT])
+
+    def _add_chat(self, items):
+        """From the ChatFeed: a read's messages. The list follows them while it's on its last message; otherwise
+        it stays on the one it's on (fewer when the oldest go)."""
+        with self.chat_lock:
+            self.clearProperty('busy')
+            if not items and self.chat_items:
+                return
+            before = len(self.chat_items)
+            self.chat_items = (self.chat_items + items)[-CHAT_KEEP:]
+            if self.tab != CHAT:
+                return
+            dropped = before + len(items) - len(self.chat_items)
+            position = self.getControl(CHAT_LIST).getSelectedPosition()
+            following = not before or position >= before - 1
+            self._list_chat(len(self.chat_items) - 1 if following else position - dropped)
+
+    def stop_chat(self):
+        if self.chat:
+            self.chat.stop()
+
+    def _root_key(self):
+        """The loader for the tab shown: the comments' newest first ones when that order is chosen."""
+        return NEWEST_COMMENTS if self.tab == COMMENTS and self.newest else self.tab
+
+    def _show_order(self):
+        """The order button's label: the order it switches to."""
+        self.setProperty('order', kodi.string(30312 if self.newest else 30313))
 
     def show_view(self):
         """List the current view's items, back on the one it was left on."""
@@ -174,12 +308,19 @@ class OverlayWindow(xbmcgui.WindowXML):
         for tab, button in TAB_BUTTONS.items():
             if control_id == button:
                 return self.show_tab(tab)
+        if control_id == ORDER_BUTTON:
+            self.newest = not self.newest
+            return self.show_tab(COMMENTS)
         if control_id == LIST:
             listing = self.getControl(LIST)
             item = listing.getSelectedItem()
             if item:
                 self.views[-1].position = listing.getSelectedPosition()
                 self._choose(item)
+        if control_id == CHAT_LIST:
+            item = self.getControl(CHAT_LIST).getSelectedItem()
+            if item and item.getProperty('kind') == 'chat':
+                xbmcgui.Dialog().textviewer(item.getLabel(), item.getProperty('text'))
         return None
 
     def _choose(self, item):
@@ -204,8 +345,24 @@ class OverlayWindow(xbmcgui.WindowXML):
         self.show_view()
 
     def onAction(self, action):  # noqa: N802 (Kodi API)
-        if action.getId() not in CLOSE_ACTIONS:
-            return
+        action_id = action.getId()
+        if action_id in TAB_STEPS and self.getFocusId() in (LIST, CHAT_LIST):
+            self._step_tab(TAB_STEPS[action_id])
+        elif action_id in CLOSE_ACTIONS:
+            self._back()
+
+    def tabs(self):
+        """The tabs this overlay has, in order."""
+        return [tab for tab in TAB_BUTTONS if tab in self.loaders]
+
+    def _step_tab(self, step):
+        """The tab before (-1) or after (1) the one shown; none past the first or last."""
+        tabs = self.tabs()
+        index = tabs.index(self.tab) + step
+        if 0 <= index < len(tabs):
+            self.show_tab(tabs[index])
+
+    def _back(self):
         if len(self.views) > 1:  # back from a comment's replies to the comments
             self.views.pop()
             self.show_view()
@@ -225,6 +382,7 @@ def show(loaders, tab):
     from_fullscreen = xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')
     window = OverlayWindow(XML, prepare(), 'Default', '1080i', loaders=loaders, tab=tab)
     window.doModal()
+    window.stop_chat()
     chosen = window.chosen
     del window
     if not chosen and from_fullscreen and xbmc.Player().isPlayingVideo():

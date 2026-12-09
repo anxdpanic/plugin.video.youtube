@@ -1245,3 +1245,15 @@ msgstr ""
 msgctxt "#30372"
 msgid "Offers only one subtitle track: the first in Kodi's language, else the first. It applies to every play."
 msgstr ""
+
+msgctxt "#30373"
+msgid "Loading…"
+msgstr ""
+
+msgctxt "#30374"
+msgid "There is no chat for this live stream"
+msgstr ""
+
+msgctxt "#30375"
+msgid "Live chat"
+msgstr ""
