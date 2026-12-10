@@ -52,7 +52,7 @@ def test_menu_customisation_order_hidden_pinned_and_shorts(monkeypatch):
     plugin._save_state({'menu': {'order': ['FEtopics', 'search'], 'hidden': ['search'],
                                  'pinned': [{'id': 'UCpinned', 'title': 'Pinned', 'thumb': ''}]}})
     entries, channels = plugin.menu_entries()
-    assert [e['id'] for e in entries] == ['FEtopics', 'shorts', 'local_subscriptions', 'UCpinned']
+    assert [e['id'] for e in entries] == ['FEtopics', 'shorts', 'local_subscriptions', 'favourites', 'UCpinned']
     assert [c['id'] for c in channels] == ['UCgrian']
     xbmcaddon.SETTINGS['hide_shorts'] = True
     entries, _ = plugin.menu_entries()
@@ -1154,6 +1154,7 @@ def test_every_switchable_menu_entry_has_a_setting_option():
     keys = {key for key, _ in router._video_menu_entries(menu_item(), 'abcdefghijk', 'UCc', signed_in=True,
                                                          subscribed=set(), local=set())}
     keys |= {key for key, _ in router._video_menu_entries(menu_item(live=True), 'abcdefghijk', None)}
+    keys.add('favourite')  # added by _video_menu, given the favourites (see favourite_entry)
     assert keys - {None} == set(router.MENU_ENTRIES)
 
 

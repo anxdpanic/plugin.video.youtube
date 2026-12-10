@@ -1257,3 +1257,35 @@ msgstr ""
 msgctxt "#30375"
 msgid "Live chat"
 msgstr ""
+
+msgctxt "#30376"
+msgid "Add to favourites"
+msgstr ""
+
+msgctxt "#30377"
+msgid "Remove from favourites"
+msgstr ""
+
+msgctxt "#30378"
+msgid "Favourites"
+msgstr ""
+
+msgctxt "#30379"
+msgid "No favourites yet. Add channels, playlists and videos from their menus."
+msgstr ""
+
+msgctxt "#30380"
+msgid "%s added to favourites"
+msgstr ""
+
+msgctxt "#30381"
+msgid "Add to or remove from favourites"
+msgstr ""
+
+msgctxt "#30382"
+msgid "Playlists"
+msgstr ""
+
+msgctxt "#30383"
+msgid "Videos"
+msgstr ""

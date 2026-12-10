@@ -405,6 +405,28 @@ def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
                         'PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
 
 
+def test_window_lists_favourites_by_kind_and_keeps_and_removes_them(monkeypatch):
+    from resources.lib.youtube import favourites, router
+    from resources.lib.youtube.tv import window
+
+    win = window.TVWindow()
+    assert [row.items[0]['title'] for row in win._favourite_rows()] == ['str30379']  # none yet: how to add some
+    refreshed = []
+    monkeypatch.setattr(win, '_refresh_screen', lambda: refreshed.append(1))
+    tile = dict(video('aaaaaaaaaaa'), channel='Chan')
+    label, add = win._favourite_choice(router.favourite_of(tile))
+    assert label == 'str30376'
+    add()
+    favourites.add({'kind': 'channel', 'id': 'UCc', 'title': 'Chan'})
+    rows = win._favourite_rows()
+    assert [(row.title, row.avatars, [i['kind'] for i in row.items]) for row in rows] == [
+        ('str30134', True, ['channel']), ('str30383', False, ['video'])]
+    label, remove = win._favourite_choice(router.favourite_of(tile))
+    assert label == 'str30377'
+    remove()
+    assert ('video', 'aaaaaaaaaaa') not in favourites.kept_keys() and refreshed == [1]
+
+
 def test_window_menus_know_a_videos_channel_from_its_tile_or_watch_page(monkeypatch):
     from resources.lib.youtube.tv import window
 

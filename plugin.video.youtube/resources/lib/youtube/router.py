@@ -19,6 +19,7 @@ from . import (
     describe,
     descriptions,
     external,
+    favourites,
     history,
     hls,
     http,
@@ -55,7 +56,7 @@ HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 # entries (Queue item, Play next, Information, Mark as watched) aren't the add-on's to leave out.
 MENU_SETTING = 'menu_hidden'
 MENU_ENTRIES = ('quality', 'play_mode', 'from_start', 'channel', 'related', 'comments', 'chapters', 'rate',
-                'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription')
+                'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription', 'favourite')
 # External players' settings: offer one video stream, audio stream or caption track, as players that read every
 # stream offered before they start (MPV) take 15-40 seconds over a whole manifest.
 SINGLE_VIDEO, SINGLE_AUDIO, SINGLE_SUBTITLE = 'single_video', 'single_audio', 'single_subtitle'
@@ -289,11 +290,21 @@ def _related_batch(page):
     return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
-def _folder_menu(item, subscribed=None, local=None, own_channel=None):
+def _folder_menu(item, subscribed=None, local=None, own_channel=None, favourite_keys=None):
     """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids, and
     adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all for
     playlists, and Remove from library for a playlist saved from another channel than `own_channel`, the
-    account's (see own_channel)."""
+    account's (see own_channel); then, with `favourite_keys` (favourites.kept_keys()), adding a channel or
+    playlist to the favourites or removing it."""
+    menu = _folder_menu_entries(item, subscribed, local, own_channel)
+    entry = favourite_of(item) if favourite_keys is not None else None
+    if entry:
+        menu.append(favourite_entry(entry, (entry['kind'], entry['id']) in favourite_keys))
+    return menu
+
+
+def _folder_menu_entries(item, subscribed=None, local=None, own_channel=None):
+    """_folder_menu's entries but the favourites one."""
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     menu = []
@@ -585,11 +596,15 @@ def _other_mode_entry(video_id):
 
 
 def _video_menu(item, video_id, channel_id, signed_in=False, in_watch_later=False, subscribed=None,
-                local=None, external_player=False, kodi_player=False, hidden=frozenset()):
-    """A video's context menu (see _video_menu_entries), without the entries `hidden` names (MENU_ENTRIES keys,
-    as hidden_menu_entries reads them from the menu_hidden setting)."""
+                local=None, external_player=False, kodi_player=False, hidden=frozenset(), favourite_keys=None):
+    """A video's context menu (see _video_menu_entries) and, with `favourite_keys` (favourites.kept_keys()), adding it
+    to the favourites or removing it, without the entries `hidden` names (MENU_ENTRIES keys, as
+    hidden_menu_entries reads them from the menu_hidden setting)."""
     entries = _video_menu_entries(item, video_id, channel_id, signed_in, in_watch_later, subscribed, local,
                                   external_player, kodi_player)
+    if favourite_keys is not None:
+        entries.append(('favourite', favourite_entry(favourite_of(item, channel_id),
+                                                     ('video', video_id) in favourite_keys)))
     return [entry for key, entry in entries if key not in hidden]
 
 
@@ -774,6 +789,35 @@ def subscription_entry(channel_id, name, subscribed):
     return kodi.string(30266), 'RunPlugin(%s)' % url_for('subscribe', id=channel_id, name=name)
 
 
+def favourite_of(item, channel_id=None):
+    """A listed channel, playlist or video as a favourite (see favourites), or None for anything else. A video's
+    channel is `channel_id` when given (one its watch page named)."""
+    target = item['target'] or {}
+    browse_id = target.get('browse_id') or ''
+    if item['kind'] == 'video':
+        entry = {'kind': 'video', 'id': video_id_of(item), 'channel': item['channel'],
+                 'channel_id': channel_id or item.get('channel_id')}
+    elif item['kind'] == 'channel' or browse_id.startswith('UC'):
+        entry = {'kind': 'channel', 'id': browse_id if browse_id.startswith('UC') else item.get('id')}
+    elif item['kind'] == 'playlist':
+        entry = {'kind': 'playlist', 'id': _playlist_id_of(item), 'channel': item['channel'],
+                 'channel_id': item.get('channel_id')}
+    else:
+        return None
+    if not entry['id']:
+        return None
+    return dict(entry, title=item['title'], thumb=item.get('thumb') or '')
+
+
+def favourite_entry(entry, listed):
+    """'Add to favourites', or 'Remove from favourites' for one kept already."""
+    if listed:
+        return kodi.string(30377), 'RunPlugin(%s)' % url_for('favourites/remove', kind=entry['kind'], id=entry['id'])
+    return kodi.string(30376), 'RunPlugin(%s)' % url_for(
+        'favourites/add', kind=entry['kind'], id=entry['id'], title=entry['title'], thumb=entry['thumb'] or None,
+        channel=entry.get('channel') or None, cid=entry.get('channel_id') or None)
+
+
 def local_subscription_entry(channel_id, name, listed):
     """'Add to local subscriptions', or 'Remove from local subscriptions' for a channel already there."""
     if listed:
@@ -914,6 +958,9 @@ ROUTES = {
     'local/import': 'local_import',
     'local/add': 'local_add',
     'local/remove': 'local_remove',
+    'favourites': 'favourites_list',
+    'favourites/add': 'favourites_add',
+    'favourites/remove': 'favourites_remove',
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
@@ -945,6 +992,7 @@ class Plugin(pages.Pages):
         self.subscriptions = None  # the account's channel ids, read when first needed (see _subscribed)
         self.local_ids = None  # the local subscriptions' channel ids, read when first needed (see _local)
         self.hidden_menu = None  # the video menu entries the menu_hidden setting leaves out (see _hidden_menu)
+        self.favourite_keys = None  # the favourites' (kind, id), read when first needed (see _favourite_keys)
         self.external_player = None  # whether to offer an external player, found when first needed
         self.mode = None  # 'audio' or 'video' when a menu asked for that way (see play_as)
 
@@ -961,7 +1009,7 @@ class Plugin(pages.Pages):
                     'chapters': 'v', 'comments': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v',
                     'playlist/remove': 'sv', 'playlist/unsave': 'list', 'subscribe': 'id', 'local/add': 'id',
                     'local/remove': 'id', 'maintenance': 'what', 'channel/search': 'q', 'channel/search/new': 'id',
-                    'channel/of': 'v'}
+                    'channel/of': 'v', 'favourites/add': 'id', 'favourites/remove': 'id'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1057,6 +1105,9 @@ class Plugin(pages.Pages):
             default = 'DefaultFolder.png'
         elif target['type'] == 'local':
             url = url_for('local')
+            default = 'DefaultFolder.png'
+        elif target['type'] == 'favourites':
+            url = url_for('favourites')
             default = 'DefaultFolder.png'
         else:
             return
@@ -1566,7 +1617,8 @@ class Plugin(pages.Pages):
         li.setProperty('youtube.video_id', video_id)
         in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
-                           self._local(), self._external_player(), offers_kodi_player(), self._hidden_menu())
+                           self._local(), self._external_player(), offers_kodi_player(), self._hidden_menu(),
+                           self._favourite_keys())
         if channel_id and channel_search_in_menus():
             menu.append(channel_search_entry(channel_id, item['channel']))
         self._add(url_for('play', v=video_id, wl=1 if in_watch_later else None), li, False, menu)
@@ -1582,7 +1634,7 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local(), own))
+        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local(), own, self._favourite_keys()))
 
     def search(self):
         query = self.params.get('q')
@@ -1997,6 +2049,31 @@ class Plugin(pages.Pages):
         if self.local_ids is None:
             self.local_ids = localsubs.ids()
         return self.local_ids
+
+    def _favourite_keys(self):
+        """The favourites' (kind, id), read once per listing."""
+        if self.favourite_keys is None:
+            self.favourite_keys = favourites.kept_keys()
+        return self.favourite_keys
+
+    def favourites_list(self):
+        """The favourites: channels, then playlists, then videos, each newest first."""
+        found = [favourites.as_item(entry) for entry in favourites.by_kind(favourites.entries())]
+        rendered = self._render_items(found, browse_id=icons.FAVOURITES)
+        if not found:
+            self._notify(kodi.string(30379))
+        self._finish_listing(rendered or [{'kind': 'folder'}])
+
+    def favourites_add(self):
+        p = self.params
+        if favourites.add({'kind': p['kind'], 'id': p['id'], 'title': p.get('title') or p['id'],
+                           'thumb': p.get('thumb'), 'channel': p.get('channel'), 'channel_id': p.get('cid')}):
+            self._notify(kodi.formatted(30380, p.get('title') or p['id']))
+        xbmc.executebuiltin('Container.Refresh')
+
+    def favourites_remove(self):
+        if favourites.remove(self.params['kind'], self.params['id']):
+            xbmc.executebuiltin('Container.Refresh')
 
     def local_subscriptions(self):
         """Import at the top, then a folder per channel followed here, by name."""

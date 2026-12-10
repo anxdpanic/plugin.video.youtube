@@ -237,6 +237,7 @@
                             <option label="30277">save_to_playlist</option>
                             <option label="30364">subscribe</option>
                             <option label="30365">local_subscription</option>
+                            <option label="30381">favourite</option>
                         </options>
                         <allowempty>true</allowempty>
                         <delimiter>|</delimiter>

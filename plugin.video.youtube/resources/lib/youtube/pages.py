@@ -9,7 +9,7 @@ from .innertube import InnerTube, InnerTubeError
 PAGE_TTL = 600
 GUIDE_TTL = 3600
 # Pages that are about what was watched: watched videos stay on them even with hide_watched on.
-NO_WATCHED_FILTER = ('FEhistory', 'FElibrary', 'FEmy_youtube', 'FEplaylist_aggregation')
+NO_WATCHED_FILTER = ('FEhistory', 'FElibrary', 'FEmy_youtube', 'FEplaylist_aggregation', icons.FAVOURITES)
 # Pages whose untitled rows are one feed, newest first, cut into rows of three, with titled side rows
 # (Most relevant, Shorts) mixed in among them.
 FEEDS = ('FEsubscriptions',)
@@ -116,6 +116,12 @@ def local_subscriptions_entry():
             'channel': False}
 
 
+def favourites_entry():
+    """The main menu's Favourites, after Local subscriptions."""
+    return {'id': icons.FAVOURITES, 'title': kodi.string(30378), 'thumb': '', 'target': {'type': 'favourites'},
+            'channel': False}
+
+
 def list_batch(page):
     """A continuation page as one list: its items and the token that continues them."""
     shelves = continued_rows(page)
@@ -198,7 +204,7 @@ class Pages:
         """Sidebar entries after the user's customisation (order, hidden, pinned channels)."""
         state = self._state().get('menu', {})
         guide = self.guide()
-        entries = [e for e in guide if not e['channel']] + [local_subscriptions_entry()]
+        entries = [e for e in guide if not e['channel']] + [local_subscriptions_entry(), favourites_entry()]
         channels = [e for e in guide if e['channel']]
         for pin in state.get('pinned', []):
             if not any(e['id'] == pin['id'] for e in entries):
