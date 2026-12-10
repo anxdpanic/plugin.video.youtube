@@ -96,17 +96,17 @@ def test_import_of_a_file_with_nothing_new_says_so(monkeypatch, tmp_path, englis
     assert xbmcgui.NOTIFICATIONS[-1][1] == 'No new channels in that file'
 
 
-def test_the_list_has_import_first_then_each_channel_with_its_avatar(monkeypatch, english):
-    english(30284, 30291)
+def test_the_list_has_import_and_new_uploads_first_then_each_channel_with_its_avatar(monkeypatch, english):
+    english(30284, 30291, 30204)
     localsubs.add(localsubs.from_csv(CSV))
     art.Banners().remember(A, 'https://yt3/banner-a', 'https://yt3/avatar-a')
     run('local/').dispatch()
     labels = [li.label for _, li, _ in xbmcplugin.ITEMS]
-    assert labels == ['[B]Import subscriptions[/B]', 'Alpha, the channel', 'Zed']
+    assert labels == ['[B]Import subscriptions[/B]', '[B]New uploads[/B]', 'Alpha, the channel', 'Zed']
     urls = [url for url, _, _ in xbmcplugin.ITEMS]
-    assert urls[0] == router.url_for('local/import')
-    assert urls[2] == router.url_for('browse', id=A, title='Zed')
-    zed = xbmcplugin.ITEMS[2][1]
+    assert urls[0] == router.url_for('local/import') and urls[1] == router.url_for('local/feed')
+    assert urls[3] == router.url_for('browse', id=A, title='Zed')
+    zed = xbmcplugin.ITEMS[3][1]
     assert zed.art['thumb'] == 'https://yt3/avatar-a'
     assert ('Remove from local subscriptions',
             'RunPlugin(%s)' % router.url_for('local/remove', id=A, name='Zed')) in zed.context_menu
@@ -117,7 +117,7 @@ def test_with_the_service_the_list_leaves_avatars_to_be_looked_up_as_kodi_draws_
     xbmcgui.Window(10000).setProperty('youtube.port', '61152')
     localsubs.add(localsubs.from_csv(CSV))
     run('local/').dispatch()
-    assert [li.art['thumb'] for _, li, _ in xbmcplugin.ITEMS[1:]] == [
+    assert [li.art['thumb'] for _, li, _ in xbmcplugin.ITEMS[2:]] == [
         'http://127.0.0.1:61152/avatar/' + B, 'http://127.0.0.1:61152/avatar/' + A]
 
 
@@ -173,12 +173,13 @@ def test_an_avatar_remembered_without_one_is_looked_up_once():
     assert asked == [A]
 
 
-def test_tv_local_screen_has_import_then_channels_in_rows():
+def test_tv_local_screen_has_import_and_new_uploads_then_channels_in_rows():
     from resources.lib.youtube.tv import model, window
 
+    assert [i['target']['type'] for i in window.TVWindow()._local_rows()[0].items] == ['import_local']  # no channels
     for index in range(model.GRID_COLUMNS + 1):
         localsubs.add([{'id': 'UC%022d' % index, 'title': 'Channel %02d' % index}])
     rows = window.TVWindow()._local_rows()
-    assert [i['target']['type'] for i in rows[0].items] == ['import_local']
+    assert [i['target']['type'] for i in rows[0].items] == ['import_local', 'local_feed']
     assert [len(r.items) for r in rows[1:]] == [model.GRID_COLUMNS, 1]
     assert rows[1].avatars and rows[1].items[0]['target'] == {'type': 'browse', 'browse_id': 'UC%022d' % 0}
