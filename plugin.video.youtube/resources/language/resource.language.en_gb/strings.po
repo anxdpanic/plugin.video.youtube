@@ -1325,3 +1325,7 @@ msgstr ""
 msgctxt "#30386"
 msgid "Read %d of %d channels so far: the rest come in the background"
 msgstr ""
+
+msgctxt "#30393"
+msgid "Members-only videos can't be played in this add-on yet, even for members"
+msgstr ""

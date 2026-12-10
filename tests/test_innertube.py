@@ -135,6 +135,23 @@ def test_other_unplayable_reasons_are_not_bot_checks(api, monkeypatch):
     assert set(hosts) == {'https://www.youtube.com'}
 
 
+def test_members_only_videos_are_recognised_in_other_languages(api, monkeypatch):
+    members = {'playabilityStatus': {'status': 'UNPLAYABLE', 'reason': 'Rejoignez cette chaîne pour accéder à des '
+                                     'contenus réservés aux membres, comme cette vidéo.'}}
+    player_hosts(monkeypatch, *[members] * len(innertube.PLAYER_CLIENTS))
+    with pytest.raises(innertube.InnerTubeError) as err:
+        api.player('abcdefghijk')
+    assert err.value.members_only and not err.value.bot_check
+
+
+def test_other_unplayable_videos_are_not_members_only(api, monkeypatch):
+    private = {'playabilityStatus': {'status': 'UNPLAYABLE', 'reason': 'This video is private'}}
+    player_hosts(monkeypatch, *[private] * len(innertube.PLAYER_CLIENTS))
+    with pytest.raises(innertube.InnerTubeError) as err:
+        api.player('abcdefghijk')
+    assert not err.value.members_only
+
+
 def test_history_player_request_carries_the_tv_players_timestamp(api, monkeypatch):
     """YouTube refuses some accounts' TV player requests without it ("The page needs to be reloaded.")."""
     sent = []

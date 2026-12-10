@@ -1077,6 +1077,12 @@ def test_bot_check_gets_its_own_message():
     assert message == 'str30183'  # the stub's stand-in for the string that names the VPN
 
 
+def test_members_only_gets_its_own_message():
+    from resources.lib.youtube.innertube import InnerTubeError
+    message = router._player_error_message(InnerTubeError('Join this channel...', members_only=True))
+    assert message == 'str30393'
+
+
 def test_other_playability_reasons_are_shown_as_given():
     from resources.lib.youtube.innertube import InnerTubeError
     assert router._player_error_message(InnerTubeError('Video unavailable')) == 'Video unavailable'

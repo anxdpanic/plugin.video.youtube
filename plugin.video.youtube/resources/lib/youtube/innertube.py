@@ -105,17 +105,21 @@ VISITOR_TTL = 86400 * 3
 CPN_CHARS = string.ascii_letters + string.digits + '-_'
 RETRY_STATUSES = (0, 403, 429, 500, 502, 503, 504)
 RETRY_DELAY = 1.5
+# "Members" in the members-only reason: English, French, Spanish, Portuguese, Italian, German, Dutch, Polish.
+MEMBER_WORDS = ('member', 'membre', 'miembro', 'membro', 'membri', 'mitglied', 'leden', 'członk')
 
 
 class InnerTubeError(Exception):
     """status is the HTTP status (0 when YouTube couldn't be reached, None when not an HTTP failure).
-    bot_check is set when YouTube refused the streams with its "confirm you're not a bot" check."""
+    bot_check is set when YouTube refused the streams with its "confirm you're not a bot" check, members_only when
+    the video is for a channel's members."""
 
-    def __init__(self, message, status=None, blocked=False, bot_check=False):
+    def __init__(self, message, status=None, blocked=False, bot_check=False, members_only=False):
         Exception.__init__(self, message)
         self.status = status
         self.blocked = blocked
         self.bot_check = bot_check
+        self.members_only = members_only
 
 
 def _client_headers(client):
@@ -410,7 +414,8 @@ class InnerTube:
                 if resp:
                     return resp, client
         reason = unplayable_reason(status)
-        raise InnerTubeError(reason or 'unplayable', bot_check=_is_bot_check(status))
+        raise InnerTubeError(reason or 'unplayable', bot_check=_is_bot_check(status),
+                             members_only=_is_members_only(status))
 
     def _player_on(self, api, video_id, cpn, client):
         """One client's player request. (response, None) when it has streams Kodi can play, else
@@ -453,6 +458,16 @@ def _is_bot_check(status):
     """YouTube's "Sign in to confirm you're not a bot" refusal. Only recognised in languages where
     the reason says "bot" (English, German, ...); elsewhere the viewer just sees YouTube's reason."""
     return status.get('status') == 'LOGIN_REQUIRED' and 'bot' in (status.get('reason') or '').lower()
+
+
+def _is_members_only(status):
+    """A video for a channel's members ("Join this channel to get access to members-only content..."). Being a
+    member doesn't help: player requests go out signed out, the clients that give playable streams refuse the TV
+    sign-in, and the TV player, which takes it, only offers SABR streams Kodi can't play (probed 2026-12-10, #1668).
+    Nothing but the reason marks it, so it's recognised by its word for members in the languages below; elsewhere
+    the viewer sees YouTube's reason."""
+    reason = (status.get('reason') or '').lower()
+    return status.get('status') == 'UNPLAYABLE' and any(word in reason for word in MEMBER_WORDS)
 
 
 def new_cpn():
