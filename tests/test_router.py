@@ -8,7 +8,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
-from resources.lib.youtube import parser, router
+from resources.lib.youtube import pages, parser, router
 
 
 def run(path, query=''):
@@ -1628,6 +1628,46 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     monkeypatch.setattr(router.Plugin, '_signed_in', lambda self: False)
     run('browse', '?id=FElibrary').dispatch()
     assert not [u for u, _, _ in xbmcplugin.ITEMS if 'FEmy_videos' in u]
+
+
+def your_videos_pages(monkeypatch, uploads):
+    """Pages by id for Your videos: My videos empty, the Playlists page naming the account's channel through Watch
+    later, and that channel's page with a Videos row of `uploads` (none: no such row)."""
+    def shelf(items, endpoint=None, continuation=None):
+        return {'title': '', 'items': items, 'continuation': continuation, 'shorts': False, 'endpoint': endpoint}
+
+    watch_later = parser._item_base('playlist', 'Watch later', '', {'type': 'browse', 'browse_id': 'VLWL'})
+    watch_later.update(id='WL', channel_id='UCme')
+    channel_rows = [shelf([video('foryouxxxxx')])]
+    if uploads:
+        channel_rows.append(shelf([video(v) for v in uploads], {'type': 'browse', 'browse_id': 'UCme',
+                                                                 'params': pages.VIDEOS_ROW_PARAMS + 'cAI'}, 'MORE'))
+    by_id = {'FEmy_videos': {'header': None, 'tabs': [], 'continuation': None, 'shelves': [], 'message': 'Empty'},
+             'FEplaylist_aggregation': {'header': None, 'tabs': [], 'continuation': None,
+                                        'shelves': [shelf([watch_later])]},
+             'UCme': {'header': None, 'tabs': [], 'continuation': None, 'shelves': channel_rows}}
+    xbmcaddon.SETTINGS['pages_per_listing'] = 1
+    monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: desc)
+    monkeypatch.setattr(parser, 'parse_page', lambda desc: by_id[desc['id']])
+
+
+def test_your_videos_lists_the_accounts_channel_uploads_when_my_videos_is_empty(monkeypatch):
+    """#1666: YouTube's TV client answers My videos with "Videos you upload to YouTube will appear here" even for
+    an account with uploads; the account's own channel lists them."""
+    your_videos_pages(monkeypatch, ['upload1xxxx', 'upload2xxxx'])
+    run('browse', '?id=FEmy_videos').dispatch()
+    listed = [url for url, _, _ in xbmcplugin.ITEMS]
+    assert [u.split('v=')[1] for u in listed if '/play/' in u] == ['upload1xxxx', 'upload2xxxx']
+    assert 'ctoken=MORE' in listed[-1]  # pages on through the Videos row
+
+
+def test_your_videos_keeps_youtubes_message_when_the_channel_has_no_uploads(monkeypatch):
+    import xbmcgui
+    your_videos_pages(monkeypatch, [])
+    del xbmcgui.NOTIFICATIONS[:]
+    run('browse', '?id=FEmy_videos').dispatch()
+    assert not [u for u, _, _ in xbmcplugin.ITEMS if '/play/' in u]
+    assert 'Empty' in str(xbmcgui.NOTIFICATIONS)
 
 
 def _playlist(playlist_id, channel_id):

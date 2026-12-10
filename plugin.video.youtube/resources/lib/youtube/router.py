@@ -1097,7 +1097,35 @@ class Plugin(pages.Pages):
             self._finish_listing(items)
             return
         desc = {'ep': 'browse', 'id': browse_id, 'params': self.params.get('params')}
+        if browse_id == icons.YOUR_VIDEOS and not self._lists_anything(desc):
+            return self._your_channels_uploads(desc)
         self.render(desc, browse_id=browse_id)
+        return None
+
+    def _lists_anything(self, desc):
+        return any(shelf['items'] for shelf in pages.visible_shelves(parser.parse_page(self.fetch(desc))))
+
+    def _your_channels_uploads(self, your_videos):
+        """Your videos when YouTube's My videos page lists none (its TV client answers "Videos you upload to YouTube
+        will appear here" even for an account with uploads, #1666): the uploads on the account's own channel's page,
+        a page at a time. Those are its public ones. YouTube's message stays when that channel has none either."""
+        channel_id = self._own_channel_id()
+        desc = {'ep': 'browse', 'id': channel_id}
+        row = pages.videos_row(pages.visible_shelves(parser.parse_page(self.fetch(desc))), channel_id) \
+            if channel_id else None
+        if not row:
+            return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
+        items, token = self._more_pages('browse', row['items'], row['continuation'])
+        self._render_items(items, browse_id=channel_id)
+        if token:
+            self._add_next('browse', token, channel_id)
+        self._finish_listing(items)
+        return None
+
+    def _own_channel_id(self):
+        """The signed-in account's channel, as its Playlists page gives it (see own_channel), or None."""
+        page = parser.parse_page(self.fetch({'ep': 'browse', 'id': PLAYLISTS_PAGE}))
+        return own_channel([item for shelf in page['shelves'] for item in shelf['items']])
 
     def _mix_items(self, playlist_id, token=None):
         """A Mix (RD...) is generated per viewer and has no playlist page: browse VLRD... is rejected.
