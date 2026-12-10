@@ -11,7 +11,7 @@ import re
 import urllib.parse
 from urllib.parse import unquote
 
-from . import kodi
+from . import kodi, widescreen
 
 SHELF_SHORTS = 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS'
 TILE_SHORTS = 'TVHTML5_TILE_RENDERER_TYPE_SHORTS'
@@ -70,7 +70,7 @@ def larger_art(url):
         url = square_art_at(url, square)
     if banner:
         url = banner_at(url, banner)
-    return full_size_thumb(url) if full_thumbs else url
+    return widescreen.address(full_size_thumb(url)) if full_thumbs else url
 
 
 def square_art_at(url, size):
