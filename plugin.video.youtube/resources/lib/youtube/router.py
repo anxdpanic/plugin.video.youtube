@@ -3,6 +3,7 @@
 """Plugin entry: routes, directory listings, playback and the account/menu dialogs."""
 import json
 import random
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -37,6 +38,7 @@ from . import (
     rating,
     relay,
     sponsorblock,
+    v7bookmarks,
     watchlater,
 )
 from .innertube import WATCH_LATER, InnerTube, InnerTubeError
@@ -857,6 +859,27 @@ def import_local_subscriptions():
     return added
 
 
+def import_v7_bookmarks(paths=None):
+    """Bring version 7's bookmarks in (see v7bookmarks): channels into the local subscriptions, videos and playlists
+    into the favourites, each once, and say how many were added. Returns (channels added, favourites added)."""
+    paths = v7bookmarks.files() if paths is None else paths
+    if not paths:
+        _notify(kodi.string(30390))
+        return 0, 0
+    try:
+        channels, entries = v7bookmarks.collect(paths)
+    except sqlite3.Error as exc:
+        kodi.log_error('could not read version 7 bookmarks: %s' % exc)
+        _notify(kodi.string(30392), error=True)
+        return 0, 0
+    added_channels = localsubs.add(channels)
+    added_favourites = sum(1 for entry in reversed(entries) if favourites.add(entry))  # keeps their order
+    kodi.log('version 7 bookmarks: %d of %d channels and %d of %d favourites added'
+             % (added_channels, len(channels), added_favourites, len(entries)))
+    _notify(kodi.formatted(30391, added_channels, added_favourites))
+    return added_channels, added_favourites
+
+
 def _notify(message, error=False):
     xbmcgui.Dialog().notification(kodi.ADDON.getAddonInfo('name'), message,
                                   xbmcgui.NOTIFICATION_ERROR if error else xbmcgui.NOTIFICATION_INFO, 4000)
@@ -970,6 +993,7 @@ ROUTES = {
     'menu/customise': 'customise_menu',
     'menu/reset': 'reset_menu',
     'maintenance': 'maintenance',
+    'import/v7': 'import_v7',
     'tv': 'tv_interface',
 }
 
@@ -2094,6 +2118,10 @@ class Plugin(pages.Pages):
     def local_import(self):
         if import_local_subscriptions():
             xbmc.executebuiltin('Container.Refresh')
+
+    def import_v7(self):
+        """Settings > Maintenance > Import version 7's bookmarks."""
+        import_v7_bookmarks()
 
     def local_add(self):
         add_local_subscription(self.params['id'], self.params.get('name') or '')

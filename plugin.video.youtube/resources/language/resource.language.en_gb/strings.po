@@ -1289,3 +1289,27 @@ msgstr ""
 msgctxt "#30383"
 msgid "Videos"
 msgstr ""
+
+msgctxt "#30387"
+msgid "Import"
+msgstr ""
+
+msgctxt "#30388"
+msgid "Import version 7's bookmarks"
+msgstr ""
+
+msgctxt "#30389"
+msgid "Version 7 kept bookmarks per account. Its bookmarked channels go into the local subscriptions, its bookmarked videos and playlists into the favourites. Ones already there aren't added again."
+msgstr ""
+
+msgctxt "#30390"
+msgid "No bookmarks from version 7 found"
+msgstr ""
+
+msgctxt "#30391"
+msgid "Added %d channels to the local subscriptions and %d favourites"
+msgstr ""
+
+msgctxt "#30392"
+msgid "Version 7's bookmarks couldn't be read"
+msgstr ""

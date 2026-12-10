@@ -597,6 +597,15 @@
                     </control>
                 </setting>
             </group>
+            <group id="maintenance_import" label="30387">
+                <setting id="import_v7" type="action" label="30388" help="30389">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.video.youtube/import/v7)</data>
+                    <control type="button" format="action">
+                        <close>false</close>
+                    </control>
+                </setting>
+            </group>
         </category>
         <category id="advanced" label="30143">
             <group id="advanced_service">
