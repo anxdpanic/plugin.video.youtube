@@ -368,6 +368,10 @@ def _player_error_message(exc):
         # YouTube's own wording ("Sign in to confirm...") reads as if signing in to the add-on would
         # help, but it judges the connection: see InnerTube.player.
         return kodi.string(30183)
+    if getattr(exc, 'members_only', False):
+        # YouTube's "Join this channel..." reads as if joining would help, members included: see
+        # innertube._is_members_only.
+        return kodi.string(30393)
     if str(exc) in ('', 'unplayable'):
         return kodi.string(30120)
     return str(exc)
