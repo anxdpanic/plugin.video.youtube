@@ -28,6 +28,19 @@ def test_reads_the_tcl_players_8_digit_timestamp_as_the_tv(monkeypatch):
                       'TV UA')]
 
 
+def test_gives_the_tcl_players_address_with_its_timestamp(monkeypatch):
+    pages(monkeypatch, TV_PAGE, TCL_SCRIPT)
+    assert sts.tv_player('TV UA') == (
+        'https://www.youtube.com/s/player/05692067/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js', 20788001)
+    asked = pages(monkeypatch)
+    assert sts.tv_player('TV UA')[1] == 20788001 and asked == []
+
+
+def test_no_player_when_it_cant_be_read(monkeypatch):
+    pages(monkeypatch, http.HTTPError(0, b'', sts.TV_PAGE))
+    assert sts.tv_player('TV UA') == (None, None)
+
+
 def test_keeps_the_timestamp_for_a_day(monkeypatch):
     pages(monkeypatch, TV_PAGE, TCL_SCRIPT)
     sts.tv_signature_timestamp('TV UA')
