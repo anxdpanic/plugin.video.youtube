@@ -1329,3 +1329,15 @@ msgstr ""
 msgctxt "#30393"
 msgid "Members-only videos can't be played in this add-on yet, even for members"
 msgstr ""
+
+msgctxt "#30394"
+msgid "Experimental"
+msgstr ""
+
+msgctxt "#30395"
+msgid "Play with InputStream SABR"
+msgstr ""
+
+msgctxt "#30396"
+msgid "Play videos through the InputStream SABR add-on, which plays YouTube's own streaming (SABR) and picks the quality as it plays, within the quality, codec and audio settings above. Live streams, Audio only and Choose quality still play with InputStream Adaptive. Needs InputStream SABR installed."
+msgstr ""
