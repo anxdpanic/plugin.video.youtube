@@ -213,4 +213,4 @@ def test_reload_asks_the_named_client_with_the_token(monkeypatch):
     endpoint, body, key, use_auth = sent[0]
     assert (endpoint, key, use_auth) == ('player', 'ios', False)
     assert body['playbackContext']['reloadPlaybackContext'] == {'reloadPlaybackParams': {'token': 'T1'}}
-    assert api.player_reload('abcdefghijk', 'tv') is None  # only the player clients
+    assert api.player_reload('abcdefghijk', 'web') is None  # only the player clients and the TV's

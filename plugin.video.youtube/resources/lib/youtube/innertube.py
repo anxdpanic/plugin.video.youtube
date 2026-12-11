@@ -388,15 +388,26 @@ class InnerTube:
         return self._post('player', tracking_body(video_id, timestamp), TV_HISTORY)
 
     def player_reload(self, video_id, client_key, token=None):
-        """A fresh player response from the player client with this key, for a SABR stream's reload (see
-        sabr.py): with the server's reload token when it sent one. None for a key that isn't a player client."""
+        """A fresh player response from the player client with this key, or the TV's (see player_tv), for a
+        SABR stream's reload (see sabr.py): with the server's reload token when it sent one. None for a key that
+        is neither."""
+        if client_key == TV['key']:
+            return self.player_tv(video_id, token)[0]
         client = next((c for c in PLAYER_CLIENTS if c['key'] == client_key), None)
         if client is None:
             return None
-        body = _player_body(video_id, new_cpn(), client)
-        if token:
-            body['playbackContext']['reloadPlaybackContext'] = {'reloadPlaybackParams': {'token': token}}
+        body = _with_reload_token(_player_body(video_id, new_cpn(), client), token)
         return self._post('player', body, client, use_auth=False)
+
+    def player_tv(self, video_id, token=None):
+        """The signed-in TV player's response for playing through inputstream.sabr when the app clients refuse
+        (see router.Plugin._tv_fallback), and its player script's address. It takes the TV sign-in, so it
+        plays what the account may watch, members-only videos included; its streams are SABR only, and their
+        address carries n, which inputstream.sabr solves with that script. With the server's reload token for a
+        reload. The address is None when the TV player can't be read."""
+        player_url, timestamp = sts.tv_player(TV['ua'], priority=http.FOREGROUND)
+        body = _with_reload_token(tv_player_body(video_id, timestamp), token)
+        return self._post('player', body, TV, use_auth=True), player_url
 
     def player(self, video_id):
         """Returns (player_response, client). Raises InnerTubeError when nothing is playable."""
@@ -484,6 +495,22 @@ def _is_members_only(status):
 def new_cpn():
     """A client playback nonce: the random id a player request and its stats reports share."""
     return ''.join(random.choice(CPN_CHARS) for _ in range(16))
+
+
+def tv_player_body(video_id, timestamp=None):
+    """The TV player request's body for playing: with the TV player's signatureTimestamp when it's known (see
+    sts), without which YouTube's stream addresses are refused whatever their n becomes."""
+    body = _player_body(video_id, new_cpn(), TV)
+    if timestamp:
+        body['playbackContext']['contentPlaybackContext']['signatureTimestamp'] = timestamp
+    return body
+
+
+def _with_reload_token(body, token):
+    """A player request's body with the SABR server's reload token, when it sent one."""
+    if token:
+        body['playbackContext']['reloadPlaybackContext'] = {'reloadPlaybackParams': {'token': token}}
+    return body
 
 
 def tracking_body(video_id, timestamp=None):
