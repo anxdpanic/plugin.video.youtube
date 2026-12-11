@@ -43,7 +43,7 @@ from . import (
     v7bookmarks,
     watchlater,
 )
-from .innertube import WATCH_LATER, InnerTube, InnerTubeError
+from .innertube import TV, WATCH_LATER, InnerTube, InnerTubeError
 
 BASE_URL = 'plugin://%s/' % kodi.ADDON_ID
 ROW_PAGES = 3  # pages of rows per listing at least: one page holds only three or four rows
@@ -1783,14 +1783,18 @@ class Plugin(pages.Pages):
         if kodi.setting_bool('external_default') and not self.params.get('kodi'):
             return self._resolve_for_external_player(video_id)
         self.mode = playback.take_mode(video_id)
+        player_url = None
         try:
             resp, client = self.api.player(video_id)
         except (InnerTubeError, http.HTTPError) as exc:
             kodi.log('no streams for %s: %s' % (video_id, exc))
-            return self._fail_resolve(_player_error_message(exc))
+            resp, player_url = self._tv_fallback(video_id)
+            if resp is None:
+                return self._fail_resolve(_player_error_message(exc))
+            client = TV
         live = _is_live(resp)
-        li = self._sabr_item(video_id, resp, client) if self._wants_sabr(live) else None
-        if li is None:
+        li = self._sabr_item(video_id, resp, client, player_url) if self._wants_sabr(live) else None
+        if li is None and player_url is None:
             li = self._adaptive_item(video_id, resp, client, live)
         if li is False:  # the viewer cancelled the choice of quality
             xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
@@ -1900,9 +1904,30 @@ class Plugin(pages.Pages):
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         return bool(port) and kodi.setting_bool(sabr.SETTING) and sabr.installed()
 
-    def _sabr_item(self, video_id, resp, client):
+    def _tv_fallback(self, video_id):
+        """When the app clients refused the video: the signed-in TV player's response and its player script's
+        address (see InnerTube.player_tv). The TV player takes the sign-in, so it plays what the account may watch
+        (members-only videos), but only over SABR, from an address whose n inputstream.sabr solves. So it's asked
+        only while signed in, for a video played with its picture through inputstream.sabr, from a version that
+        solves n. (None, None) otherwise, or when the TV player has no SABR address for it either."""
+        if not (self.api.signed_in() and self._wants_sabr(False) and sabr.solves_n()):
+            return None, None
+        try:
+            resp, player_url = self.api.player_tv(video_id)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('the TV player refused %s too: %s' % (video_id, exc))
+            return None, None
+        status = resp.get('playabilityStatus', {})
+        if status.get('status') != 'OK' or _is_live(resp) or not player_url or not sabr.streaming(resp)[0]:
+            kodi.log('the TV player gave %s for %s' % (status.get('status'), video_id))
+            return None, None
+        kodi.log('playing %s from the signed-in TV player' % video_id)
+        return resp, player_url
+
+    def _sabr_item(self, video_id, resp, client, player_url=None):
         """The ListItem inputstream.sabr plays, with the formats the playback settings allow and the caption
-        tracks as subtitle files; None when the response has no SABR address or nothing usable."""
+        tracks as subtitle files; None when the response has no SABR address or nothing usable. `player_url`
+        names the player script whose n inputstream.sabr solves, for an address that carries n."""
         formats = resp.get('streamingData', {}).get('adaptiveFormats', [])
         videos = sabr.videos(formats, kodi.setting_int('max_quality'), kodi.setting('codec') or 'any',
                              kodi.setting_bool('allow_hdr'))
@@ -1913,7 +1938,7 @@ class Plugin(pages.Pages):
                                  kodi.setting('audio_codec') or 'any')
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         li = sabr.list_item(resp, client, videos, audios, sabr.start_video(videos), audio,
-                            sabr.reload_address(port, video_id, client['key']))
+                            sabr.reload_address(port, video_id, client['key']), player_url)
         if li is None:
             kodi.log('no SABR address for %s, playing it with inputstream.adaptive' % video_id)
             return None

@@ -10,16 +10,23 @@ it plays. Live streams, Audio only, Choose quality and external players keep to 
 
 A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
-the same client again and answers with the new address (see reload_reply)."""
+the same client again and answers with the new address (see reload_reply).
+
+When the app clients refuse a video, a signed-in viewer's video can still play from the TV player, whose
+streams are SABR only and whose addresses carry n; inputstream.sabr 21.1.0 and later solve it, given the TV
+player script's address (player_url; see solves_n and router.Plugin._tv_fallback)."""
+import re
 import urllib.parse
 
 import xbmc
+import xbmcaddon
 import xbmcgui
 
 from . import mpd
 
 ADDON_ID = 'inputstream.sabr'
 SETTING = 'sabr_playback'
+SOLVES_N_SINCE = (21, 1, 0)  # the first inputstream.sabr to take player_url
 PATH = '/sabr/'  # the service's reload address, + <video id>/<client key>
 # YouTube's ultra-low formats (144p video, ~30 kbit/s audio): listed in adaptiveFormats, but a SABR request
 # selecting one is refused.
@@ -30,6 +37,18 @@ START_HEIGHT = 720  # playback starts at the tallest format up to this; inputstr
 def installed():
     """inputstream.sabr is installed and enabled."""
     return bool(xbmc.getCondVisibility('System.AddonIsEnabled(%s)' % ADDON_ID))
+
+
+def version_tuple(version):
+    """'21.1.0' (or '21.1.0~beta1') as (21, 1, 0); () when it isn't a version."""
+    numbers = re.match(r'\d+(?:\.\d+)*', version or '')
+    return tuple(int(part) for part in numbers.group(0).split('.')) if numbers else ()
+
+
+def solves_n():
+    """The installed inputstream.sabr solves a stream address's n itself, given the player script's address
+    (player_url): what playing from the TV player needs, whose SABR addresses carry n."""
+    return version_tuple(xbmcaddon.Addon(ADDON_ID).getAddonInfo('version')) >= SOLVES_N_SINCE
 
 
 def streaming(resp):
@@ -63,16 +82,18 @@ def audio_entry(fmt):
 
 def videos(formats, max_height=0, codec='any', allow_hdr=True):
     """The video formats to offer, lowest bitrate first: mpd's choice, in the Video codec setting's codec when
-    it has any."""
-    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr) if f['itag'] not in NOT_OVER_SABR]
+    it has any. SABR needs no direct address, so formats without one count too (the TV player's)."""
+    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr, direct=False)
+               if f['itag'] not in NOT_OVER_SABR]
     if codec != 'any':
         offered = [f for f in offered if mpd.codec_family(mpd._mime_codec(f)[1]) == codec] or offered
     return sorted(offered, key=lambda f: f.get('bitrate', 0))
 
 
 def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):
-    """The audio formats to offer: mpd's choice, less those SABR refuses."""
-    return [f for f in mpd.select_audio(formats, families, surround) if f['itag'] not in NOT_OVER_SABR]
+    """The audio formats to offer: mpd's choice, less those SABR refuses, with or without a direct address."""
+    return [f for f in mpd.select_audio(formats, families, surround, direct=False)
+            if f['itag'] not in NOT_OVER_SABR]
 
 
 def start_video(offered):
@@ -98,8 +119,9 @@ def reload_address(port, video_id, client_key):
     return 'http://127.0.0.1:%s%s%s/%s' % (port, PATH, video_id, client_key)
 
 
-def list_item(resp, client, offered_videos, offered_audios, video, audio, reload_url):
-    """The ListItem inputstream.sabr plays the response's SABR address from, or None without one."""
+def list_item(resp, client, offered_videos, offered_audios, video, audio, reload_url, player_url=None):
+    """The ListItem inputstream.sabr plays the response's SABR address from, or None without one. `player_url`
+    is the player script whose n inputstream.sabr solves, for an address that carries n."""
     url, config = streaming(resp)
     if not (url and config):
         return None
@@ -116,6 +138,7 @@ def list_item(resp, client, offered_videos, offered_audios, video, audio, reload
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
         'reload_url': reload_url,
+        'player_url': player_url,
     }
     for name, value in properties.items():
         if value:

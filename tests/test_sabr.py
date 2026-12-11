@@ -8,7 +8,7 @@ import xbmcgui
 import xbmcplugin
 from test_mpd import fmt
 
-from resources.lib.youtube import innertube, router, sabr, service
+from resources.lib.youtube import innertube, mpd, router, sabr, service
 
 ANDROID = innertube.PLAYER_CLIENTS[2]
 FORMATS = [
@@ -34,6 +34,14 @@ RESP = {
 
 def itags(formats):
     return [f['itag'] for f in formats]
+
+
+def test_formats_without_a_direct_address_are_offered():
+    """The TV player's formats carry no URL: SABR needs none, where a DASH manifest does."""
+    addressless = [{k: v for k, v in f.items() if k != 'url'} for f in FORMATS]
+    assert itags(sabr.videos(addressless)) == itags(sabr.videos(FORMATS))
+    assert itags(sabr.audios(addressless)) == itags(sabr.audios(FORMATS))
+    assert mpd.select_video(addressless) == [] and mpd.select_audio(addressless) == []
 
 
 def test_formats_sabr_refuses_are_left_out():
@@ -91,6 +99,20 @@ def test_the_list_item_carries_what_inputstream_sabr_needs():
         'audio_tracks': ','.join(sabr.audio_entry(f) for f in audios),
         'client_name': '3', 'client_version': ANDROID['context']['clientVersion'], 'user_agent': ANDROID['ua'],
         'reload_url': 'http://127.0.0.1:1/sabr/x/android'}
+
+
+def test_the_list_item_names_the_player_whose_n_to_solve():
+    videos, audios = sabr.videos(FORMATS), sabr.audios(FORMATS)
+    player = 'https://www.youtube.com/s/player/b6fad11a/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js'
+    li = sabr.list_item(RESP, ANDROID, videos, audios, videos[2], audios[0], 'http://127.0.0.1:1/r', player)
+    assert li.properties['inputstream.sabr.player_url'] == player
+
+
+@pytest.mark.parametrize('version, solves', [('21.1.0', True), ('21.1.1~beta2', True), ('22.0.0', True),
+                                             ('21.0.0', False), ('', False)])
+def test_inputstream_sabr_solves_n_from_21_1(monkeypatch, version, solves):
+    monkeypatch.setattr(xbmcaddon.Addon, 'getAddonInfo', lambda self, key: version if key == 'version' else '')
+    assert sabr.solves_n() is solves
 
 
 def test_no_list_item_without_a_sabr_address():
@@ -169,6 +191,74 @@ def test_otherwise_it_plays_with_inputstream_adaptive(monkeypatch, sabr_on, why)
     assert ok and li.properties['inputstream'] == 'inputstream.adaptive'
 
 
+TV_PLAYER = 'https://www.youtube.com/s/player/b6fad11a/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js'
+TV_SABR_URL = 'https://rr1.googlevideo.com/videoplayback?sabr=1&n=abc'
+TV_RESP = dict(RESP, playabilityStatus={'status': 'OK'},
+               streamingData={'adaptiveFormats': FORMATS, 'serverAbrStreamingUrl': TV_SABR_URL})
+
+
+class RefusedApi(Api):
+    """The app clients refuse the video (members only); the signed-in TV player answers with SABR."""
+    tv_resp = TV_RESP
+
+    def player(self, video_id):
+        raise innertube.InnerTubeError('Join this channel', members_only=True)
+
+    def signed_in(self):
+        return True
+
+    def player_tv(self, video_id, token=None):
+        return self.tv_resp, TV_PLAYER
+
+
+@pytest.fixture
+def solves_n(monkeypatch):
+    monkeypatch.setattr(sabr, 'solves_n', lambda: True)
+
+
+def play_refused(monkeypatch, api=RefusedApi):
+    from resources.lib.youtube import http
+
+    def offline(url, headers=None, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '61152')
+    plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk'])
+    plugin.api = api()
+    plugin.play()
+    [(ok, li)] = xbmcplugin.RESOLVED
+    return ok, li
+
+
+def test_what_the_app_clients_refuse_plays_from_the_signed_in_tv_player(monkeypatch, sabr_on, solves_n):
+    ok, li = play_refused(monkeypatch)
+    assert ok and li.path == TV_SABR_URL and li.properties['inputstream'] == 'inputstream.sabr'
+    assert li.properties['inputstream.sabr.player_url'] == TV_PLAYER
+    assert li.properties['inputstream.sabr.client_name'] == str(innertube.TV['id'])
+    assert li.properties['inputstream.sabr.reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/tv'
+
+
+@pytest.mark.parametrize('why', ['signed out', 'old inputstream.sabr', 'setting off', 'tv refuses', 'live',
+                                 'no sabr address'])
+def test_otherwise_the_refusal_stands(monkeypatch, sabr_on, solves_n, why):
+    class Refused(RefusedApi):
+        pass
+    if why == 'signed out':
+        Refused.signed_in = lambda self: False
+    elif why == 'old inputstream.sabr':
+        monkeypatch.setattr(sabr, 'solves_n', lambda: False)
+    elif why == 'setting off':
+        xbmcaddon.SETTINGS[sabr.SETTING] = False
+    elif why == 'tv refuses':
+        Refused.tv_resp = dict(TV_RESP, playabilityStatus={'status': 'LOGIN_REQUIRED'})
+    elif why == 'live':
+        Refused.tv_resp = dict(TV_RESP, videoDetails=dict(RESP['videoDetails'], isLive=True))
+    else:
+        Refused.tv_resp = dict(TV_RESP, streamingData={'adaptiveFormats': FORMATS})
+    ok, _ = play_refused(monkeypatch, Refused)
+    assert not ok
+
+
 def test_the_service_answers_a_reload_from_the_same_client(monkeypatch):
     asked = []
 
@@ -213,4 +303,4 @@ def test_reload_asks_the_named_client_with_the_token(monkeypatch):
     endpoint, body, key, use_auth = sent[0]
     assert (endpoint, key, use_auth) == ('player', 'ios', False)
     assert body['playbackContext']['reloadPlaybackContext'] == {'reloadPlaybackParams': {'token': 'T1'}}
-    assert api.player_reload('abcdefghijk', 'tv') is None  # only the player clients
+    assert api.player_reload('abcdefghijk', 'web') is None  # only the player clients and the TV's
