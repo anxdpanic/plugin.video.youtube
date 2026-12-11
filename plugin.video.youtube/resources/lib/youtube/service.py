@@ -9,6 +9,7 @@ import re
 import shutil
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
@@ -31,11 +32,12 @@ from . import (
     rating,
     related,
     relay,
+    sabr,
     sponsorblock,
     watchlater,
     widescreen,
 )
-from .innertube import InnerTubeError
+from .innertube import InnerTube, InnerTubeError
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -48,9 +50,12 @@ HLS_PLAYLIST = re.compile(r'^/hls/([A-Za-z0-9_-]{11})\.m3u8$')
 # Files written for the player: (path pattern, file name for the video id, content type)
 SERVED = ((MANIFEST, '%s.mpd', 'application/dash+xml'),
           (HLS_PLAYLIST, '%s.m3u8', 'application/vnd.apple.mpegurl'))
-SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)\.(vtt|ttml)$')
+# A caption track: /sub/<video id>/<index>[.<language>].<format>; the language is only for Kodi, which reads
+# an external subtitle's language from its name (SABR playback hands them over as files).
+SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)(?:\.[\w-]+)?\.(vtt|ttml)$')
 AVATAR = re.compile(r'^%s(UC[\w-]{22})$' % art.AVATAR_PATH)
 WIDESCREEN = re.compile(r'^%s([\w-]{11})$' % widescreen.PATH)
+SABR_RELOAD = re.compile(r'^%s([\w-]{11})/(\w+)$' % sabr.PATH)
 # Per subtitle format: (Content-Type, how a real track starts, the empty track sent instead of an error).
 SUBTITLE_REPLIES = {
     'vtt': ('text/vtt; charset=utf-8', (b'WEBVTT',), b'WEBVTT\n\n'),
@@ -94,6 +99,10 @@ class _Handler(BaseHTTPRequestHandler):
         avatar = AVATAR.match(path)
         if avatar:
             self._redirect_to_avatar(avatar.group(1))
+            return
+        reload = SABR_RELOAD.match(path)
+        if reload:
+            self._reply_sabr_reload(reload.group(1), reload.group(2))
             return
         wide = WIDESCREEN.match(path)
         if wide:
@@ -140,6 +149,21 @@ class _Handler(BaseHTTPRequestHandler):
             return
         with open(path, 'rb') as handle:
             self._reply(handle.read(), content_type)
+
+    def _reply_sabr_reload(self, video_id, client_key):
+        """A fresh SABR address for inputstream.sabr (see sabr.py), from the client that gave the first."""
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        kodi.log('SABR reload for %s (%s)' % (video_id, query.get('reason', ['?'])[0]))
+        try:
+            resp = InnerTube().player_reload(video_id, client_key, query.get('token', [None])[0])
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('SABR reload for %s failed: %s' % (video_id, exc))
+            resp = None
+        reply = sabr.reload_reply(resp) if resp else None
+        if reply is None:
+            self.send_error(502)
+            return
+        self._reply(reply.encode('utf-8'), 'application/x-www-form-urlencoded')
 
     def _reply(self, body, content_type):
         self.send_response(200)

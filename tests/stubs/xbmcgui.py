@@ -68,6 +68,12 @@ class ListItem:
     def setPath(self, path):  # noqa: N802
         self.path = path
 
+    def getPath(self):  # noqa: N802
+        return self.path
+
+    def setSubtitles(self, subtitles):  # noqa: N802
+        self.subtitles = list(subtitles)
+
     def setMimeType(self, mime):  # noqa: N802
         self.mime = mime
 

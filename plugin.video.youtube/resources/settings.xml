@@ -551,6 +551,18 @@
                     <control type="toggle"/>
                 </setting>
             </group>
+            <group id="playback_experimental" label="30394">
+                <setting id="sabr_playback" type="boolean" label="30395" help="30396">
+                    <level>0</level>
+                    <default>false</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition on="property" name="InfoBool">System.AddonIsEnabled(inputstream.sabr)</condition>
+                        </dependency>
+                    </dependencies>
+                    <control type="toggle"/>
+                </setting>
+            </group>
         </category>
         <category id="maintenance" label="30150">
             <group id="maintenance_clear" label="30160">

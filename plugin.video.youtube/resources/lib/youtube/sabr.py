@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 plugin.video.youtube
+"""Experimental playback through inputstream.sabr, which plays YouTube's SABR (server ABR) streams.
+
+A player response carries a SABR address (streamingData.serverAbrStreamingUrl) beside its direct format
+addresses. With the sabr_playback setting on and inputstream.sabr installed, a video plays from that
+address: the ListItem names the formats inputstream.sabr may choose among, by the same settings that build
+the DASH manifest (Maximum quality, Video codec, HDR, Audio formats, Surround), and it picks the quality as
+it plays. Live streams, Audio only, Choose quality and external players keep to the DASH and HLS paths.
+
+A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
+time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
+the same client again and answers with the new address (see reload_reply)."""
+import urllib.parse
+
+import xbmc
+import xbmcgui
+
+from . import mpd
+
+ADDON_ID = 'inputstream.sabr'
+SETTING = 'sabr_playback'
+PATH = '/sabr/'  # the service's reload address, + <video id>/<client key>
+# YouTube's ultra-low formats (144p video, ~30 kbit/s audio): listed in adaptiveFormats, but a SABR request
+# selecting one is refused.
+NOT_OVER_SABR = {597, 598, 599, 600}
+START_HEIGHT = 720  # playback starts at the tallest format up to this; inputstream.sabr adapts from there
+
+
+def installed():
+    """inputstream.sabr is installed and enabled."""
+    return bool(xbmc.getCondVisibility('System.AddonIsEnabled(%s)' % ADDON_ID))
+
+
+def streaming(resp):
+    """(SABR address, videoPlaybackUstreamerConfig) of a player response; either may be None."""
+    config = (resp.get('playerConfig', {}).get('mediaCommonConfig', {})
+              .get('mediaUstreamerRequestConfig', {}).get('videoPlaybackUstreamerConfig'))
+    return resp.get('streamingData', {}).get('serverAbrStreamingUrl'), config
+
+
+def format_id(fmt):
+    """itag:lastModified[:xtags], as inputstream.sabr names a format."""
+    text = '%d:%s' % (fmt['itag'], fmt.get('lastModified', '0'))
+    return text + (':' + fmt['xtags'] if fmt.get('xtags') else '')
+
+
+def video_entry(fmt):
+    """itag:lastModified[:xtags]|bitrate|width|height, as inputstream.sabr reads a video format."""
+    return '%s|%d|%d|%d' % (format_id(fmt), fmt.get('bitrate', 0), fmt.get('width', 0), fmt.get('height', 0))
+
+
+def audio_entry(fmt):
+    """itag:lastModified[:xtags]|trackId|language|flags|name|bitrate, as inputstream.sabr reads an audio format."""
+    track = fmt.get('audioTrack') or {}
+    lang, name, _ = mpd._audio_language(fmt)
+    lowered = name.lower()
+    flags = ''.join(flag for flag, on in (('d', track.get('audioIsDefault')), ('o', 'original' in lowered),
+                                           ('u', 'dubbed' in lowered)) if on)
+    return '|'.join((format_id(fmt), track.get('id', ''), lang if track else '', flags,
+                     urllib.parse.quote(name, safe=''), str(fmt.get('bitrate', 0))))
+
+
+def videos(formats, max_height=0, codec='any', allow_hdr=True):
+    """The video formats to offer, lowest bitrate first: mpd's choice, in the Video codec setting's codec when
+    it has any."""
+    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr) if f['itag'] not in NOT_OVER_SABR]
+    if codec != 'any':
+        offered = [f for f in offered if mpd.codec_family(mpd._mime_codec(f)[1]) == codec] or offered
+    return sorted(offered, key=lambda f: f.get('bitrate', 0))
+
+
+def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):
+    """The audio formats to offer: mpd's choice, less those SABR refuses."""
+    return [f for f in mpd.select_audio(formats, families, surround) if f['itag'] not in NOT_OVER_SABR]
+
+
+def start_video(offered):
+    """The video format playback starts on: the tallest up to START_HEIGHT, else the shortest."""
+    fitting = [f for f in offered if f.get('height', 0) <= START_HEIGHT]
+    return max(fitting, key=lambda f: (f.get('height', 0), -f.get('bitrate', 0))) if fitting else offered[0]
+
+
+def start_audio(offered, audio_pref='original', ui_lang='en', audio_codec='any'):
+    """The audio format playback starts on: the track mpd would play by default (Kodi's language when asked
+    and offered, else the original), in the preferred codec when offered, at its highest bitrate."""
+    tracks = {mpd._audio_language(f) for f in offered}
+    if audio_pref == 'kodi' and any(lang.split('-')[0] == ui_lang for lang, _, _ in tracks):
+        track = [f for f in offered if mpd._audio_language(f)[0].split('-')[0] == ui_lang]
+    else:
+        track = [f for f in offered if mpd._audio_language(f)[2]] or offered
+    preferred = [f for f in track if mpd._audio_family(f) == audio_codec] or track
+    return max(preferred, key=lambda f: f.get('bitrate', 0))
+
+
+def reload_address(port, video_id, client_key):
+    """The service's address inputstream.sabr asks for a fresh SABR address."""
+    return 'http://127.0.0.1:%s%s%s/%s' % (port, PATH, video_id, client_key)
+
+
+def list_item(resp, client, offered_videos, offered_audios, video, audio, reload_url):
+    """The ListItem inputstream.sabr plays the response's SABR address from, or None without one."""
+    url, config = streaming(resp)
+    if not (url and config):
+        return None
+    li = xbmcgui.ListItem(path=url, offscreen=True)
+    li.setContentLookup(False)
+    li.setProperty('inputstream', ADDON_ID)
+    properties = {
+        'ustreamer_config': config,
+        'video_format': format_id(video),
+        'video_formats': ','.join(video_entry(f) for f in offered_videos),
+        'audio_format': format_id(audio),
+        'audio_tracks': ','.join(audio_entry(f) for f in offered_audios),
+        'client_name': str(client['id']),
+        'client_version': client['context']['clientVersion'],
+        'user_agent': client['ua'],
+        'reload_url': reload_url,
+    }
+    for name, value in properties.items():
+        if value:
+            li.setProperty('%s.%s' % (ADDON_ID, name), value)
+    return li
+
+
+def reload_reply(resp):
+    """The form-encoded reply to a reload from a fresh player response, or None when it has no SABR address."""
+    url, config = streaming(resp)
+    if not (url and config):
+        return None
+    return urllib.parse.urlencode({'url': url, 'ustreamer_config': config})

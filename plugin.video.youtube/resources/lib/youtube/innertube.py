@@ -387,6 +387,17 @@ class InnerTube:
         timestamp = sts.tv_signature_timestamp(TV_HISTORY['ua'])
         return self._post('player', tracking_body(video_id, timestamp), TV_HISTORY)
 
+    def player_reload(self, video_id, client_key, token=None):
+        """A fresh player response from the player client with this key, for a SABR stream's reload (see
+        sabr.py): with the server's reload token when it sent one. None for a key that isn't a player client."""
+        client = next((c for c in PLAYER_CLIENTS if c['key'] == client_key), None)
+        if client is None:
+            return None
+        body = _player_body(video_id, new_cpn(), client)
+        if token:
+            body['playbackContext']['reloadPlaybackContext'] = {'reloadPlaybackParams': {'token': token}}
+        return self._post('player', body, client, use_auth=False)
+
     def player(self, video_id):
         """Returns (player_response, client). Raises InnerTubeError when nothing is playable."""
         cpn = new_cpn()
