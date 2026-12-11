@@ -40,12 +40,22 @@ def is_hdr(fmt):
     return fmt.get('colorInfo', {}).get('transferCharacteristics') in HDR_TRANSFER
 
 
-def _usable(fmt, media, families):
-    """A stream of this media type ('video'/'audio') in a supported codec that a manifest can address
-    by byte ranges: a direct URL, init and index ranges, and no DRM."""
+def _playable(fmt, media, families):
+    """A stream of this media type ('video'/'audio') in a supported codec, without DRM."""
     mime, codecs = _mime_codec(fmt)
-    return bool(mime and mime.startswith(media + '/') and fmt.get('url') and 'initRange' in fmt
-                and 'indexRange' in fmt and not fmt.get('drmFamilies') and codec_family(codecs) in families)
+    return bool(mime and mime.startswith(media + '/') and not fmt.get('drmFamilies')
+                and codec_family(codecs) in families)
+
+
+def _addressable(fmt):
+    """A stream a manifest can address by byte ranges: a direct URL, and init and index ranges. SABR
+    streams need none of them (see sabr.py), and the TV player's formats have no URL."""
+    return bool(fmt.get('url')) and 'initRange' in fmt and 'indexRange' in fmt
+
+
+def _usable(fmt, media, families, direct=True):
+    """A playable stream (see _playable), and with `direct`, one a manifest can address."""
+    return _playable(fmt, media, families) and (not direct or _addressable(fmt))
 
 
 def quality_of(fmt):
@@ -72,10 +82,11 @@ def bitrate_of(formats, quality):
     return int(max(rates, default=0))
 
 
-def select_video(formats, max_height=0, allow_hdr=True, quality=None):
+def select_video(formats, max_height=0, allow_hdr=True, quality=None, direct=True):
     """The video formats to offer. `quality` (a quality_of() tuple) keeps only that one quality. Every
-    codec stays in: the preferred one only goes first (see _group_videos)."""
-    videos = [f for f in formats if _usable(f, 'video', SUPPORTED_VIDEO) and (allow_hdr or not is_hdr(f))]
+    codec stays in: the preferred one only goes first (see _group_videos). Without `direct`, formats
+    without a direct address count too (SABR's)."""
+    videos = [f for f in formats if _usable(f, 'video', SUPPORTED_VIDEO, direct) and (allow_hdr or not is_hdr(f))]
     if quality:
         videos = [f for f in videos if quality_of(f) == tuple(quality)]
     if max_height:
@@ -93,9 +104,10 @@ def _audio_key(fmt):
     return fmt['itag'], (fmt.get('audioTrack') or {}).get('id')
 
 
-def _plain_audio(formats):
-    """Usable audio, leaving out stable volume copies of streams that are also offered as they are."""
-    audios = [f for f in formats if _usable(f, 'audio', SUPPORTED_AUDIO)]
+def _plain_audio(formats, direct=True):
+    """Usable audio (see _usable), leaving out stable volume copies of streams that are also offered as they
+    are."""
+    audios = [f for f in formats if _usable(f, 'audio', SUPPORTED_AUDIO, direct)]
     plain = {_audio_key(f) for f in audios if not _is_drc(f)}
     return [f for f in audios if not (_is_drc(f) and _audio_key(f) in plain)]
 
@@ -108,10 +120,11 @@ def _allowed_audio(fmt, families, surround):
     return _audio_family(fmt) in families and (surround or fmt.get('audioChannels', 2) <= 2)
 
 
-def select_audio(formats, families=SUPPORTED_AUDIO, surround=True):
+def select_audio(formats, families=SUPPORTED_AUDIO, surround=True, direct=True):
     """Usable audio in the allowed codec `families`, stereo only unless `surround`. When a video offers
-    none of those, its AAC (or failing that, any usable audio) stands in, so it still plays."""
-    audios = _plain_audio(formats)
+    none of those, its AAC (or failing that, any usable audio) stands in, so it still plays. Without
+    `direct`, formats without a direct address count too (SABR's)."""
+    audios = _plain_audio(formats, direct)
     allowed = [f for f in audios if _allowed_audio(f, families, surround)]
     return allowed or [f for f in audios if _audio_family(f) == FALLBACK_AUDIO] or audios
 

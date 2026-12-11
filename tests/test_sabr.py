@@ -8,7 +8,7 @@ import xbmcgui
 import xbmcplugin
 from test_mpd import fmt
 
-from resources.lib.youtube import innertube, router, sabr, service
+from resources.lib.youtube import innertube, mpd, router, sabr, service
 
 ANDROID = innertube.PLAYER_CLIENTS[2]
 FORMATS = [
@@ -34,6 +34,14 @@ RESP = {
 
 def itags(formats):
     return [f['itag'] for f in formats]
+
+
+def test_formats_without_a_direct_address_are_offered():
+    """The TV player's formats carry no URL: SABR needs none, where a DASH manifest does."""
+    addressless = [{k: v for k, v in f.items() if k != 'url'} for f in FORMATS]
+    assert itags(sabr.videos(addressless)) == itags(sabr.videos(FORMATS))
+    assert itags(sabr.audios(addressless)) == itags(sabr.audios(FORMATS))
+    assert mpd.select_video(addressless) == [] and mpd.select_audio(addressless) == []
 
 
 def test_formats_sabr_refuses_are_left_out():

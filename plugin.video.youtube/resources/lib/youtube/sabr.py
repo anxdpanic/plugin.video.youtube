@@ -63,16 +63,18 @@ def audio_entry(fmt):
 
 def videos(formats, max_height=0, codec='any', allow_hdr=True):
     """The video formats to offer, lowest bitrate first: mpd's choice, in the Video codec setting's codec when
-    it has any."""
-    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr) if f['itag'] not in NOT_OVER_SABR]
+    it has any. SABR needs no direct address, so formats without one count too (the TV player's)."""
+    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr, direct=False)
+               if f['itag'] not in NOT_OVER_SABR]
     if codec != 'any':
         offered = [f for f in offered if mpd.codec_family(mpd._mime_codec(f)[1]) == codec] or offered
     return sorted(offered, key=lambda f: f.get('bitrate', 0))
 
 
 def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):
-    """The audio formats to offer: mpd's choice, less those SABR refuses."""
-    return [f for f in mpd.select_audio(formats, families, surround) if f['itag'] not in NOT_OVER_SABR]
+    """The audio formats to offer: mpd's choice, less those SABR refuses, with or without a direct address."""
+    return [f for f in mpd.select_audio(formats, families, surround, direct=False)
+            if f['itag'] not in NOT_OVER_SABR]
 
 
 def start_video(offered):
