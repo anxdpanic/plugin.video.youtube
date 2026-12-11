@@ -10,16 +10,23 @@ it plays. Live streams, Audio only, Choose quality and external players keep to 
 
 A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
-the same client again and answers with the new address (see reload_reply)."""
+the same client again and answers with the new address (see reload_reply).
+
+When the app clients refuse a video, a signed-in viewer's video can still play from the TV player, whose
+streams are SABR only and whose addresses carry n; inputstream.sabr 21.1.0 and later solve it, given the TV
+player script's address (player_url; see solves_n and router.Plugin._tv_fallback)."""
+import re
 import urllib.parse
 
 import xbmc
+import xbmcaddon
 import xbmcgui
 
 from . import mpd
 
 ADDON_ID = 'inputstream.sabr'
 SETTING = 'sabr_playback'
+SOLVES_N_SINCE = (21, 1, 0)  # the first inputstream.sabr to take player_url
 PATH = '/sabr/'  # the service's reload address, + <video id>/<client key>
 # YouTube's ultra-low formats (144p video, ~30 kbit/s audio): listed in adaptiveFormats, but a SABR request
 # selecting one is refused.
@@ -30,6 +37,18 @@ START_HEIGHT = 720  # playback starts at the tallest format up to this; inputstr
 def installed():
     """inputstream.sabr is installed and enabled."""
     return bool(xbmc.getCondVisibility('System.AddonIsEnabled(%s)' % ADDON_ID))
+
+
+def version_tuple(version):
+    """'21.1.0' (or '21.1.0~beta1') as (21, 1, 0); () when it isn't a version."""
+    numbers = re.match(r'\d+(?:\.\d+)*', version or '')
+    return tuple(int(part) for part in numbers.group(0).split('.')) if numbers else ()
+
+
+def solves_n():
+    """The installed inputstream.sabr solves a stream address's n itself, given the player script's address
+    (player_url): what playing from the TV player needs, whose SABR addresses carry n."""
+    return version_tuple(xbmcaddon.Addon(ADDON_ID).getAddonInfo('version')) >= SOLVES_N_SINCE
 
 
 def streaming(resp):
@@ -100,8 +119,9 @@ def reload_address(port, video_id, client_key):
     return 'http://127.0.0.1:%s%s%s/%s' % (port, PATH, video_id, client_key)
 
 
-def list_item(resp, client, offered_videos, offered_audios, video, audio, reload_url):
-    """The ListItem inputstream.sabr plays the response's SABR address from, or None without one."""
+def list_item(resp, client, offered_videos, offered_audios, video, audio, reload_url, player_url=None):
+    """The ListItem inputstream.sabr plays the response's SABR address from, or None without one. `player_url`
+    is the player script whose n inputstream.sabr solves, for an address that carries n."""
     url, config = streaming(resp)
     if not (url and config):
         return None
@@ -118,6 +138,7 @@ def list_item(resp, client, offered_videos, offered_audios, video, audio, reload
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
         'reload_url': reload_url,
+        'player_url': player_url,
     }
     for name, value in properties.items():
         if value:

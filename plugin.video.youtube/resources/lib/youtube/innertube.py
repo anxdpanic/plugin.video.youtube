@@ -424,7 +424,8 @@ class InnerTube:
                 # signed-out requests from shared or flagged addresses (VPN exits above all) get it
                 # from every client. A fresh visitor id doesn't clear it (seen in a VPN user's log,
                 # 2026-11-22), and the TV sign-in can't stand in: the other clients reject its token
-                # with HTTP 400, and the TV player only offers SABR streams, which Kodi can't play.
+                # with HTTP 400, and the TV player only offers SABR streams, which only
+                # inputstream.sabr plays (see router.Plugin._tv_fallback).
                 # What's left is youtubei.googleapis.com, the host the mobile apps use, which has
                 # answered bursts www.youtube.com turned away. Whether it also lets a flagged
                 # address through is untested, so it's a second chance rather than a cure: ask it
@@ -484,10 +485,11 @@ def _is_bot_check(status):
 
 def _is_members_only(status):
     """A video for a channel's members ("Join this channel to get access to members-only content..."). Being a
-    member doesn't help: player requests go out signed out, the clients that give playable streams refuse the TV
-    sign-in, and the TV player, which takes it, only offers SABR streams Kodi can't play (probed 2026-12-10, #1668).
-    Nothing but the reason marks it, so it's recognised by its word for members in the languages below; elsewhere
-    the viewer sees YouTube's reason."""
+    member doesn't help here: player requests go out signed out, and the clients that give playable streams refuse
+    the TV sign-in (probed 2026-12-10, #1668). The TV player, which takes it, offers only SABR streams, played
+    through inputstream.sabr when it solves their n (see router.Plugin._tv_fallback). Nothing but the reason
+    marks it, so it's recognised by its word for members in the languages below; elsewhere the viewer sees
+    YouTube's reason."""
     reason = (status.get('reason') or '').lower()
     return status.get('status') == 'UNPLAYABLE' and any(word in reason for word in MEMBER_WORDS)
 
