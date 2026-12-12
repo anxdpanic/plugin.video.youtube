@@ -667,7 +667,7 @@ class TVWindow(xbmcgui.WindowXML):
             playback.request_mode(video_id, router.other_mode())
         in_watch_later = watchlater.tile_listed(item, self._screen_id())
         playback.request_fullscreen(video_id)
-        xbmc.executebuiltin('PlayMedia(%s)' % router.url_for('play', v=video_id, t=start or None,
+        xbmc.executebuiltin('PlayMedia(%s,noresume)' % router.url_for('play', v=video_id, t=start or None,
                                                               choose=1 if choose else None,
                                                               from_start=1 if from_start else None,
                                                               wl=1 if in_watch_later else None))
