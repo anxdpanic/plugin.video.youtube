@@ -39,6 +39,7 @@ from . import (
     rating,
     relay,
     sabr,
+    seekpreview,
     sponsorblock,
     v7bookmarks,
     watchlater,
@@ -1812,7 +1813,7 @@ class Plugin(pages.Pages):
         watch_later = watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
-        overlay.expect(video_id, path, live)
+        overlay.expect(video_id, path, live, None if live else seekpreview.board(resp))
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def overlay(self):
