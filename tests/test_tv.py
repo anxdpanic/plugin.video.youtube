@@ -383,9 +383,28 @@ def test_window_plays_videos_on_watch_later_flagged_for_removal(monkeypatch):
     win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
     win._play(video('bbbbbbbbbbb'))
     win._play(dict(video('ccccccccccc'), playlist_entry={'playlist_id': 'WL', 'set_video_id': 'ABC'}))
-    assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', wl=1),
-                        'PlayMedia(%s)' % router.url_for('play', v='bbbbbbbbbbb'),
-                        'PlayMedia(%s)' % router.url_for('play', v='ccccccccccc', wl=1)]
+    assert builtins == ['PlayMedia(%s,noresume)' % router.url_for('play', v='aaaaaaaaaaa', wl=1),
+                        'PlayMedia(%s,noresume)' % router.url_for('play', v='bbbbbbbbbbb'),
+                        'PlayMedia(%s,noresume)' % router.url_for('play', v='ccccccccccc', wl=1)]
+
+
+def test_window_asks_once_where_to_start_a_part_watched_video(monkeypatch):
+    """The window asks Resume or Play from beginning itself; PlayMedia would ask again (Kodi keeps a resume point
+    for every plugin URL it plays, the start time included), so it's told not to."""
+    import xbmc
+    import xbmcgui
+
+    from resources.lib.youtube import router
+    from resources.lib.youtube.tv import window
+
+    builtins, menus = [], []
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    monkeypatch.setattr(xbmcgui.Dialog, 'contextmenu', lambda self, items: menus.append(items) or 0, raising=False)
+    win = window.TVWindow()
+    win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
+    win._play(video('aaaaaaaaaaa', watched=40))
+    assert len(menus) == 1
+    assert builtins == ['PlayMedia(%s,noresume)' % router.url_for('play', v='aaaaaaaaaaa', t=40)]
 
 
 def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
@@ -401,8 +420,8 @@ def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
     live = dict(video('aaaaaaaaaaa'), live=True)
     win._play(live)
     win._play(live, from_start=True)
-    assert builtins == ['PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa'),
-                        'PlayMedia(%s)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
+    assert builtins == ['PlayMedia(%s,noresume)' % router.url_for('play', v='aaaaaaaaaaa'),
+                        'PlayMedia(%s,noresume)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
 
 
 def test_window_lists_favourites_by_kind_and_keeps_and_removes_them(monkeypatch):
