@@ -1894,6 +1894,10 @@ class Plugin(pages.Pages):
         li = _stream_item(path, mime, client['ua'], from_start=live and bool(self.params.get('from_start')))
         if not self.params.get('choose'):
             _cap_resolution(li)
+            if live and mime == HLS_MIME:
+                # ISA's adaptive start picks a live HLS variant by a guess at the bandwidth and, on Kodi 21, stays
+                # there: 480p30 of a 1080p60 stream. Fixed resolution plays the best variant within the cap.
+                li.setProperty(ISA + '.stream_selection_type', 'fixed-res')
         return li
 
     def _wants_sabr(self, live):

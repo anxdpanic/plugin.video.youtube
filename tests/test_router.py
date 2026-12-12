@@ -1009,6 +1009,14 @@ def test_play_live_uses_hls_from_the_live_edge(monkeypatch):
     ok, li = play(PlayerApi(resp), monkeypatch)
     assert ok and li.path.endswith('x.m3u8') and li.mime == 'application/vnd.apple.mpegurl'
     assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
+    assert li.properties['inputstream.adaptive.stream_selection_type'] == 'fixed-res'
+
+
+def test_play_leaves_the_choice_of_a_videos_quality_to_isa(monkeypatch):
+    from test_mpd import FORMATS
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    ok, li = play(PlayerApi(resp), monkeypatch)
+    assert ok and 'inputstream.adaptive.stream_selection_type' not in li.properties
 
 
 def test_play_live_from_the_start_when_asked(monkeypatch):
