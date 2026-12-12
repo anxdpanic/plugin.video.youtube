@@ -182,6 +182,9 @@ def test_watched_percent():
     assert model.watched_percent(150, 600) == 25
     assert model.watched_percent(2, 600) == 1  # just started still shows a sliver
     assert model.watched_percent(595, 600) == 100  # stopped in the closing seconds
+    assert model.watched_percent(150, 600, duration=610) == 25  # Kodi and YouTube round the length differently
+    # An ended live stream still served as live HLS: Kodi's time is in a 2-hour window of a 3.5-hour video.
+    assert model.watched_percent(7140, 7200, duration=12300) == 0
 
 
 def test_find_video_on_every_row():
