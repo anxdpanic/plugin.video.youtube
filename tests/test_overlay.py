@@ -12,7 +12,7 @@ from resources.lib.youtube import comments, kodi, overlay, parser, router
 @pytest.fixture(autouse=True)
 def nothing_playing(monkeypatch):
     monkeypatch.setattr(xbmc.Player, 'PLAYING', '')
-    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY, overlay.LIVE_PROPERTY):
+    for key in (overlay.VIDEO_PROPERTY, overlay.PENDING_PROPERTY, overlay.LIVE_PROPERTY, overlay.LIKE_PROPERTY):
         xbmcgui.Window(10000).clearProperty(key)
 
 
@@ -28,6 +28,20 @@ def test_the_service_names_the_add_ons_video_while_it_plays(monkeypatch):
     assert home(overlay.VIDEO_PROPERTY) == 'abcdefghijk' and not home(overlay.PENDING_PROPERTY)
     player.onPlayBackStopped()
     assert not home(overlay.VIDEO_PROPERTY)
+
+
+def test_the_service_asks_for_a_videos_rating_once_as_it_starts(monkeypatch):
+    started = []
+    player = overlay.NowPlaying(started=started.append)
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd')
+    overlay.expect('abcdefghijk', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd')
+    player.onAVStarted()
+    xbmcgui.Window(10000).setProperty(overlay.LIKE_PROPERTY, 'LIKE')
+    overlay.expect('abcdefghijk', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd')
+    player.onAVStarted()  # the same video's streams starting again (a seek): its rating stays
+    assert started == ['abcdefghijk'] and home(overlay.LIKE_PROPERTY) == 'LIKE'
+    player.onPlayBackStopped()
+    assert not home(overlay.LIKE_PROPERTY)
 
 
 def test_the_service_matches_youtubes_own_addresses_by_path():

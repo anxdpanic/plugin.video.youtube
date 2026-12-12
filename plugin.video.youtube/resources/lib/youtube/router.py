@@ -2292,8 +2292,12 @@ class Plugin(pages.Pages):
         xbmc.executebuiltin('Container.Refresh')
 
     def rate(self):
-        """Rate in a video's context menu."""
-        rating.from_menu(self.params['v'], self.api)
+        """Rate in a video's context menu; with status=LIKE or DISLIKE, a player's one-press button."""
+        status = self.params.get('status', '').upper()
+        if status in ('LIKE', 'DISLIKE'):
+            rating.toggle(self.params['v'], status, self.api)
+        else:
+            rating.from_menu(self.params['v'], self.api)
 
     def refresh(self):
         """Load the listing again from YouTube: pages are cached for a while, so drop the cache first."""

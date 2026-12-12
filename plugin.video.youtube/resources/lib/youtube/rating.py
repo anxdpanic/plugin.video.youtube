@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
-"""Rating videos for the signed-in account: Rate in a video's context menu, and Rate video after watching,
-which asks when a video the plugin started stops, once nothing else is playing.
+"""Rating videos for the signed-in account: Rate in a video's context menu, Rate video after watching,
+which asks when a video the plugin started stops, once nothing else is playing, and one-press like and
+dislike for a skin's player buttons: rate/?v=<id>&status=LIKE (or DISLIKE) gives the video that rating, or
+takes it away when the video already has it. While a video plays, overlay.LIKE_PROPERTY holds its rating, so
+those buttons can show it.
 
 After playback it only asks about a video that has no rating yet, and only for a single video unless Rate
 videos in playlists is on too. The current rating and the like button's own parameters come from the TV
@@ -11,7 +14,7 @@ import threading
 import xbmc
 import xbmcgui
 
-from . import http, innertube, kodi, parser
+from . import http, innertube, kodi, overlay, parser
 
 # (status sent, its label in the dialog, what the notification says once it's saved)
 CHOICES = (('LIKE', 30245, 30247), ('DISLIKE', 30246, 30248), ('INDIFFERENT', 30250, 30251))
@@ -70,13 +73,51 @@ def notify(string_id):
                                   xbmcgui.NOTIFICATION_INFO, 2500, False)
 
 
+def publish(video_id, status):
+    """Show the video's rating in overlay.LIKE_PROPERTY, while it is the add-on's video playing."""
+    if status and overlay.playing_video() == video_id:
+        xbmcgui.Window(10000).setProperty(overlay.LIKE_PROPERTY, status)
+
+
+def change(api, video_id, state, status):
+    """Save `status` as the video's rating and say so; True when YouTube took it."""
+    done = next(done for choice, _, done in CHOICES if choice == status)
+    if not save(api, video_id, status, state.get(status)):
+        notify(30249)
+        return False
+    publish(video_id, status)
+    notify(done)
+    return True
+
+
 def rate(api, video_id, state):
     """Offer the choices that change the video's rating, and save the one picked."""
     choice = choose(options(state['status']))
-    if not choice:
+    if choice:
+        change(api, video_id, state, choice[0])
+
+
+def toggle(video_id, status, api=None):
+    """A player's like or dislike button: give the video `status`, or take it away if it has it already."""
+    api = api or innertube.InnerTube()
+    state = current(api, video_id)
+    if not state:
+        notify(30252)
         return
-    status, _, done = choice
-    notify(done if save(api, video_id, status, state.get(status)) else 30249)
+    change(api, video_id, state, 'INDIFFERENT' if state['status'] == status else status)
+
+
+def publish_current(video_id):
+    """From the service, once a video of the add-on's plays: read its rating for the player's buttons, in a
+    thread of its own (a request to YouTube), when signed in."""
+    if innertube.InnerTube.signed_in():
+        threading.Thread(target=_publish_current, args=(video_id,), name='youtube-like-status', daemon=True).start()
+
+
+def _publish_current(video_id):
+    state = current(innertube.InnerTube(priority=http.BACKGROUND), video_id)
+    if state:
+        publish(video_id, state['status'])
 
 
 def ask(video_id, api=None):
