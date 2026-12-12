@@ -839,3 +839,63 @@ def test_a_window_laid_out_again_gives_focus_back(monkeypatch, had_focus, gets_f
     monkeypatch.setattr(win, 'setFocusId', focused.append, raising=False)
     win.onInit()
     assert focused == [gets_focus] and win._focus is None
+
+
+class Waits:
+    """A monitor whose waits pass without Kodi shutting down; `during` runs while one waits."""
+
+    def __init__(self, during=None):
+        self.during = during
+
+    def waitForAbort(self, timeout=0):  # noqa: N802 (Kodi API)
+        if self.during:
+            self.during()
+        return False
+
+
+@pytest.fixture
+def history_window(monkeypatch):
+    """A TV window showing a page by its browse id, signed in with Watch history on; returns (make, reloads)."""
+    import xbmc
+
+    from resources.lib.youtube import auth, kodi
+    from resources.lib.youtube.tv import window
+
+    monkeypatch.setattr(auth, 'active_account', lambda: ('account', {'name': 'Me'}))
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'report_history', True)
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', '')
+    reloads = []
+    monkeypatch.setattr(kodi.Cache, 'prune', staticmethod(lambda max_age=86400: reloads.append('pruned')))
+
+    def make(page_id):
+        win = window.TVWindow()
+        win.stack = [type('Page', (), {'desc': {'ep': 'browse', 'id': page_id}})()]
+        win._rebuild_screen = lambda: reloads.append('rebuilt')
+        return win
+    return make, reloads
+
+
+def test_history_is_fetched_again_after_a_video(history_window):
+    make, reloads = history_window
+    for page_id in ('FElibrary', 'FEhistory'):
+        make(page_id)._reload_history(Waits())
+    assert reloads == ['pruned', 'rebuilt'] * 2
+
+
+def test_other_pages_keep_their_cached_order(history_window, monkeypatch):
+    make, reloads = history_window
+    make('FEsubscriptions')._reload_history(Waits())
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'report_history', False)  # YouTube isn't told what was watched
+    make('FEhistory')._reload_history(Waits())
+    assert reloads == []
+
+
+def test_history_isnt_fetched_once_the_viewer_moved_on(history_window, monkeypatch):
+    import xbmc
+
+    make, reloads = history_window
+    win = make('FEhistory')
+    win._reload_history(Waits(lambda: win.stack.append(type('Page', (), {'desc': {'id': 'FEwhat_to_watch'}})())))
+    win = make('FEhistory')
+    win._reload_history(Waits(lambda: monkeypatch.setattr(xbmc.Player, 'PLAYING', 'plugin://next')))
+    assert reloads == []
