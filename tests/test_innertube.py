@@ -197,3 +197,12 @@ def test_tv_player_request_goes_without_a_timestamp_it_couldnt_read():
 def test_history_player_request_goes_without_a_timestamp_it_couldnt_read():
     assert innertube.tracking_body('abcdefghijk', None) == {'videoId': 'abcdefghijk', 'contentCheckOk': True,
                                                             'racyCheckOk': True}
+
+
+def test_player_as_asks_only_that_client(api, monkeypatch):
+    hosts = player_hosts(monkeypatch, PLAYABLE)
+    resp, client = api.player_as('abcdefghijk', 'android')
+    assert resp is PLAYABLE and client['key'] == 'android' and len(hosts) == 1
+    player_hosts(monkeypatch, BOT_CHECK)
+    assert api.player_as('abcdefghijk', 'android')[0] is None
+    assert api.player_as('abcdefghijk', 'nothing') == (None, None)
