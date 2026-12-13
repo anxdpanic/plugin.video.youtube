@@ -2,8 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 plugin.video.youtube -->
 <!-- The TV interface's window. A template: tv/skin.py fills in @media@ (this folder's media),
-     @font:<role>@ (the current skin's closest font for each role) and @g:<name>@ (the rows' measures, worked out
-     from how many tiles a row shows) before Kodi loads it. -->
+     @font:<role>@ (the current skin's closest font for each role), @color:<role>:<AARRGGBB>@ (the skin's colour
+     youtube_<role>, else the one given) and @g:<name>@ (the rows' measures, worked out from how many tiles a row
+     shows) before Kodi loads it. What a skin's own youtube-tv.xml has to keep: docs/skinning.md. -->
 <window>
     <defaultcontrol always="true">200</defaultcontrol>
     <coordinates>
@@ -20,7 +21,7 @@
         <control type="image">
             <width>1920</width>
             <height>1080</height>
-            <texture colordiffuse="FF0B0F1A">@media@/white.png</texture>
+            <texture colordiffuse="@color:background:FF0B0F1A@">@media@/white.png</texture>
         </control>
 
         <!-- The focused video: its art on the right, fading into the background, and its details. -->
@@ -38,14 +39,14 @@
                 <left>858</left>
                 <width>640</width>
                 <height>596</height>
-                <texture colordiffuse="FF0B0F1A">@media@/fade_h.png</texture>
+                <texture colordiffuse="@color:background:FF0B0F1A@">@media@/fade_h.png</texture>
             </control>
             <control type="image">
                 <left>860</left>
                 <top>296</top>
                 <width>1060</width>
                 <height>302</height>
-                <texture colordiffuse="FF0B0F1A">@media@/fade_v.png</texture>
+                <texture colordiffuse="@color:background:FF0B0F1A@">@media@/fade_v.png</texture>
             </control>
             <!-- One line, centred in the space above the details. A title too long for it scrolls while the
                  row has focus, and keeps still behind the open rail. -->
@@ -58,7 +59,7 @@
                 <scroll>true</scroll>
                 <visible>Control.HasFocus(200)</visible>
                 <font>@font:hero_title@</font>
-                <textcolor>FFFFFFFF</textcolor>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <label>$INFO[Container(200).ListItem.Label]</label>
             </control>
             <control type="label">
@@ -69,7 +70,7 @@
                 <aligny>center</aligny>
                 <visible>!Control.HasFocus(200)</visible>
                 <font>@font:hero_title@</font>
-                <textcolor>FFFFFFFF</textcolor>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <scroll>false</scroll>
                 <label>$INFO[Container(200).ListItem.Label]</label>
             </control>
@@ -83,7 +84,7 @@
                 <width>820</width>
                 <height>204</height>
                 <font>@font:hero_plot@</font>
-                <textcolor>FFB4BED2</textcolor>
+                <textcolor>@color:text_dim:FFB4BED2@</textcolor>
                 <label>$INFO[Container(200).ListItem.Property(plot)]</label>
             </control>
         </control>
@@ -106,7 +107,7 @@
             <width>1500</width>
             <height>48</height>
             <font>@font:row_title@</font>
-            <textcolor>FFFFFFFF</textcolor>
+            <textcolor>@color:text:FFFFFFFF@</textcolor>
             <scroll>false</scroll>
             <label>$INFO[Window.Property(row0.title)]</label>
         </control>
@@ -167,7 +168,7 @@
                     <height>36</height>
                     <font>@font:tile_title@</font>
                     <visible>Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <scroll>true</scroll>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
@@ -178,7 +179,7 @@
                     <height>36</height>
                     <font>@font:tile_title@</font>
                     <visible>!Control.HasFocus(200) + !String.IsEqual(ListItem.Property(text_tile),1)</visible>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <scroll>false</scroll>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
@@ -190,7 +191,7 @@
                     <height>32</height>
                     <font>@font:tile_meta@</font>
                     <visible>Control.HasFocus(200)</visible>
-                    <textcolor>FF8C97AD</textcolor>
+                    <textcolor>@color:text_dim:FF8C97AD@</textcolor>
                     <scroll>true</scroll>
                     <label>$INFO[ListItem.Label2]</label>
                 </control>
@@ -201,7 +202,7 @@
                     <height>32</height>
                     <font>@font:tile_meta@</font>
                     <visible>!Control.HasFocus(200)</visible>
-                    <textcolor>FF8C97AD</textcolor>
+                    <textcolor>@color:text_dim:FF8C97AD@</textcolor>
                     <scroll>false</scroll>
                     <label>$INFO[ListItem.Label2]</label>
                 </control>
@@ -215,7 +216,7 @@
                 <width>1500</width>
                 <height>48</height>
                 <font>@font:row_title@</font>
-                <textcolor>FFFFFFFF</textcolor>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <scroll>false</scroll>
                 <label>$INFO[Window.Property(row1.title)]</label>
             </control>
@@ -257,7 +258,7 @@
             <width>1400</width>
             <height>200</height>
             <font>@font:hero_plot@</font>
-            <textcolor>FFB4BED2</textcolor>
+            <textcolor>@color:text_dim:FFB4BED2@</textcolor>
             <wrapmultiline>true</wrapmultiline>
             <animation effect="slide" end="310,0" time="160" tween="cubic" easing="out"
                        condition="Control.HasFocus(100)">Conditional</animation>
@@ -268,14 +269,14 @@
             <width>130</width>
             <height>1080</height>
             <visible>!Control.HasFocus(100)</visible>
-            <texture colordiffuse="FF101626">@media@/white.png</texture>
+            <texture colordiffuse="@color:surface:FF101626@">@media@/white.png</texture>
         </control>
         <control type="image">
             <width>440</width>
             <height>1080</height>
             <visible>Control.HasFocus(100)</visible>
             <animation effect="slide" start="-310,0" end="0,0" time="160" tween="cubic" easing="out">Visible</animation>
-            <texture colordiffuse="FF101626">@media@/white.png</texture>
+            <texture colordiffuse="@color:surface:FF101626@">@media@/white.png</texture>
         </control>
         <control type="image">
             <left>37</left>
@@ -301,7 +302,7 @@
                     <height>84</height>
                     <font>@font:rail@</font>
                     <aligny>center</aligny>
-                    <textcolor>FFB4BED2</textcolor>
+                    <textcolor>@color:text_dim:FFB4BED2@</textcolor>
                     <visible>Control.HasFocus(100)</visible>
                     <scroll>false</scroll>
                     <label>$INFO[ListItem.Label]</label>
@@ -323,7 +324,7 @@
                     <height>84</height>
                     <font>@font:rail@</font>
                     <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <scroll>true</scroll>
                     <visible>Control.HasFocus(100)</visible>
                     <label>$INFO[ListItem.Label]</label>
@@ -349,7 +350,7 @@
                 <font>@font:tile_meta@</font>
                 <align>center</align>
                 <aligny>center</aligny>
-                <textcolor>FFFFFFFF</textcolor>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <scroll>false</scroll>
                 <label>$INFO[Window.Property(busy)]</label>
             </control>
@@ -364,7 +365,7 @@
             <width>@g:w@</width>
             <height>@g:h@</height>
             <visible>!String.IsEqual(ListItem.Property(round),1)</visible>
-            <texture colordiffuse="FF1B2436" diffuse="@media@/tile_mask.png">@media@/white.png</texture>
+            <texture colordiffuse="@color:surface:FF1B2436@" diffuse="@media@/tile_mask.png">@media@/white.png</texture>
         </control>
         <control type="image">
             <left>@g:pad@</left>
@@ -393,7 +394,7 @@
             <align>center</align>
             <aligny>center</aligny>
             <wrapmultiline>true</wrapmultiline>
-            <textcolor>FFFFFFFF</textcolor>
+            <textcolor>@color:text:FFFFFFFF@</textcolor>
             <scroll>false</scroll>
             <label>$INFO[ListItem.Label]</label>
         </control>
@@ -424,7 +425,7 @@
                 <top>@g:cfade_top@</top>
                 <width>@g:ctext_w@</width>
                 <height>72</height>
-                <texture colordiffuse="FF1B2436">@media@/fade_v.png</texture>
+                <texture colordiffuse="@color:surface:FF1B2436@">@media@/fade_v.png</texture>
             </control>
         </control>
         <control type="image">
@@ -444,7 +445,7 @@
             <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
             <info>ListItem.Property(progress)</info>
             <texturebg colordiffuse="66FFFFFF">@media@/white.png</texturebg>
-            <midtexture colordiffuse="FF3D8BFF">@media@/white.png</midtexture>
+            <midtexture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</midtexture>
         </control>
         <control type="group">
             <left>@g:badge_left@</left>
@@ -461,7 +462,7 @@
                 <font>@font:badge@</font>
                 <align>center</align>
                 <aligny>center</aligny>
-                <textcolor>FFFFFFFF</textcolor>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <scroll>false</scroll>
                 <label>$INFO[ListItem.Property(badge)]</label>
             </control>
@@ -475,7 +476,7 @@
             <width>@g:w@</width>
             <height>32</height>
             <font>@font:tile_meta@</font>
-            <textcolor>FF8C97AD</textcolor>
+            <textcolor>@color:text_dim:FF8C97AD@</textcolor>
             <scroll>false</scroll>
             <label>$INFO[ListItem.Label2]</label>
         </control>
@@ -492,7 +493,7 @@
                 <height>40</height>
                 <animation effect="zoom" start="100,20" end="100,100" center="auto" time="520" delay="0" tween="sine"
                            easing="inout" pulse="true" condition="true">Conditional</animation>
-                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+                <texture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</texture>
             </control>
             <control type="image">
                 <left>14</left>
@@ -501,7 +502,7 @@
                 <height>40</height>
                 <animation effect="zoom" start="100,20" end="100,100" center="auto" time="700" delay="120" tween="sine"
                            easing="inout" pulse="true" condition="true">Conditional</animation>
-                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+                <texture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</texture>
             </control>
             <control type="image">
                 <left>27</left>
@@ -510,7 +511,7 @@
                 <height>40</height>
                 <animation effect="zoom" start="100,20" end="100,100" center="auto" time="580" delay="240" tween="sine"
                            easing="inout" pulse="true" condition="true">Conditional</animation>
-                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+                <texture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</texture>
             </control>
             <control type="image">
                 <left>40</left>
@@ -519,7 +520,7 @@
                 <height>40</height>
                 <animation effect="zoom" start="100,20" end="100,100" center="auto" time="640" delay="60" tween="sine"
                            easing="inout" pulse="true" condition="true">Conditional</animation>
-                <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+                <texture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</texture>
             </control>
         </control>
         <control type="image">
@@ -545,7 +546,7 @@
             <width>6</width>
             <height>40</height>
             <visible>String.IsEqual(ListItem.Property(current),1)</visible>
-            <texture colordiffuse="FF3D8BFF">@media@/white.png</texture>
+            <texture colordiffuse="@color:accent:FF3D8BFF@">@media@/white.png</texture>
         </control>
     </include>
 </window>

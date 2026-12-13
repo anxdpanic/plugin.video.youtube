@@ -11,8 +11,8 @@ Version 8 has two screens of its own, drawn as Kodi windows rather than plugin l
   `.../overlay/related/` or `.../overlay/chat/`, or with the remote button chosen in the add-on's settings
   (**Playback > Subtitles > Button that opens comments and related videos**).
 
-A skin can change how they look in two ways: by naming fonts for them, or by shipping its own layout of
-either screen.
+A skin can change how they look in three ways: by naming fonts for them, by naming colours for them, or by
+shipping its own layout of either screen.
 
 > Version 8 is in beta. The ids and properties below are what the add-on's code uses in 8.0.0 beta 15; they
 > may still change before 8.0.0. A skin that ships its own layouts should check this page with each beta.
@@ -60,6 +60,30 @@ For example, in the skin's `Font.xml`:
 The fonts the add-on picked are written to Kodi's log when the TV interface opens ("TV interface fonts for
 …").
 
+## Colours
+
+The bundled layouts' palette is made of roles too. Where the skin's `colors/defaults.xml` defines a colour
+named `youtube_<role>`, both screens use it in place of their own; Kodi looks the name up itself, so the
+skin's colour themes apply. A role the skin doesn't name keeps the add-on's colour.
+
+| Role | What it colours | TV interface | Player overlay |
+|---|---|---|---|
+| `youtube_background` | the screen's background and the fades into it | `FF0B0F1A` | `FF0B0F1A` |
+| `youtube_surface` | TV: the rail's panel and tiles without a picture; overlay: the panel, unfocused buttons and the focused row | `FF101626`, `FF1B2436` | `FF151B29`, `FF262E40` |
+| `youtube_accent` | TV: progress bars, Now playing's moving bars and the mark by the rail's current screen; overlay: focused buttons, the tab's underline, the progress bar and the mark by the focused row | `FF3D8BFF` | `FFE62117` |
+| `youtube_text` | titles and other main text | `FFFFFFFF` | `FFFFFFFF` |
+| `youtube_text_dim` | details, dates and other secondary text | `FFB4BED2`, `FF8C97AD` | `FFA0A6B0` |
+
+Where a role has two colours, the skin's one colour takes the place of both. For example, in the skin's
+`colors/defaults.xml`:
+
+```xml
+<color name="youtube_accent">FFE5A00D</color>
+<color name="youtube_background">FF101010</color>
+```
+
+The colours are read when a screen opens, so a change shows the next time it opens.
+
 ## Your own layouts
 
 Kodi looks for a window's file in the current skin before the add-on, so a skin with its own
@@ -70,11 +94,11 @@ properties, as listed below.
 
 The bundled layouts, `resources/tv/youtube-tv.xml` and `resources/tv/youtube-overlay.xml` in the add-on, are
 the best starting point. They are templates: before a screen opens the add-on fills in their placeholders
-(`@font:role@`, `@g:name@` for measures, `@media@` for the add-on's `resources/tv/media` folder, `@icon@`, and
-`@include:name@` for the `<include>` blocks at their top). A skin's own file is used as it is, so it has to
-use its own fonts, numbers and image paths in their place, for example
-`special://home/addons/plugin.video.youtube/resources/tv/media/rounded.png`.
-
+(`@font:role@`, `@color:role:AARRGGBB@`, `@g:name@` for measures, `@media@` for the add-on's
+`resources/tv/media` folder, `@icon@`, and `@include:name@` for the `<include>` blocks at their top). A skin's
+own file is used as it is, so it has to use its own fonts, colours, numbers and image paths in their place,
+for example `special://home/addons/plugin.video.youtube/resources/tv/media/rounded.png`. Using the
+`youtube_` font and colour names in it keeps one place to change them.
 A missing id stops the screen from working: the code looks the control up and fails, so the screen doesn't
 fill in or respond.
 

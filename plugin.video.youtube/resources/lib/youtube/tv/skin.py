@@ -5,7 +5,8 @@
 A script's window uses the current skin's fonts, and skins name their fonts differently: only font13 is
 common to all. So the layout is a template (resources/tv/youtube-tv.xml) with a role in place of each font,
 and before the window opens each role gets the skin's font named youtube_<role> if it defines one, else the
-current skin's font closest in size and weight. The result is
+current skin's font closest in size and weight. Colours are roles too (@color:<role>:<AARRGGBB>@): the skin's
+colour named youtube_<role> if it defines one, else the template's. The result is
 written to Kodi's temp folder, which Kodi then loads the window from."""
 import json
 import os
@@ -181,9 +182,28 @@ def columns_setting():
     return kodi.setting_int('tv_columns') or DEFAULT_COLUMNS
 
 
-def render(template, fonts, media, icon, measures=None):
-    """The template with its includes pasted in and its fonts, measures, media folder and icon filled in."""
+def skin_colors():
+    """The names of the colours the current skin defines (its colors/defaults.xml), lowercase -> as written."""
+    path = os.path.join(xbmcvfs.translatePath('special://skin/'), 'colors', 'defaults.xml')
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        kodi.log('reading the skin colours failed: %s' % exc)
+        return {}
+    return {name.lower(): name for name in (c.get('name') for c in root.iter('color')) if name}
+
+
+def color_for(role, default, colors):
+    """A role's colour (@color:<role>:<AARRGGBB>@ in a template): the skin's colour named youtube_<role>, which Kodi
+    looks up itself (so a skin's colour theme applies), else the template's own."""
+    return colors.get(EXPLICIT_PREFIX + role, default)
+
+
+def render(template, fonts, media, icon, measures=None, colors=None):
+    """The template with its includes pasted in and its fonts, colours, measures, media folder and icon filled
+    in. `colors` is skin_colors()'s answer."""
     measures = measures or geometry()
+    colors = colors or {}
     includes = {}
 
     def keep_include(match):
@@ -193,6 +213,7 @@ def render(template, fonts, media, icon, measures=None):
     xml = re.sub(r'\s*<include name="(\w+)">(.*?)</include>', keep_include, template, flags=re.S)
     xml = re.sub(r'@include:(\w+)@', lambda m: includes[m.group(1)], xml)
     xml = re.sub(r'@font:(\w+)@', lambda m: fonts.get(m.group(1), FALLBACK), xml)
+    xml = re.sub(r'@color:(\w+):([0-9A-Fa-f]{8})@', lambda m: color_for(m.group(1), m.group(2), colors), xml)
     xml = re.sub(r'@g:(\w+)@', lambda m: str(measures[m.group(1)]), xml)
     return xml.replace('@media@', media.replace('\\', '/')).replace('@icon@', icon.replace('\\', '/'))
 
@@ -212,5 +233,5 @@ def write_window(template_path, xml_name, folder, fonts, measures=None):
     target = os.path.join(folder, 'resources', 'skins', 'Default', '1080i')
     os.makedirs(target, exist_ok=True)
     with open(os.path.join(target, xml_name), 'w', encoding='utf-8') as handle:
-        handle.write(render(template, fonts, MEDIA, os.path.join(MEDIA, 'icon.png'), measures))
+        handle.write(render(template, fonts, MEDIA, os.path.join(MEDIA, 'icon.png'), measures, skin_colors()))
     return folder

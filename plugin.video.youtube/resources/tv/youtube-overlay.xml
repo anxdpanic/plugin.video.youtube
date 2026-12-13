@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- plugin.video.youtube's player overlay (see resources/lib/youtube/overlay.py). A template: before it opens,
-     @font:role@ becomes the current skin's font for that role (see tv/skin.py) and @media@ the add-on's media
-     folder. A skin can lay the overlay out its own way with a youtube-overlay.xml of its own; the add-on sets:
+     @font:role@ becomes the current skin's font for that role (see tv/skin.py), @color:role:AARRGGBB@ the skin's
+     colour youtube_<role> or else the one given, and @media@ the add-on's media folder. A skin can lay the overlay
+     out its own way with a youtube-overlay.xml of its own (see docs/skinning.md); the add-on sets:
        control 50: the list. Each item's Property(kind) says what it is:
          comment: Label = author, Label2 = likes, age and replies, Property(text) = the comment
          video:   Label = title, Label2 = channel and length, Art(thumb), Property(video_id)
@@ -20,7 +21,7 @@
         <control type="image">
             <width>1920</width>
             <height>1080</height>
-            <texture colordiffuse="FF0B0F1A">@media@/white.png</texture>
+            <texture colordiffuse="@color:background:FF0B0F1A@">@media@/white.png</texture>
         </control>
         <!-- the playing video -->
         <control type="videowindow">
@@ -44,7 +45,7 @@
             <width>1120</width>
             <height>40</height>
             <font>@font:meta@</font>
-            <textcolor>FFA0A6B0</textcolor>
+            <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
             <label>$INFO[VideoPlayer.Studio]</label>
         </control>
         <control type="progress">
@@ -54,7 +55,7 @@
             <height>10</height>
             <info>Player.Progress</info>
             <texturebg colordiffuse="40FFFFFF">@media@/white.png</texturebg>
-            <midtexture colordiffuse="FFE62117">@media@/white.png</midtexture>
+            <midtexture colordiffuse="@color:accent:FFE62117@">@media@/white.png</midtexture>
         </control>
         <control type="label">
             <left>60</left>
@@ -71,7 +72,7 @@
             <height>40</height>
             <font>@font:meta@</font>
             <align>right</align>
-            <textcolor>FFA0A6B0</textcolor>
+            <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
             <label>$LOCALIZE[112]</label>
             <visible>Player.Paused</visible>
         </control>
@@ -81,7 +82,7 @@
             <top>0</top>
             <width>700</width>
             <height>1080</height>
-            <texture colordiffuse="FF151B29">@media@/white.png</texture>
+            <texture colordiffuse="@color:surface:FF151B29@">@media@/white.png</texture>
         </control>
         <control type="grouplist">
             <left>1250</left>
@@ -100,9 +101,9 @@
                 <align>center</align>
                 <aligny>center</aligny>
                 <label>$ADDON[plugin.video.youtube 30311]</label>
-                <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
+                <texturefocus colordiffuse="@color:accent:FFE62117@">@media@/white.png</texturefocus>
+                <texturenofocus colordiffuse="@color:surface:FF262E40@">@media@/white.png</texturenofocus>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
             </control>
             <control type="button" id="102">
                 <width>250</width>
@@ -111,9 +112,9 @@
                 <align>center</align>
                 <aligny>center</aligny>
                 <label>$ADDON[plugin.video.youtube 30104]</label>
-                <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
+                <texturefocus colordiffuse="@color:accent:FFE62117@">@media@/white.png</texturefocus>
+                <texturenofocus colordiffuse="@color:surface:FF262E40@">@media@/white.png</texturenofocus>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
             </control>
             <control type="button" id="104">
                 <width>170</width>
@@ -122,9 +123,9 @@
                 <align>center</align>
                 <aligny>center</aligny>
                 <label>$ADDON[plugin.video.youtube 30375]</label>
-                <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
-                <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
-                <textcolor>FFFFFFFF</textcolor>
+                <texturefocus colordiffuse="@color:accent:FFE62117@">@media@/white.png</texturefocus>
+                <texturenofocus colordiffuse="@color:surface:FF262E40@">@media@/white.png</texturenofocus>
+                <textcolor>@color:text:FFFFFFFF@</textcolor>
                 <visible>!String.IsEmpty(Window.Property(has_chat))</visible>
             </control>
         </control>
@@ -133,7 +134,7 @@
             <top>100</top>
             <width>180</width>
             <height>4</height>
-            <texture colordiffuse="FFE62117">@media@/white.png</texture>
+            <texture colordiffuse="@color:accent:FFE62117@">@media@/white.png</texture>
             <visible>String.IsEqual(Window.Property(tab),comments)</visible>
         </control>
         <control type="image">
@@ -141,7 +142,7 @@
             <top>100</top>
             <width>250</width>
             <height>4</height>
-            <texture colordiffuse="FFE62117">@media@/white.png</texture>
+            <texture colordiffuse="@color:accent:FFE62117@">@media@/white.png</texture>
             <visible>String.IsEqual(Window.Property(tab),related)</visible>
         </control>
         <control type="image">
@@ -149,7 +150,7 @@
             <top>100</top>
             <width>170</width>
             <height>4</height>
-            <texture colordiffuse="FFE62117">@media@/white.png</texture>
+            <texture colordiffuse="@color:accent:FFE62117@">@media@/white.png</texture>
             <visible>String.IsEqual(Window.Property(tab),chat)</visible>
         </control>
         <control type="label">
@@ -158,7 +159,7 @@
             <width>640</width>
             <height>36</height>
             <font>@font:item_meta@</font>
-            <textcolor>FFA0A6B0</textcolor>
+            <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
             <label>$INFO[Window.Property(heading)]</label>
         </control>
         <!-- the comments' order: Window.Property(order) names the one it switches to -->
@@ -171,9 +172,9 @@
             <align>center</align>
             <aligny>center</aligny>
             <label>$INFO[Window.Property(order)]</label>
-            <texturefocus colordiffuse="FFE62117">@media@/white.png</texturefocus>
-            <texturenofocus colordiffuse="FF262E40">@media@/white.png</texturenofocus>
-            <textcolor>FFFFFFFF</textcolor>
+            <texturefocus colordiffuse="@color:accent:FFE62117@">@media@/white.png</texturefocus>
+            <texturenofocus colordiffuse="@color:surface:FF262E40@">@media@/white.png</texturenofocus>
+            <textcolor>@color:text:FFFFFFFF@</textcolor>
             <onup>101</onup>
             <ondown>50</ondown>
             <visible>String.IsEqual(Window.Property(tab),comments) + String.IsEmpty(Window.Property(heading)) + !String.IsEmpty(Window.Property(can_order))</visible>
@@ -184,7 +185,7 @@
             <width>640</width>
             <height>60</height>
             <font>@font:item_title@</font>
-            <textcolor>FFA0A6B0</textcolor>
+            <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
             <label>$ADDON[plugin.video.youtube 30373]</label>
             <visible>!String.IsEmpty(Window.Property(busy)) + [[String.IsEqual(Window.Property(tab),chat) + Integer.IsEqual(Container(51).NumItems,0)] | [!String.IsEqual(Window.Property(tab),chat) + Integer.IsEqual(Container(50).NumItems,0)]]</visible>
         </control>
@@ -194,7 +195,7 @@
             <width>640</width>
             <height>60</height>
             <font>@font:item_title@</font>
-            <textcolor>FFA0A6B0</textcolor>
+            <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
             <label>$ADDON[plugin.video.youtube 30346]</label>
             <visible>!String.IsEmpty(Window.Property(empty)) + String.IsEmpty(Window.Property(busy))</visible>
         </control>
@@ -217,13 +218,13 @@
                 <control type="image">
                     <width>640</width>
                     <height>200</height>
-                    <texture colordiffuse="FF262E40">@media@/white.png</texture>
+                    <texture colordiffuse="@color:surface:FF262E40@">@media@/white.png</texture>
                     <visible>Control.HasFocus(50)</visible>
                 </control>
                 <control type="image">
                     <width>6</width>
                     <height>200</height>
-                    <texture colordiffuse="FFE62117">@media@/white.png</texture>
+                    <texture colordiffuse="@color:accent:FFE62117@">@media@/white.png</texture>
                     <visible>Control.HasFocus(50)</visible>
                 </control>
                 @include:comment_focused@
@@ -248,7 +249,7 @@
                 <control type="image">
                     <width>640</width>
                     <height>120</height>
-                    <texture colordiffuse="FF262E40">@media@/white.png</texture>
+                    <texture colordiffuse="@color:surface:FF262E40@">@media@/white.png</texture>
                     <visible>Control.HasFocus(51)</visible>
                 </control>
                 @include:chat_row@
@@ -271,7 +272,7 @@
                     <width>612</width>
                     <height>76</height>
                     <font>@font:item_meta@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Property(text)]</label>
                 </control>
                 <control type="image">
@@ -300,7 +301,7 @@
                     <width>620</width>
                     <height>36</height>
                     <font>@font:item_title@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),comment)</visible>
                 </control>
@@ -310,7 +311,7 @@
                     <width>620</width>
                     <height>30</height>
                     <font>@font:item_meta@</font>
-                    <textcolor>FFA0A6B0</textcolor>
+                    <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
                     <label>$INFO[ListItem.Label2]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),comment)</visible>
                 </control>
@@ -332,7 +333,7 @@
                     <width>610</width>
                     <height>36</height>
                     <font>@font:item_title@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),comment)</visible>
                 </control>
@@ -342,7 +343,7 @@
                     <width>610</width>
                     <height>30</height>
                     <font>@font:item_meta@</font>
-                    <textcolor>FFA0A6B0</textcolor>
+                    <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
                     <label>$INFO[ListItem.Label2]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),comment)</visible>
                 </control>
@@ -352,7 +353,7 @@
                     <width>610</width>
                     <height>111</height>
                     <font>@font:item_text@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Property(text)]</label>
                     <autoscroll delay="3000" time="2500" repeat="6000">Control.HasFocus(50)</autoscroll>
                     <visible>String.IsEqual(ListItem.Property(kind),comment)</visible>
@@ -374,7 +375,7 @@
                     <width>325</width>
                     <height>82</height>
                     <font>@font:item_title@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),video)</visible>
                 </control>
@@ -384,7 +385,7 @@
                     <width>325</width>
                     <height>40</height>
                     <font>@font:item_meta@</font>
-                    <textcolor>FFA0A6B0</textcolor>
+                    <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
                     <label>$INFO[ListItem.Label2]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),video)</visible>
                 </control>
@@ -405,7 +406,7 @@
                     <width>315</width>
                     <height>82</height>
                     <font>@font:item_title@</font>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),video)</visible>
                 </control>
@@ -415,7 +416,7 @@
                     <width>315</width>
                     <height>40</height>
                     <font>@font:item_meta@</font>
-                    <textcolor>FFA0A6B0</textcolor>
+                    <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
                     <label>$INFO[ListItem.Label2]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),video)</visible>
                 </control>
@@ -429,7 +430,7 @@
                     <font>@font:item_title@</font>
                     <align>center</align>
                     <aligny>center</aligny>
-                    <textcolor>FFA0A6B0</textcolor>
+                    <textcolor>@color:text_dim:FFA0A6B0@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),more)</visible>
                 </control>
@@ -443,7 +444,7 @@
                     <font>@font:item_title@</font>
                     <align>center</align>
                     <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
+                    <textcolor>@color:text:FFFFFFFF@</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                     <visible>String.IsEqual(ListItem.Property(kind),more)</visible>
                 </control>
