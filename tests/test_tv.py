@@ -1,3 +1,6 @@
+import os
+import re
+
 import pytest
 import xbmcaddon
 import xbmcgui
@@ -162,6 +165,30 @@ def test_render_fills_template():
                 '<include name="tile"><texture>@media@/white.png</texture></include></window>')
     xml = skin.render(template, {'rail': 'font30'}, 'C:\\addon\\media', '/icon.png')
     assert xml == '<window><controls><texture>C:/addon/media/white.png</texture><font>font30</font></controls></window>'
+
+
+def test_render_takes_the_skins_youtube_colours_else_the_templates():
+    template = '<c>@color:accent:FF3D8BFF@</c><c>@color:text:FFFFFFFF@</c>'
+    assert skin.render(template, {}, '', '') == '<c>FF3D8BFF</c><c>FFFFFFFF</c>'
+    assert skin.render(template, {}, '', '', colors={'youtube_accent': 'YouTube_Accent'}) == \
+        '<c>YouTube_Accent</c><c>FFFFFFFF</c>'  # the skin's name as it wrote it: Kodi looks it up
+
+
+def test_skin_colours_are_read_from_its_defaults(tmp_path, monkeypatch):
+    (tmp_path / 'colors').mkdir()
+    (tmp_path / 'colors' / 'defaults.xml').write_text(
+        '<colors><color name="YouTube_Accent">FFE5A00D</color><color name="white">FFFFFFFF</color></colors>')
+    monkeypatch.setattr(skin.xbmcvfs, 'translatePath', lambda path: str(tmp_path))
+    assert skin.skin_colors() == {'youtube_accent': 'YouTube_Accent', 'white': 'white'}
+    (tmp_path / 'colors' / 'defaults.xml').unlink()
+    assert skin.skin_colors() == {}
+
+
+def test_without_skin_colours_the_bundled_windows_keep_their_palette():
+    for name in ('youtube-tv.xml', 'youtube-overlay.xml'):
+        with open(os.path.join(os.path.dirname(skin.TEMPLATE), name), encoding='utf-8') as handle:
+            xml = skin.render(handle.read(), {}, '/media', '/icon.png')
+        assert '@' not in re.sub(r'<!--.*?-->', '', xml, flags=re.S)  # every placeholder filled
 
 
 def test_video_tile_badges_and_meta(english):
