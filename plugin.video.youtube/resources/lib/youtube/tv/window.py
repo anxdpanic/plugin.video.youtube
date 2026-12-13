@@ -673,10 +673,10 @@ class TVWindow(xbmcgui.WindowXML):
                                                               wl=1 if in_watch_later else None))
         if item['live'] or item.get('upcoming'):
             return  # a stream keeps no progress: its position is only where the live edge was
-        threading.Thread(target=self._follow_playback, args=(video_id, item['title']),
+        threading.Thread(target=self._follow_playback, args=(video_id, item['title'], item['duration']),
                          name='youtube-tv-progress').start()
 
-    def _follow_playback(self, video_id, title):
+    def _follow_playback(self, video_id, title, duration=0):
         """Note how far into the video playback gets, then show it on its tiles. Kodi doesn't say where a
         video was stopped, so the position is read every couple of seconds while it plays."""
         player = xbmc.Player()
@@ -706,7 +706,7 @@ class TVWindow(xbmcgui.WindowXML):
                 break
             if monitor.waitForAbort(PLAY_POLL):
                 return
-        percent = model.watched_percent(position, total)
+        percent = model.watched_percent(position, total, duration)
         if percent:
             self._mark_watched(video_id, percent)
         if related.wanted() and self._ended_since(ends, monitor) and related.nothing_follows(monitor, player):

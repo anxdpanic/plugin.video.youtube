@@ -7,12 +7,17 @@ GRID_COLUMNS = 4  # tiles per row when a single list (a feed, search results, up
 LOOKAHEAD = 2  # rows kept loaded below the focused one
 END_MARGIN = 10  # seconds: stopped this close to the end counts as watched to the end...
 END_SHARE = 0.05  # ...or this share of the video, if that is less (so a short clip isn't done at once)
+LENGTH_SLACK = 0.05  # Kodi's length may differ from YouTube's by this share before the two are different things
 MAX_EMPTY_PAGES = 3  # pages in a row that add nothing (all filtered out) before loading more gives up
 
 
-def watched_percent(position, total):
-    """How much of a video was watched, from where playback stopped; 0 when unknown."""
+def watched_percent(position, total, duration=0):
+    """How much of a video was watched, from where playback stopped; 0 when unknown. With the video's
+    `duration` from YouTube, 0 too when Kodi's length isn't the video's: an ended live stream YouTube still
+    serves as live HLS plays in its window of the last hours, so Kodi's time and length are the window's."""
     if total <= 0 or position <= 0:
+        return 0
+    if duration and abs(total - duration) > max(END_MARGIN, duration * LENGTH_SLACK):
         return 0
     if total - position <= min(END_MARGIN, total * END_SHARE):
         return 100
