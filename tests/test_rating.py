@@ -3,7 +3,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from resources.lib.youtube import history, http, innertube, parser, rating
+from resources.lib.youtube import history, http, innertube, overlay, parser, rating, router
 
 
 def like_button(status='INDIFFERENT'):
@@ -195,6 +195,74 @@ def test_menu_offers_switching_or_removing_a_rating(picks, english):
     assert shown == [('Rate this video', ['I dislike this', 'Remove rating'])]
     assert api.rated == [('abcdefghijk', 'INDIFFERENT', 'Rm=')]
     assert xbmcgui.NOTIFICATIONS[-1][1] == 'Removed rating'
+
+
+def playing(video_id):
+    """Name the add-on's playing video, as overlay.NowPlaying does; clears the rating shown."""
+    window = xbmcgui.Window(10000)
+    window.setProperty(overlay.VIDEO_PROPERTY, video_id)
+    window.clearProperty(overlay.LIKE_PROPERTY)
+
+
+def shown_rating():
+    return xbmcgui.Window(10000).getProperty(overlay.LIKE_PROPERTY)
+
+
+def test_like_button_likes_an_unrated_video_at_once(picks, english):
+    english(30247)
+    shown = picks()
+    playing('abcdefghijk')
+    api = FakeApi(like_button())
+    rating.toggle('abcdefghijk', 'LIKE', api)
+    assert shown == []  # no dialog
+    assert api.rated == [('abcdefghijk', 'LIKE', 'Lk=')]
+    assert shown_rating() == 'LIKE' and xbmcgui.NOTIFICATIONS[-1][1] == 'Liked video'
+
+
+def test_like_button_on_a_liked_video_takes_the_like_away(english):
+    english(30251)
+    playing('abcdefghijk')
+    api = FakeApi(rated_button('LIKE'))
+    rating.toggle('abcdefghijk', 'LIKE', api)
+    assert api.rated == [('abcdefghijk', 'INDIFFERENT', 'Rm=')]
+    assert shown_rating() == 'INDIFFERENT' and xbmcgui.NOTIFICATIONS[-1][1] == 'Removed rating'
+
+
+def test_dislike_button_on_a_liked_video_dislikes_it(english):
+    english(30248)
+    playing('abcdefghijk')
+    api = FakeApi(rated_button('LIKE'))
+    rating.toggle('abcdefghijk', 'DISLIKE', api)
+    assert api.rated == [('abcdefghijk', 'DISLIKE', 'Dk=')] and shown_rating() == 'DISLIKE'
+
+
+def test_a_rating_youtube_refused_isnt_shown(english):
+    english(30249)
+    playing('abcdefghijk')
+    rating.toggle('abcdefghijk', 'LIKE', FakeApi(like_button(), fail=True))
+    assert shown_rating() == '' and xbmcgui.NOTIFICATIONS[-1][1] == "Couldn't save your rating"
+
+
+def test_rating_another_video_leaves_the_playing_ones_shown():
+    playing('zyxwvutsrqp')
+    rating.toggle('abcdefghijk', 'LIKE', FakeApi(like_button()))
+    assert shown_rating() == ''
+
+
+def test_the_service_reads_the_playing_videos_rating(monkeypatch, signed_in):
+    playing('abcdefghijk')
+    monkeypatch.setattr(rating, 'current', lambda api, video_id: {'status': 'DISLIKE'})
+    rating._publish_current('abcdefghijk')
+    assert shown_rating() == 'DISLIKE'
+
+
+def test_the_rating_route_with_a_status_is_one_press(monkeypatch):
+    calls = []
+    monkeypatch.setattr(rating, 'toggle', lambda video_id, status, api: calls.append(('toggle', video_id, status)))
+    monkeypatch.setattr(rating, 'from_menu', lambda video_id, api: calls.append(('menu', video_id)))
+    for query in ('?v=abcdefghijk&status=like', '?v=abcdefghijk', '?v=abcdefghijk&status=other'):
+        router.Plugin(['plugin://plugin.video.youtube/rate/', '1', query]).dispatch()
+    assert calls == [('toggle', 'abcdefghijk', 'LIKE'), ('menu', 'abcdefghijk'), ('menu', 'abcdefghijk')]
 
 
 def test_menu_says_so_when_the_rating_cant_be_read(picks, english):

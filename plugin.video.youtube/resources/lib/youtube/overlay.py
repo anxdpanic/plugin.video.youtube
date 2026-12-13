@@ -8,8 +8,9 @@ it was opened from there.
 Kodi only draws a video in a window's videowindow control while the full screen video window isn't the one
 showing (a dialog over it leaves the video full screen), so the overlay is a window of its own.
 
-The service names the add-on's playing video in a Home window property (VIDEO_PROPERTY) while it plays, for
-skins to show their own buttons by, and for the overlay routes, which keymaps and skins can run:
+The service names the add-on's playing video in a Home window property (VIDEO_PROPERTY) while it plays, and
+the signed-in account's rating of it (LIKE_PROPERTY: LIKE, DISLIKE or INDIFFERENT, once read), for skins to
+show their own buttons by, and for the overlay routes, which keymaps and skins can run:
 RunPlugin(plugin://plugin.video.youtube/overlay/comments/) and .../overlay/related/. The overlay_button setting
 maps a remote button in full screen video to the first (see keymap_xml).
 
@@ -41,6 +42,7 @@ ROLES = {
 VIDEO_PROPERTY = 'plugin.video.youtube.video_id'
 PENDING_PROPERTY = 'youtube.overlay_pending'
 LIVE_PROPERTY = 'plugin.video.youtube.live'
+LIKE_PROPERTY = 'plugin.video.youtube.like_status'  # see rating.publish
 COMMENTS, RELATED, REPLIES, CHAT = 'comments', 'related', 'replies', 'chat'
 NEWEST_COMMENTS = 'comments_newest'  # the comments, newest first: the order button's other order
 TAB_BUTTONS = {COMMENTS: 101, RELATED: 102, CHAT: 104}
@@ -84,11 +86,17 @@ def _forget_playing():
     window = xbmcgui.Window(10000)
     window.clearProperty(VIDEO_PROPERTY)
     window.clearProperty(LIVE_PROPERTY)
+    window.clearProperty(LIKE_PROPERTY)
 
 
 class NowPlaying(xbmc.Player):
     """Lives in the service; keeps VIDEO_PROPERTY naming the add-on's video while it plays, and LIVE_PROPERTY set
-    while that is a live stream."""
+    while that is a live stream. `started(video_id)` is called once a video of the add-on's plays (the service
+    reads its rating there, see rating.publish_current)."""
+
+    def __init__(self, started=None):
+        xbmc.Player.__init__(self)
+        self.started = started
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         window = xbmcgui.Window(10000)
@@ -100,8 +108,13 @@ class NowPlaying(xbmc.Player):
         wanted = json.loads(raw) if raw else {}
         if wanted and (wanted['path'] == playing or wanted['v'] in playing):
             window.clearProperty(PENDING_PROPERTY)
+            new = window.getProperty(VIDEO_PROPERTY) != wanted['v']  # not the same video's streams starting again
             window.setProperty(VIDEO_PROPERTY, wanted['v'])
             window.setProperty(LIVE_PROPERTY, '1' if wanted.get('live') else '')
+            if new:
+                window.clearProperty(LIKE_PROPERTY)
+                if self.started:
+                    self.started(wanted['v'])
         else:
             _forget_playing()  # something else plays
 

@@ -340,7 +340,7 @@ def run():
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
-    now_playing = overlay.NowPlaying()  # noqa: F841 (Kodi calls it while it exists)
+    now_playing = overlay.NowPlaying(started=rating.publish_current)  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)
     _apply_overlay_keymap()
     last_cleanup = time.time()
