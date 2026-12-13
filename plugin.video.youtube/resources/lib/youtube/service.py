@@ -23,6 +23,7 @@ from . import (
     history,
     http,
     kodi,
+    livedash,
     localfeed,
     localsubs,
     migrate,
@@ -55,6 +56,7 @@ SERVED = ((MANIFEST, '%s.mpd', 'application/dash+xml'),
 SUBTITLE = re.compile(r'^/sub/([A-Za-z0-9_-]{11})/(\d+)(?:\.[\w-]+)?\.(vtt|ttml)$')
 AVATAR = re.compile(r'^%s(UC[\w-]{22})$' % art.AVATAR_PATH)
 WIDESCREEN = re.compile(r'^%s([\w-]{11})$' % widescreen.PATH)
+LIVE_MANIFEST = re.compile(r'^%s([\w-]{11})\.mpd$' % livedash.PATH)
 SABR_RELOAD = re.compile(r'^%s([\w-]{11})/(\w+)$' % sabr.PATH)
 # Per subtitle format: (Content-Type, how a real track starts, the empty track sent instead of an error).
 SUBTITLE_REPLIES = {
@@ -107,6 +109,10 @@ class _Handler(BaseHTTPRequestHandler):
         wide = WIDESCREEN.match(path)
         if wide:
             self._redirect_to_image(widescreen.picture(wide.group(1)))
+            return
+        live = LIVE_MANIFEST.match(path)
+        if live:
+            self._reply_live_manifest(live.group(1))
             return
         for pattern, name, content_type in SERVED:
             match = pattern.match(path)
@@ -165,6 +171,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._reply(reply.encode('utf-8'), 'application/x-www-form-urlencoded')
 
+    def _reply_live_manifest(self, video_id):
+        """A live stream's DASH manifest, built from what the play route kept (see livedash)."""
+        manifest = livedash.serve(video_id, _live_formats)
+        if manifest is None:
+            self.send_error(404)
+            return
+        self._reply(manifest.encode('utf-8'), 'application/dash+xml')
+
     def _reply(self, body, content_type):
         self.send_response(200)
         self.send_header('Content-Type', content_type)
@@ -174,6 +188,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         kodi.log('httpd: ' + fmt % args)
+
+
+def _live_formats(video_id):
+    """A live stream's player response from the client livedash builds from, for new addresses; None if refused."""
+    try:
+        return InnerTube().player_as(video_id, livedash.CLIENT)[0]
+    except (InnerTubeError, http.HTTPError) as exc:
+        kodi.log('live DASH: no new addresses for %s: %s' % (video_id, exc))
+        return None
 
 
 def _subtitle(video_id, index, fmt='vtt'):

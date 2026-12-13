@@ -27,6 +27,7 @@ from . import (
     icons,
     kodi,
     livechat,
+    livedash,
     localfeed,
     localsubs,
     maintenance,
@@ -1894,22 +1895,27 @@ class Plugin(pages.Pages):
     def _adaptive_item(self, video_id, resp, client, live):
         """The ListItem inputstream.adaptive plays: the sound only, a chosen quality or every quality. False when
         the viewer cancels the choice of quality, None with nothing to play."""
+        ua = client['ua']
         if self._wants_audio_only(live):
-            path, mime = self._audio_source(video_id, resp, client['ua'], live)
+            path, mime = self._audio_source(video_id, resp, ua, live)
         elif self.params.get('choose'):
-            path, mime = self._chosen_source(video_id, resp, client['ua'], live)
+            path, mime = self._chosen_source(video_id, resp, ua, live)
             if path is False:
                 return False
         else:
-            path, mime = self._stream_source(video_id, resp, client['ua'], live)
+            path, live_ua = self._live_dash(video_id, resp, client) if live else (None, None)
+            if path:
+                mime, ua = DASH_MIME, live_ua
+            else:
+                path, mime = self._stream_source(video_id, resp, ua, live)
         if not path:
             return None
-        li = _stream_item(path, mime, client['ua'], from_start=live and bool(self.params.get('from_start')))
+        li = _stream_item(path, mime, ua, from_start=live and bool(self.params.get('from_start')))
         if not self.params.get('choose'):
             _cap_resolution(li)
-            if live and mime == HLS_MIME:
-                # ISA's adaptive start picks a live HLS variant by a guess at the bandwidth and, on Kodi 21, stays
-                # there: 480p30 of a 1080p60 stream. Fixed resolution plays the best variant within the cap.
+            if live:
+                # ISA's adaptive start picks a live stream's quality by a guess at the bandwidth and, on Kodi 21,
+                # stays there: 480p30 of a 1080p60 stream. Fixed resolution plays the best within the cap.
                 li.setProperty(ISA + '.stream_selection_type', 'fixed-res')
         return li
 
@@ -2006,6 +2012,31 @@ class Plugin(pages.Pages):
             kodi.log('live %s: playing the %s stream, its sound in the video segments' % (video_id, MUXED_LIVE_CLIENT))
             return other, other_client
         return resp, client
+
+    def _live_dash(self, video_id, resp, client):
+        """(path, user agent) of a live stream's DASH manifest from the service, with the last hours to rewind,
+        when the Live streams setting asks for it (see livedash); (None, None) to play its HLS instead. It's built
+        from the Android client's formats, asked for when the response in hand is another client's."""
+        if not livedash.wanted():
+            return None, None
+        port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
+        if not port or relay.enabled():  # the relay rewrites no SegmentTemplate address
+            kodi.log('live DASH: %s, playing HLS' % ('no service' if not port else 'through the relay'))
+            return None, None
+        if client.get('key') != livedash.CLIENT:
+            resp, client = self._live_client(video_id)
+        path = livedash.prepare(video_id, resp, client['ua'], port) if resp else None
+        return (path, client['ua']) if path else (None, None)
+
+    def _live_client(self, video_id):
+        """(player response, client) of a live stream from the client livedash builds from; (None, None) if it
+        has none."""
+        try:
+            resp, client = self.api.player_as(video_id, livedash.CLIENT)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('live DASH: no %s stream for %s (%s)' % (livedash.CLIENT, video_id, exc))
+            return None, None
+        return (resp, client) if resp and _is_live(resp) else (None, None)
 
     def _stream_source(self, video_id, resp, ua, live):
         """(path, mime) to play: the local DASH manifest, else YouTube's HLS manifest, else (None, None)."""
