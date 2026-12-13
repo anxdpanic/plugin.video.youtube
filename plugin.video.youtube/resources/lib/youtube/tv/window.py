@@ -95,6 +95,7 @@ class TVWindow(xbmcgui.WindowXML):
         super().__init__(*args, **kwargs)
         self.now_playing = False  # one of the add-on's videos plays: the rail starts with an entry for it
         self.rail_ids = []  # the entries the rail shows, in order
+        self._rail_filled = False  # this window filled its rail (see _skin_reloaded)
         self.watcher = PlayerWatcher(self._show_now_playing)
         self.pages = pages.Pages()
         self.descriptions = descriptions.Descriptions()
@@ -133,6 +134,24 @@ class TVWindow(xbmcgui.WindowXML):
                 row.pos = self.getControl(ROWS[0]).getSelectedPosition()
             except RuntimeError:
                 pass
+        self._hand_over()
+
+    def _skin_reloaded(self):
+        """Whether Kodi reloaded the skin (ReloadSkin, or a skin update) while the window was open. Kodi then builds
+        the window's controls anew, but getControl goes on handing back the Python objects of the old ones, and
+        using those crashes Kodi or reads stale values (#1689). Seen from the lists: this window filled its rail, yet
+        Kodi reports it empty. Back from playback or a dialog, it still holds its entries. A window opened again
+        (laid out again, or after a reload) hasn't filled its own yet, so it doesn't count."""
+        return self._rail_filled and xbmc.getInfoLabel('Container(%d).NumItems' % RAIL) in ('', '0')
+
+    def _reopen_after_skin_reload(self):
+        """Close, for open_window to open a new window (with live controls) on the same screen, touching none of
+        this one's controls."""
+        kodi.log('TV interface: the skin was reloaded, opening the window again')
+        self._hand_over()
+
+    def _hand_over(self):
+        """Close with what a new window takes over (see HANDED_OVER), for open_window to open it on the same screen."""
         if self.stack:
             self.stack[-1].top = self.top
         if self._plot_timer:
@@ -153,6 +172,9 @@ class TVWindow(xbmcgui.WindowXML):
             raise
 
     def _init(self):
+        if self._skin_reloaded():
+            self._reopen_after_skin_reload()
+            return
         if self._columns_changed():  # changed while the window was open behind
             self._lay_out_again()
             return
@@ -174,6 +196,9 @@ class TVWindow(xbmcgui.WindowXML):
             self._guarded(self._open_entry, first)
 
     def onAction(self, action):  # noqa: N802
+        if self._skin_reloaded():  # before onInit has seen it: touch no control
+            self._reopen_after_skin_reload()
+            return
         action_id = action.getId()
         focus = self.getFocusId()
         if focus == ROWS[0] and action_id in (ACTION_LEFT, ACTION_RIGHT, ACTION_UP, ACTION_DOWN):
@@ -215,6 +240,9 @@ class TVWindow(xbmcgui.WindowXML):
         self._plot_timer.start()
 
     def onClick(self, control_id):  # noqa: N802
+        if self._skin_reloaded():  # before onInit has seen it: touch no control
+            self._reopen_after_skin_reload()
+            return
         if control_id == RAIL:
             position = self.getControl(RAIL).getSelectedPosition()
             entries = self._rail_entries()
@@ -253,6 +281,7 @@ class TVWindow(xbmcgui.WindowXML):
                 current = index
             rail.addItem(li)
         self.rail_ids = [entry['id'] for entry in entries]
+        self._rail_filled = bool(entries)  # by this window: one opened again takes rail_ids over, not its rail
         if keep in self.rail_ids:
             current = self.rail_ids.index(keep)
         rail.selectItem(current)  # the rail opens on the page being shown
