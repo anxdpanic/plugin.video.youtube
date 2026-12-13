@@ -9,6 +9,14 @@ from resources.lib.youtube import parser
 from resources.lib.youtube.tv import items, model, skin
 
 
+@pytest.fixture(autouse=True)
+def rail_shown(monkeypatch):
+    """Kodi reports the rail holding its entries, as it does unless the skin was reloaded (see
+    TVWindow._skin_reloaded)."""
+    import xbmc
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '3')
+
+
 def video(video_id, short=False, watched=0):
     item = parser._item_base('video', 'Video ' + video_id, 'https://i.ytimg.com/%s.jpg' % video_id,
                              {'type': 'video', 'video_id': video_id})
@@ -948,3 +956,62 @@ def test_history_isnt_fetched_once_the_viewer_moved_on(history_window, monkeypat
     win = make('FEhistory')
     win._reload_history(Waits(lambda: monkeypatch.setattr(xbmc.Player, 'PLAYING', 'plugin://next')))
     assert reloads == []
+
+
+def _reloaded_window(monkeypatch):
+    """A window in use whose skin Kodi has reloaded: the rail was filled, yet Kodi reports it empty. Its controls
+    are stale: any use of one fails the test."""
+    import xbmc
+
+    from resources.lib.youtube.tv import window
+    win = window.TVWindow()
+    win.rail_ids = ['FEwhat_to_watch', 'FEsubscriptions']
+    win._rail_filled = True
+    win.stack = [model.Screen({'id': 'FEwhat_to_watch'}, 'Home', lambda desc: None)]
+    closed = []
+
+    def stale(control_id):
+        raise AssertionError('used control %d of a reloaded skin' % control_id)
+    monkeypatch.setattr(win, 'getControl', stale, raising=False)
+    monkeypatch.setattr(win, 'getFocusId', lambda: 200, raising=False)
+    monkeypatch.setattr(win, 'close', lambda: closed.append(True), raising=False)
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '0')
+    return win, closed
+
+
+def test_after_a_skin_reload_the_window_opens_again_without_touching_its_controls(monkeypatch):
+    """#1689: Kodi builds the window's controls anew on a skin reload, but getControl hands back the old ones, and
+    using them crashed Kodi (ControlList::getSelectedPosition)."""
+    win, closed = _reloaded_window(monkeypatch)
+    win.onInit()
+    assert closed == [True]
+    assert win.handover['stack'] == win.stack and win.handover['rail_ids'] == win.rail_ids
+
+
+def test_a_click_or_action_after_a_skin_reload_opens_the_window_again(monkeypatch):
+    for event in (lambda win: win.onClick(200), lambda win: win.onAction(xbmcgui.Action(7))):
+        win, closed = _reloaded_window(monkeypatch)
+        event(win)
+        assert closed == [True]
+
+
+def test_back_from_playback_the_window_is_not_opened_again(monkeypatch):
+    from resources.lib.youtube.tv import window
+    win = window.TVWindow()
+    win.rail_ids, win._rail_filled = ['FEwhat_to_watch'], True
+    assert not win._skin_reloaded()  # the fixture's Kodi reports the rail filled
+    assert not window.TVWindow()._skin_reloaded()  # never filled: opening for the first time
+
+
+def test_a_window_opened_again_doesnt_take_its_empty_lists_for_a_reload(monkeypatch):
+    """The window opened after a reload takes rail_ids over, and Kodi reports its lists empty until it fills them:
+    taking that for another reload closed and opened it again without end."""
+    import xbmc
+
+    from resources.lib.youtube.tv import window
+    old, _ = _reloaded_window(monkeypatch)
+    old.onInit()
+    new = window.TVWindow()
+    new.adopt(old.handover)
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '0')
+    assert not new._skin_reloaded()
