@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from resources.lib.youtube import overlay
+from resources.lib.youtube import overlay, seekpreview
 from resources.lib.youtube.tv import window
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
@@ -32,7 +32,8 @@ ITEM_PROPERTIES = {
 }
 # Set for skins and the code's own use, but not drawn by the bundled layouts.
 UNDRAWN = {'author', 'video_id'}
-HOME_PROPERTIES = {overlay.VIDEO_PROPERTY, overlay.LIVE_PROPERTY, overlay.LIKE_PROPERTY}
+HOME_PROPERTIES = {overlay.VIDEO_PROPERTY, overlay.LIVE_PROPERTY, overlay.LIKE_PROPERTY,
+                   seekpreview.SHEET, seekpreview.GRID, seekpreview.COL, seekpreview.ROW, seekpreview.AT}
 COLOR_ROLES = {'background', 'surface', 'accent', 'text', 'text_dim'}
 
 
@@ -49,11 +50,13 @@ def code():
 
 def set_by_code():
     """The property names the code sets: setProperty('name', ...), setProperty(<NAME>_PROPERTY, ...) of
-    overlay's, and the TV window's two it builds."""
+    overlay's, setProperty(<NAME>, ...) of seekpreview's, and the TV window's two it builds."""
     text = code()
     names = set(re.findall(r"setProperty\(\s*'([\w.]+)'", text))
     names |= {getattr(overlay, constant) for constant in re.findall(r'setProperty\((?:overlay\.)?(\w+_PROPERTY)', text)
               if hasattr(overlay, constant)}
+    seek = read(os.path.join(SOURCES, 'seekpreview.py'))
+    names |= {getattr(seekpreview, constant) for constant in re.findall(r'setProperty\(([A-Z_]+),', seek)}
     return names | {window.PLOT_SCROLL, 'row0.title', 'row1.title'}
 
 

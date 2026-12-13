@@ -14,7 +14,7 @@ Version 8 has two screens of its own, drawn as Kodi windows rather than plugin l
 A skin can change how they look in three ways: by naming fonts for them, by naming colours for them, or by
 shipping its own layout of either screen.
 
-> Version 8 is in beta. The ids and properties below are what the add-on's code uses in 8.0.0 beta 15; they
+> Version 8 is in beta. The ids and properties below are what the add-on's code uses in 8.0.0 beta 16; they
 > may still change before 8.0.0. A skin that ships its own layouts should check this page with each beta.
 
 ## Fonts
@@ -200,6 +200,20 @@ buttons or info in full screen video (`$INFO[Window(Home).Property(name)]`):
 | `plugin.video.youtube.live` | `1` for a live stream |
 | `plugin.video.youtube.like_status` | the signed-in account's rating of it, once read: `LIKE`, `DISLIKE` or `INDIFFERENT` |
 
+A skin's like and dislike buttons can rate the playing video for the signed-in account in one press:
+`RunPlugin(plugin://plugin.video.youtube/rate/?v=<id>&status=LIKE)` (or `status=DISLIKE`) gives the video that
+rating, or takes it away when the video already has it. `plugin.video.youtube.like_status` follows, so the buttons
+can show it:
+
+```xml
+<control type="radiobutton">
+    <label>Like</label>
+    <onclick>RunPlugin(plugin://plugin.video.youtube/rate/?v=$INFO[Window(Home).Property(plugin.video.youtube.video_id)]&amp;status=LIKE)</onclick>
+    <selected>String.IsEqual(Window(Home).Property(plugin.video.youtube.like_status),LIKE)</selected>
+    <visible>!String.IsEmpty(Window(Home).Property(plugin.video.youtube.video_id))</visible>
+</control>
+```
+
 For example, a button in the skin's video OSD can open the overlay on the comments:
 
 ```xml
@@ -209,3 +223,21 @@ For example, a button in the skin's video OSD can open the overlay on the commen
     <visible>!String.IsEmpty(Window(Home).Property(plugin.video.youtube.video_id))</visible>
 </control>
 ```
+
+## Seek previews
+
+While a video plays and the viewer seeks, the service names the frame at the time sought, from the video's
+storyboard, in these Home window properties, for a skin to draw over its seek bar (in `DialogSeekBar.xml`). They
+are cleared when the seek ends or the video stops. Live streams and videos without a storyboard have none.
+
+| Property | Value |
+|---|---|
+| `plugin.video.youtube.seek_preview` | the address of the storyboard sheet holding the frame; set last, so a skin shows the preview by it |
+| `plugin.video.youtube.seek_preview.grid` | the sheet's grid: `3` (3 × 3 frames) or `5` (5 × 5) |
+| `plugin.video.youtube.seek_preview.col` | the frame's column in the sheet, from `0` |
+| `plugin.video.youtube.seek_preview.row` | the frame's row in the sheet, from `0` |
+| `plugin.video.youtube.seek_preview.at` | where the time sought is along the video, from `0` to `40`, for placing the preview over the bar |
+
+Each frame is 16:9. Kodi can't crop a texture, and a grouplist clips a picture before its animations move it, so a
+skin shows one frame as one image per place in the grid: a grouplist the frame's size, holding the sheet at the
+negative offset of that place, each visible on its `.grid`, `.col` and `.row`.
