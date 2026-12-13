@@ -199,6 +199,31 @@ def test_history_player_request_goes_without_a_timestamp_it_couldnt_read():
                                                             'racyCheckOk': True}
 
 
+def test_the_selected_identitys_handle_is_read_from_the_account_switcher():
+    def account(name, handle, selected, has_channel=True):
+        return {'accountItem': {'accountName': {'simpleText': name}, 'channelHandle': {'simpleText': handle},
+                                'isSelected': selected, 'hasChannel': has_channel}}
+    resp = {'contents': [account('Person', '@person', False), account('Brand', '@brand', True)]}
+    assert innertube.selected_channel_handle(resp) == '@brand'
+    assert innertube.selected_channel_handle({'contents': [account('Brand', '@brand', True, False)]}) is None
+    assert innertube.selected_channel_handle({'contents': [account('Person', '@person', False)]}) is None
+
+
+def test_a_handle_resolves_to_its_channel(api, monkeypatch):
+    sent = []
+
+    def request_json(url, data=None, headers=None, **kwargs):
+        sent.append((url, data, headers))
+        return {'endpoint': {'browseEndpoint': {'browseId': 'UCbrandxxxxxxxxxxxxxxxxx'}}}
+    monkeypatch.setattr(http, 'request_json', request_json)
+    assert api.resolve_channel('@brand') == 'UCbrandxxxxxxxxxxxxxxxxx'
+    url, data, headers = sent[0]
+    assert url.endswith('navigation/resolve_url?prettyPrint=false') and b'https://www.youtube.com/@brand' in data
+    assert 'Authorization' not in headers
+    monkeypatch.setattr(http, 'request_json', lambda url, **kwargs: {'endpoint': {'urlEndpoint': {}}})
+    assert api.resolve_channel('@nobody') is None
+
+
 def test_player_as_asks_only_that_client(api, monkeypatch):
     hosts = player_hosts(monkeypatch, PLAYABLE)
     resp, client = api.player_as('abcdefghijk', 'android')

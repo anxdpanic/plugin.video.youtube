@@ -381,6 +381,25 @@ class InnerTube:
         _, name, handle = names[0]
         return '%s (%s)' % (name, handle) if handle and handle != name else name
 
+    def own_channel_handle(self):
+        """The signed-in identity's channel handle ('@name'), from the TV account switcher, or None. With a Brand
+        Account that's the brand's channel, the identity picked at sign-in."""
+        try:
+            resp = self._post('account/accounts_list', {}, TV)
+        except InnerTubeError:
+            return None
+        return selected_channel_handle(resp)
+
+    def resolve_channel(self, handle):
+        """The channel id (UC...) a channel handle names, or None."""
+        try:
+            resp = self._post('navigation/resolve_url', {'url': 'https://www.youtube.com/' + handle}, TV,
+                              use_auth=False)
+        except InnerTubeError:
+            return None
+        browse_id = resp.get('endpoint', {}).get('browseEndpoint', {}).get('browseId') or ''
+        return browse_id if browse_id.startswith('UC') else None
+
     def player_tracking(self, video_id):
         """A TV player response (TV_HISTORY's) for the signed-in account. Its streams need signature
         solving and go unused, but its stats URLs are the ones YouTube counts towards history."""
@@ -500,6 +519,17 @@ def _is_members_only(status):
     YouTube's reason."""
     reason = (status.get('reason') or '').lower()
     return status.get('status') == 'UNPLAYABLE' and any(word in reason for word in MEMBER_WORDS)
+
+
+def selected_channel_handle(resp):
+    """The selected identity's channel handle in an account switcher answer (account/accounts_list), or None when
+    it has no channel."""
+    for node in walk_dicts(resp):
+        item = node.get('accountItem') or node.get('accountItemRenderer')
+        if isinstance(item, dict) and item.get('isSelected') and item.get('hasChannel', True):
+            handle = text(item.get('channelHandle'))
+            return handle if handle.startswith('@') else None
+    return None
 
 
 def new_cpn():
