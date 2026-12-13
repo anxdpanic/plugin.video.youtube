@@ -24,7 +24,7 @@ import xbmc
 import xbmcgui
 import xbmcvfs
 
-from . import http, kodi
+from . import http, kodi, seekpreview
 from .innertube import InnerTubeError
 
 XML = 'youtube-overlay.xml'
@@ -77,9 +77,13 @@ def playing_live():
     return bool(xbmcgui.Window(10000).getProperty(LIVE_PROPERTY))
 
 
-def expect(video_id, path, live=False):
-    """From the plugin, as it hands Kodi a video's streams: name the video once it plays from `path`."""
-    xbmcgui.Window(10000).setProperty(PENDING_PROPERTY, json.dumps({'v': video_id, 'path': path, 'live': live}))
+def expect(video_id, path, live=False, preview=None):
+    """From the plugin, as it hands Kodi a video's streams: name the video once it plays from `path`. `preview` is
+    its storyboard for seek previews (see seekpreview.board), when it has one."""
+    pending = {'v': video_id, 'path': path, 'live': live}
+    if preview:
+        pending['preview'] = preview
+    xbmcgui.Window(10000).setProperty(PENDING_PROPERTY, json.dumps(pending))
 
 
 def _forget_playing():
@@ -115,6 +119,8 @@ class NowPlaying(xbmc.Player):
                 window.clearProperty(LIKE_PROPERTY)
                 if self.started:
                     self.started(wanted['v'])
+                if wanted.get('preview'):  # seek previews while this video plays (already followed if not new)
+                    seekpreview.follow(wanted['preview'], lambda video_id=wanted['v']: playing_video() == video_id)
         else:
             _forget_playing()  # something else plays
 
