@@ -238,7 +238,15 @@ def test_what_the_app_clients_refuse_plays_from_the_signed_in_tv_player(monkeypa
     assert li.properties['inputstream.sabr.reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/tv'
 
 
-@pytest.mark.parametrize('why', ['signed out', 'old inputstream.sabr', 'setting off', 'tv refuses', 'live',
+def test_the_tv_fallback_needs_no_sabr_playback_setting(monkeypatch, sabr_on, solves_n):
+    """It plays only what wouldn't play at all, so the experimental setting doesn't hold it back."""
+    xbmcaddon.SETTINGS[sabr.SETTING] = False
+    ok, li = play_refused(monkeypatch)
+    assert ok and li.path == TV_SABR_URL and li.properties['inputstream'] == 'inputstream.sabr'
+    assert li.properties['inputstream.sabr.player_url'] == TV_PLAYER
+
+
+@pytest.mark.parametrize('why', ['signed out', 'old inputstream.sabr', 'not installed', 'tv refuses', 'live',
                                  'no sabr address'])
 def test_otherwise_the_refusal_stands(monkeypatch, sabr_on, solves_n, why):
     class Refused(RefusedApi):
@@ -247,8 +255,8 @@ def test_otherwise_the_refusal_stands(monkeypatch, sabr_on, solves_n, why):
         Refused.signed_in = lambda self: False
     elif why == 'old inputstream.sabr':
         monkeypatch.setattr(sabr, 'solves_n', lambda: False)
-    elif why == 'setting off':
-        xbmcaddon.SETTINGS[sabr.SETTING] = False
+    elif why == 'not installed':
+        monkeypatch.setitem(xbmc.CONDITIONS, 'System.AddonIsEnabled(inputstream.sabr)', False)
     elif why == 'tv refuses':
         Refused.tv_resp = dict(TV_RESP, playabilityStatus={'status': 'LOGIN_REQUIRED'})
     elif why == 'live':
