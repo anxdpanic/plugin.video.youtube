@@ -1819,7 +1819,9 @@ class Plugin(pages.Pages):
         live = _is_live(resp)
         if live and client is not TV:
             resp, client = self._muxed_live(video_id, resp, client)
-        li = self._sabr_item(video_id, resp, client, player_url) if self._wants_sabr(live) else None
+        # The TV player's streams play only through inputstream.sabr, whatever the SABR playback setting.
+        sabr_wanted = player_url is not None or self._wants_sabr(live)
+        li = self._sabr_item(video_id, resp, client, player_url) if sabr_wanted else None
         if li is None and player_url is None:
             li = self._adaptive_item(video_id, resp, client, live)
         if li is False:  # the viewer cancelled the choice of quality
@@ -1932,20 +1934,26 @@ class Plugin(pages.Pages):
         return li
 
     def _wants_sabr(self, live):
-        """Whether to play through inputstream.sabr (the experimental SABR playback setting, see sabr.py): for a
-        video played with its picture at every quality, while the service runs to answer its reloads."""
+        """Whether to play through inputstream.sabr what the app clients offer: with the experimental SABR
+        playback setting on (see sabr.py), where it can (see _can_play_sabr)."""
+        return kodi.setting_bool(sabr.SETTING) and self._can_play_sabr(live)
+
+    def _can_play_sabr(self, live):
+        """Whether inputstream.sabr can play this: a video played with its picture at every quality, with
+        inputstream.sabr installed and the service running to answer its reloads."""
         if live or self.params.get('choose') or self._wants_audio_only(live):
             return False
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
-        return bool(port) and kodi.setting_bool(sabr.SETTING) and sabr.installed()
+        return bool(port) and sabr.installed()
 
     def _tv_fallback(self, video_id):
         """When the app clients refused the video: the signed-in TV player's response and its player script's
         address (see InnerTube.player_tv). The TV player takes the sign-in, so it plays what the account may watch
-        (members-only videos), but only over SABR, from an address whose n inputstream.sabr solves. So it's asked
-        only while signed in, for a video played with its picture through inputstream.sabr, from a version that
-        solves n. (None, None) otherwise, or when the TV player has no SABR address for it either."""
-        if not (self.api.signed_in() and self._wants_sabr(False) and sabr.solves_n()):
+        (members-only and age-restricted videos), but only over SABR, from an address whose n inputstream.sabr
+        solves. So it's asked only while signed in, for a video inputstream.sabr can play (whatever the SABR
+        playback setting: this plays only what would otherwise not play at all), from a version that solves n.
+        (None, None) otherwise, or when the TV player has no SABR address for it either."""
+        if not (self.api.signed_in() and self._can_play_sabr(False) and sabr.solves_n()):
             return None, None
         try:
             resp, player_url = self.api.player_tv(video_id)
