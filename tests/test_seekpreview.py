@@ -111,6 +111,7 @@ def test_follow_keeps_the_frame_sought_while_kodi_carries_the_seek_out(monkeypat
 
 
 def test_the_play_route_hands_the_storyboard_to_the_service(monkeypatch):
+    xbmcgui.Window(10000).clearProperty(overlay.VIDEO_PROPERTY)  # nothing playing yet
     started = []
     monkeypatch.setattr(seekpreview, 'follow', lambda board, playing, monitor=None: started.append((board, playing())))
     board = seekpreview.board(response())
@@ -119,6 +120,19 @@ def test_the_play_route_hands_the_storyboard_to_the_service(monkeypatch):
     monkeypatch.setattr(xbmc.Player, 'PLAYING', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd')
     overlay.NowPlaying().onAVStarted()
     assert started == [(board, True)]
+    overlay.NowPlaying().onPlayBackStopped()
+
+
+def test_the_same_videos_streams_starting_again_dont_follow_it_twice(monkeypatch):
+    xbmcgui.Window(10000).clearProperty(overlay.VIDEO_PROPERTY)
+    started = []
+    monkeypatch.setattr(seekpreview, 'follow', lambda board, playing, monitor=None: started.append(board))
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd')
+    board = seekpreview.board(response())
+    for _ in range(2):
+        overlay.expect('abcdefghijk', 'http://127.0.0.1:61152/mpd/abcdefghijk.mpd', preview=board)
+        overlay.NowPlaying().onAVStarted()
+    assert started == [board]
     overlay.NowPlaying().onPlayBackStopped()
 
 
