@@ -99,6 +99,9 @@ the best starting point. They are templates: before a screen opens the add-on fi
 own file is used as it is, so it has to use its own fonts, colours, numbers and image paths in their place,
 for example `special://home/addons/plugin.video.youtube/resources/tv/media/rounded.png`. Using the
 `youtube_` font and colour names in it keeps one place to change them.
+
+The ids and properties below are checked by the add-on's tests against its code, its bundled layouts and this
+page, so none of them changes without this page changing with it.
 A missing id stops the screen from working: the code looks the control up and fails, so the screen doesn't
 fill in or respond.
 
