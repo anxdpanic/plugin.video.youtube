@@ -385,6 +385,16 @@ def _is_live(resp):
         data.get('hlsManifestUrl') and not any(f.get('initRange') for f in data.get('adaptiveFormats', [])))
 
 
+# The player client whose live HLS carries the sound in each variant's own segments.
+MUXED_LIVE_CLIENT = 'android'
+
+
+def _demuxed_hls(resp):
+    """Whether a live stream's HLS keeps its sound apart: video-only variants, the sound as separate renditions
+    of packed audio (AAC with an ID3 timestamp, segment by segment). The Apple clients get it that way."""
+    return '/demuxed/1/' in (resp.get('streamingData', {}).get('hlsManifestUrl') or '')
+
+
 def _subtitle_languages(hl):
     """Languages to offer machine-translated captions in: the setting (or Kodi's language) plus extras."""
     languages = [x.strip() for x in (kodi.setting('subs_translate').strip() or hl).split(',')]
@@ -1793,6 +1803,8 @@ class Plugin(pages.Pages):
                 return self._fail_resolve(_player_error_message(exc))
             client = TV
         live = _is_live(resp)
+        if live and client is not TV:
+            resp, client = self._muxed_live(video_id, resp, client)
         li = self._sabr_item(video_id, resp, client, player_url) if self._wants_sabr(live) else None
         if li is None and player_url is None:
             li = self._adaptive_item(video_id, resp, client, live)
@@ -1971,6 +1983,24 @@ class Plugin(pages.Pages):
     def _fail_resolve(self, message):
         self._notify(message, error=True)
         xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
+
+    def _muxed_live(self, video_id, resp, client):
+        """A live stream from the Android client when the one in hand keeps its sound apart (see _demuxed_hls):
+        inputstream.adaptive on Kodi 21 can't line packed audio up with the video, so the stream plays without
+        sound. The Android client's variants carry their sound in the same MPEG-TS segments. What's in hand
+        when that client has no such stream."""
+        if not _demuxed_hls(resp) or client.get('key') == MUXED_LIVE_CLIENT:
+            return resp, client
+        try:
+            other, other_client = self.api.player_as(video_id, MUXED_LIVE_CLIENT)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('live %s: no %s stream (%s)' % (video_id, MUXED_LIVE_CLIENT, exc))
+            return resp, client
+        if other and _is_live(other) and other.get('streamingData', {}).get('hlsManifestUrl') \
+                and not _demuxed_hls(other):
+            kodi.log('live %s: playing the %s stream, its sound in the video segments' % (video_id, MUXED_LIVE_CLIENT))
+            return other, other_client
+        return resp, client
 
     def _stream_source(self, video_id, resp, ua, live):
         """(path, mime) to play: the local DASH manifest, else YouTube's HLS manifest, else (None, None)."""

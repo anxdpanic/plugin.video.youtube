@@ -1018,6 +1018,53 @@ def test_play_live_from_the_start_when_asked(monkeypatch):
     assert ok and li.properties['inputstream.adaptive.play_timeshift_buffer'] == 'true'
 
 
+DEMUXED = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/demuxed/1/maudio/1/file/index.m3u8'
+MUXED = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/maudio/1/file/index.m3u8'
+
+
+class LiveApi(PlayerApi):
+    """An Apple client's live stream with its sound apart, and what the Android client answers."""
+
+    def __init__(self, android):
+        super().__init__({'streamingData': {'hlsManifestUrl': DEMUXED},
+                          'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}})
+        self.android = android
+        self.asked = []
+
+    def player(self, video_id):
+        return self.resp, {'key': 'visionos', 'ua': 'Apple UA/1.0'}
+
+    def player_as(self, video_id, client_key):
+        self.asked.append(client_key)
+        return self.android, {'key': client_key, 'ua': 'Android UA/1.0'}
+
+
+def test_play_live_with_its_sound_apart_plays_the_android_stream(monkeypatch):
+    """Kodi 21's inputstream.adaptive plays the video of a demuxed live HLS (packed audio renditions) but not
+    its sound; the Android client's variants carry the sound in their own segments."""
+    api = LiveApi({'streamingData': {'hlsManifestUrl': MUXED},
+                   'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}})
+    ok, li = play(api, monkeypatch)
+    assert api.asked == ['android']
+    assert ok and li.path == MUXED
+    assert li.properties['inputstream.adaptive.stream_headers'] == 'User-Agent=Android%20UA/1.0'
+
+
+def test_play_live_keeps_its_stream_when_android_has_no_better(monkeypatch):
+    for android in (None, {'streamingData': {'hlsManifestUrl': DEMUXED},
+                           'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}):
+        xbmcplugin.RESOLVED.clear()
+        ok, li = play(LiveApi(android), monkeypatch)
+        assert ok and li.path == DEMUXED
+
+
+def test_play_live_without_its_sound_apart_asks_no_other_client(monkeypatch):
+    api = LiveApi(None)
+    api.resp['streamingData']['hlsManifestUrl'] = MUXED
+    ok, li = play(api, monkeypatch)
+    assert api.asked == [] and ok and li.path == MUXED
+
+
 def test_play_without_streams_fails_with_youtubes_reason(monkeypatch):
     from resources.lib.youtube.innertube import InnerTubeError
     ok, _ = play(PlayerApi(error=InnerTubeError('Video unavailable')), monkeypatch)

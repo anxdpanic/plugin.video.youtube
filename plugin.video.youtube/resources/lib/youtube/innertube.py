@@ -399,6 +399,14 @@ class InnerTube:
         body = _with_reload_token(_player_body(video_id, new_cpn(), client), token)
         return self._post('player', body, client, use_auth=False)
 
+    def player_as(self, video_id, client_key):
+        """(player response, client) from the one player client with this key, signed out as player() asks;
+        (None, client) when it has no streams Kodi can play, (None, None) for a key that isn't one."""
+        client = next((c for c in PLAYER_CLIENTS if c['key'] == client_key), None)
+        if client is None:
+            return None, None
+        return self._player_on(API, video_id, new_cpn(), client)[0], client
+
     def player_tv(self, video_id, token=None):
         """The signed-in TV player's response for playing through inputstream.sabr when the app clients refuse
         (see router.Plugin._tv_fallback), and its player script's address. It takes the TV sign-in, so it
