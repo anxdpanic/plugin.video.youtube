@@ -1228,6 +1228,7 @@ class Plugin(pages.Pages):
         row = pages.videos_row(pages.visible_shelves(parser.parse_page(self.fetch(desc))), channel_id) \
             if channel_id else None
         if not row:
+            kodi.log('Your videos: %s' % ('no videos on the own channel page' if channel_id else 'no own channel'))
             return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
         items, token = self._more_pages('browse', row['items'], row['continuation'])
         self._render_items(items, browse_id=channel_id)
@@ -1237,9 +1238,20 @@ class Plugin(pages.Pages):
         return None
 
     def _own_channel_id(self):
-        """The signed-in account's channel, as its Playlists page gives it (see own_channel), or None."""
+        """The signed-in account's channel, or None: as its Playlists page gives it (see own_channel), else from
+        the handle of the identity signed in (see _own_channel_by_handle)."""
         page = parser.parse_page(self.fetch({'ep': 'browse', 'id': PLAYLISTS_PAGE}))
-        return own_channel([item for shelf in page['shelves'] for item in shelf['items']])
+        channel_id = own_channel([item for shelf in page['shelves'] for item in shelf['items']])
+        return channel_id or self._own_channel_by_handle()
+
+    def _own_channel_by_handle(self):
+        """The signed-in identity's channel from its handle, when the Playlists page names none: with a Brand
+        Account, Watch later and Liked videos may not carry the brand's channel (#1666)."""
+        handle = self.api.own_channel_handle()
+        channel_id = self.api.resolve_channel(handle) if handle else None
+        kodi.log('Your videos: the Playlists page names no own channel; by handle: %s'
+                 % ('found' if channel_id else 'resolved none' if handle else 'no handle'))
+        return channel_id
 
     def _mix_items(self, playlist_id, token=None):
         """A Mix (RD...) is generated per viewer and has no playlist page: browse VLRD... is rejected.

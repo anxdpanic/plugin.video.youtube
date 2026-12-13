@@ -1692,14 +1692,14 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     assert not [u for u, _, _ in xbmcplugin.ITEMS if 'FEmy_videos' in u]
 
 
-def your_videos_pages(monkeypatch, uploads):
+def your_videos_pages(monkeypatch, uploads, named=True):
     """Pages by id for Your videos: My videos empty, the Playlists page naming the account's channel through Watch
-    later, and that channel's page with a Videos row of `uploads` (none: no such row)."""
+    later (unless not `named`), and that channel's page with a Videos row of `uploads` (none: no such row)."""
     def shelf(items, endpoint=None, continuation=None):
         return {'title': '', 'items': items, 'continuation': continuation, 'shorts': False, 'endpoint': endpoint}
 
     watch_later = parser._item_base('playlist', 'Watch later', '', {'type': 'browse', 'browse_id': 'VLWL'})
-    watch_later.update(id='WL', channel_id='UCme')
+    watch_later.update(id='WL', channel_id='UCme' if named else '')
     channel_rows = [shelf([video('foryouxxxxx')])]
     if uploads:
         channel_rows.append(shelf([video(v) for v in uploads], {'type': 'browse', 'browse_id': 'UCme',
@@ -1729,6 +1729,34 @@ def test_your_videos_keeps_youtubes_message_when_the_channel_has_no_uploads(monk
     del xbmcgui.NOTIFICATIONS[:]
     run('browse', '?id=FEmy_videos').dispatch()
     assert not [u for u, _, _ in xbmcplugin.ITEMS if '/play/' in u]
+    assert 'Empty' in str(xbmcgui.NOTIFICATIONS)
+
+
+def brand_account(monkeypatch, handle, channel_id):
+    """The account switcher's handle for the identity signed in, and the channel resolve_url gives for it."""
+    asked = []
+    monkeypatch.setattr(router.InnerTube, 'own_channel_handle', lambda self: handle)
+    monkeypatch.setattr(router.InnerTube, 'resolve_channel', lambda self, h: asked.append(h) or channel_id)
+    return asked
+
+
+def test_with_a_brand_account_your_videos_finds_the_channel_by_its_handle(monkeypatch):
+    """#1666: with a Brand Account, the Playlists page may name no channel; the account switcher names the
+    identity's handle, which resolves to its channel."""
+    your_videos_pages(monkeypatch, ['upload1xxxx'], named=False)
+    asked = brand_account(monkeypatch, '@mine', 'UCme')
+    run('browse', '?id=FEmy_videos').dispatch()
+    assert asked == ['@mine']
+    assert [u.split('v=')[1] for u, _, _ in xbmcplugin.ITEMS if '/play/' in u] == ['upload1xxxx']
+
+
+def test_without_a_handle_your_videos_keeps_youtubes_message(monkeypatch):
+    import xbmcgui
+    your_videos_pages(monkeypatch, ['upload1xxxx'], named=False)
+    asked = brand_account(monkeypatch, None, 'UCme')
+    del xbmcgui.NOTIFICATIONS[:]
+    run('browse', '?id=FEmy_videos').dispatch()
+    assert asked == [] and not [u for u, _, _ in xbmcplugin.ITEMS if '/play/' in u]
     assert 'Empty' in str(xbmcgui.NOTIFICATIONS)
 
 
