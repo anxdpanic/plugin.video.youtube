@@ -1692,9 +1692,10 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     assert not [u for u, _, _ in xbmcplugin.ITEMS if 'FEmy_videos' in u]
 
 
-def your_videos_pages(monkeypatch, uploads, named=True):
+def your_videos_pages(monkeypatch, uploads, named=True, playlist=()):
     """Pages by id for Your videos: My videos empty, the Playlists page naming the account's channel through Watch
-    later (unless not `named`), and that channel's page with a Videos row of `uploads` (none: no such row)."""
+    later (unless not `named`), that channel's page with a Videos row of `uploads` (none: no such row), and its
+    Uploads playlist with the videos in `playlist`."""
     def shelf(items, endpoint=None, continuation=None):
         return {'title': '', 'items': items, 'continuation': continuation, 'shorts': False, 'endpoint': endpoint}
 
@@ -1707,7 +1708,9 @@ def your_videos_pages(monkeypatch, uploads, named=True):
     by_id = {'FEmy_videos': {'header': None, 'tabs': [], 'continuation': None, 'shelves': [], 'message': 'Empty'},
              'FEplaylist_aggregation': {'header': None, 'tabs': [], 'continuation': None,
                                         'shelves': [shelf([watch_later])]},
-             'UCme': {'header': None, 'tabs': [], 'continuation': None, 'shelves': channel_rows}}
+             'UCme': {'header': None, 'tabs': [], 'continuation': None, 'shelves': channel_rows},
+             'VLUUme': {'header': None, 'tabs': [], 'continuation': None,
+                        'shelves': [shelf([video(v) for v in playlist])] if playlist else [], 'message': ''}}
     xbmcaddon.SETTINGS['pages_per_listing'] = 1
     monkeypatch.setattr(router.Plugin, 'fetch', lambda self, desc, use_cache=True: desc)
     monkeypatch.setattr(parser, 'parse_page', lambda desc: by_id[desc['id']])
@@ -1730,6 +1733,17 @@ def test_your_videos_keeps_youtubes_message_when_the_channel_has_no_uploads(monk
     run('browse', '?id=FEmy_videos').dispatch()
     assert not [u for u, _, _ in xbmcplugin.ITEMS if '/play/' in u]
     assert 'Empty' in str(xbmcgui.NOTIFICATIONS)
+
+
+def test_your_videos_lists_the_uploads_playlist_when_the_channel_page_has_no_videos_row(monkeypatch):
+    """#1666: a Brand Account's own channel page had no Videos row; its Uploads playlist (UU...) lists them."""
+    your_videos_pages(monkeypatch, [], playlist=['upload1xxxx', 'upload2xxxx'])
+    run('browse', '?id=FEmy_videos').dispatch()
+    assert [u.split('v=')[1] for u, _, _ in xbmcplugin.ITEMS if '/play/' in u] == ['upload1xxxx', 'upload2xxxx']
+
+
+def test_the_uploads_playlist_is_uu_and_the_channel_id_after_uc():
+    assert router.uploads_playlist('UCLA_DiR1FfKNvjuUpBHmylQ') == 'VLUULA_DiR1FfKNvjuUpBHmylQ'
 
 
 def brand_account(monkeypatch, handle, channel_id):
