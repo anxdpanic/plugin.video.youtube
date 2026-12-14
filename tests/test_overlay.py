@@ -481,3 +481,13 @@ def test_the_chat_feed_ends_with_the_chat_and_retries_a_failed_read(monkeypatch)
     monkeypatch.setattr(feed.done, 'wait', waits.append)
     feed.run()
     assert [li.getLabel() for li in added] == ['one'] and waits == [overlay.CHAT_RETRY, 2]
+
+
+def test_overlay_comments_and_chat_carry_their_authors_picture():
+    """#1708: for a skin's own youtube-overlay.xml to draw (ListItem.Art(thumb)); Kodi's user icon without one."""
+    picture = 'https://yt3.ggpht.com/a=s800-c-k'
+    comment = {'author': '@a', 'text': 'hi', 'thumb': picture, 'likes': '', 'published': '', 'replies': 0,
+               'replies_token': None}
+    assert router.overlay_comment_item(comment).art == {'thumb': picture, 'icon': picture}
+    chat = router.overlay_chat_item({'author': '@b', 'text': 'yo', 'thumb': '', 'amount': ''})
+    assert chat.art == {'thumb': '', 'icon': 'DefaultUser.png'}

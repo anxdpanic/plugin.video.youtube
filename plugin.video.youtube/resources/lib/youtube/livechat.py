@@ -34,7 +34,8 @@ def unavailable_message(resp):
 
 def parse(reply):
     """(messages, token for the next read or None, seconds to wait before it) from a get_live_chat reply. A
-    message is {'id', 'author', 'text', 'amount'}: 'amount' is a Super Chat's, '' for others."""
+    message is {'id', 'author', 'thumb', 'text', 'amount'}: 'thumb' is the author's picture, 'amount' a Super Chat's,
+    '' for others."""
     chat = reply.get('continuationContents', {}).get('liveChatContinuation', {})
     messages = [message for message in (_message(action) for action in chat.get('actions', [])) if message]
     token, wait = _next_read(chat.get('continuations', []))
@@ -55,6 +56,7 @@ def _message(action):
         renderer = item.get(kind)
         if renderer:
             return {'id': renderer.get('id', ''), 'author': parser.text(renderer.get('authorName')),
+                    'thumb': parser.best_thumb(renderer.get('authorPhoto', {}).get('thumbnails')),
                     'text': message_text(renderer.get('message') or renderer.get('headerSubtext')),
                     'amount': parser.text(renderer.get('purchaseAmountText'))}
     return None
