@@ -187,7 +187,8 @@ The video itself is a `videowindow` control, which needs no id.
 
 A related video has its title as label, its channel, views and age as `label2`, and its picture as `thumb`; a
 comment has its author as label and its likes, age and replies as `label2`; a chat message has its author
-(and any Super Chat amount) as label.
+(and any Super Chat amount) as label. A comment and a chat message have their author's picture as `thumb`
+(`ListItem.Art(thumb)`, empty when YouTube gives none) and as `icon`, which is `DefaultUser.png` then.
 
 ## While a video plays
 

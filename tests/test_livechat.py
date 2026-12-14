@@ -39,12 +39,15 @@ def test_messages_their_emoji_the_next_token_and_the_wait():
         'message': {'runs': [{'text': 'Welcome to live chat!'}]}}}}}
     paid = {'addChatItemAction': {'item': {'liveChatPaidMessageRenderer': {
         'id': 'm3', 'authorName': {'simpleText': '@fan'}, 'purchaseAmountText': {'simpleText': '$5.00'},
+        'authorPhoto': {'thumbnails': [{'url': 'https://yt4.ggpht.com/fan=s32-c-k', 'width': 32, 'height': 32},
+                                       {'url': 'https://yt4.ggpht.com/fan=s64-c-k', 'width': 64, 'height': 64}]},
         'message': {'runs': [{'text': 'Thanks!'}]}}}}}
     runs = [{'text': 'hi '}, {'emoji': {'emojiId': '😀', 'shortcuts': [':grinning:']}},
             {'text': ' '}, {'emoji': {'emojiId': 'UC/x', 'shortcuts': [':channel-wave:'], 'isCustomEmoji': True}}]
     messages, token, wait = livechat.parse(reply([welcome, text_message('@a', runs, 'm2'), paid], 'NEXT', 7000))
-    assert messages == [{'id': 'm2', 'author': '@a', 'text': 'hi 😀 :channel-wave:', 'amount': ''},
-                        {'id': 'm3', 'author': '@fan', 'text': 'Thanks!', 'amount': '$5.00'}]
+    assert messages == [{'id': 'm2', 'author': '@a', 'thumb': '', 'text': 'hi 😀 :channel-wave:', 'amount': ''},
+                        {'id': 'm3', 'author': '@fan', 'thumb': 'https://yt4.ggpht.com/fan=s800-c-k',  # Image quality
+                         'text': 'Thanks!', 'amount': '$5.00'}]
     assert (token, wait) == ('NEXT', 7.0)
 
 
@@ -54,4 +57,4 @@ def test_a_read_without_news_still_gives_the_next_token():
 
 def test_a_chat_that_has_ended_gives_no_token():
     assert livechat.parse(reply([text_message('@a', [{'text': 'bye'}])])) == (
-        [{'id': 'm1', 'author': '@a', 'text': 'bye', 'amount': ''}], None, 0)
+        [{'id': 'm1', 'author': '@a', 'thumb': '', 'text': 'bye', 'amount': ''}], None, 0)

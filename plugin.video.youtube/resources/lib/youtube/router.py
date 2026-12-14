@@ -725,9 +725,10 @@ def comment_plot(comment):
 
 
 def overlay_comment_item(comment, opens_replies=True):
-    """A comment in the player overlay: its author, likes, age and replies, and its text, with the token for its
-    replies when it has some (and `opens_replies`: not for the comment heading its own replies)."""
+    """A comment in the player overlay: its author, likes, age and replies, its author's picture and its text, with
+    the token for its replies when it has some (and `opens_replies`: not for the comment heading its own replies)."""
     li = xbmcgui.ListItem(comment['author'], ' • '.join(comment_details(comment)), offscreen=True)
+    _set_author_picture(li, comment.get('thumb'))
     li.setProperty('kind', 'comment')
     li.setProperty('author', comment['author'])
     li.setProperty('text', comment['text'])
@@ -764,12 +765,20 @@ def overlay_video_item(item):
 
 
 def overlay_chat_item(message):
-    """A live chat message in the player overlay: its author (and a Super Chat's amount) and its text."""
+    """A live chat message in the player overlay: its author (and a Super Chat's amount), its author's picture and its
+    text."""
     author = ' • '.join(part for part in (message['author'], message['amount']) if part)
     li = xbmcgui.ListItem(author, offscreen=True)
+    _set_author_picture(li, message.get('thumb'))
     li.setProperty('kind', 'chat')
     li.setProperty('text', message['text'])
     return li
+
+
+def _set_author_picture(li, thumb):
+    """The author's picture of an overlay comment or chat message, for skins to draw (ListItem.Art(thumb)); Kodi's
+    user icon when there's none."""
+    relay.set_art(li, {'thumb': thumb or '', 'icon': thumb or 'DefaultUser.png'})
 
 
 def overlay_notice_item(text):
