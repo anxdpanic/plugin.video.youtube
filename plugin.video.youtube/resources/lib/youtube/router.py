@@ -338,6 +338,11 @@ def own_channel(items):
                  and _playlist_id_of(item) in ('WL', 'LL')), None)
 
 
+def uploads_playlist(channel_id):
+    """The browse id of a channel's Uploads playlist: UU and the channel id after its UC."""
+    return 'VLUU' + channel_id[2:]
+
+
 def is_saved_playlist(item, own):
     """Whether a listed playlist was saved from another channel, rather than made by the account: its channel
     isn't the account's. YouTube lets the TV sign-in take those out of the library, but not delete its own."""
@@ -1231,20 +1236,33 @@ class Plugin(pages.Pages):
     def _your_channels_uploads(self, your_videos):
         """Your videos when YouTube's My videos page lists none (its TV client answers "Videos you upload to YouTube
         will appear here" even for an account with uploads, #1666): the uploads on the account's own channel's page,
-        a page at a time. Those are its public ones. YouTube's message stays when that channel has none either."""
+        a page at a time, else its Uploads playlist (a Brand Account's own channel page can have no Videos row).
+        YouTube's message stays when the channel has neither."""
         channel_id = self._own_channel_id()
-        desc = {'ep': 'browse', 'id': channel_id}
-        row = pages.videos_row(pages.visible_shelves(parser.parse_page(self.fetch(desc))), channel_id) \
-            if channel_id else None
-        if not row:
-            kodi.log('Your videos: %s' % ('no videos on the own channel page' if channel_id else 'no own channel'))
+        if not channel_id:
+            kodi.log('Your videos: no own channel')
             return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
+        if self._render_videos_row(channel_id):
+            return None
+        uploads = {'ep': 'browse', 'id': uploads_playlist(channel_id)}
+        if self._lists_anything(uploads):
+            kodi.log('Your videos: no videos on the own channel page, listing its Uploads playlist')
+            return self.render(uploads, browse_id=uploads['id'])
+        kodi.log('Your videos: no videos on the own channel page or in its Uploads playlist')
+        return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
+
+    def _render_videos_row(self, channel_id):
+        """List the Videos row of a channel's page, a page at a time; False when the page has none."""
+        desc = {'ep': 'browse', 'id': channel_id}
+        row = pages.videos_row(pages.visible_shelves(parser.parse_page(self.fetch(desc))), channel_id)
+        if not row:
+            return False
         items, token = self._more_pages('browse', row['items'], row['continuation'])
         self._render_items(items, browse_id=channel_id)
         if token:
             self._add_next('browse', token, channel_id)
         self._finish_listing(items)
-        return None
+        return True
 
     def _own_channel_id(self):
         """The signed-in account's channel, or None: as its Playlists page gives it (see own_channel), else from
