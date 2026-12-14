@@ -18,6 +18,10 @@ CACHE_DIR = os.path.join(PROFILE, 'cache')
 # Files the local HTTP service serves (manifests, subtitle lists) live in Kodi's temp folder.
 TEMP_DIR = os.path.join(xbmcvfs.translatePath('special://temp/'), ADDON_ID)
 LEGACY_TEMP_DIR = os.path.join(PROFILE, 'temp')
+# The Debug logging setting: the add-on's own lines with Kodi's debug logging (as Kodi logs any add-on), always
+# (at info level, so they're in the log without Kodi's debug logging), or never. Errors are always logged.
+LOG_SETTING = 'debug_logging'
+LOG_WITH_KODI, LOG_ALWAYS, LOG_OFF = 0, 1, 2
 
 
 def refresh():
@@ -29,12 +33,23 @@ def refresh():
 
 
 def log(msg):
-    """Log at debug level, so nothing appears unless Kodi debug logging is on."""
-    xbmc.log('[%s] %s' % (ADDON_ID, msg), xbmc.LOGDEBUG)
+    """Log one of the add-on's own lines, as the Debug logging setting says (see log_level)."""
+    level = log_level()
+    if level is not None:
+        xbmc.log('[%s] %s' % (ADDON_ID, msg), level)
+
+
+def log_level():
+    """Kodi's log level for the add-on's own lines: debug, which Kodi only writes with its debug logging on (the
+    default); info, which it always writes; or None, for none at all."""
+    choice = setting_int(LOG_SETTING)
+    if choice == LOG_ALWAYS:
+        return xbmc.LOGINFO
+    return None if choice == LOG_OFF else xbmc.LOGDEBUG
 
 
 def log_error(msg):
-    """Log a real failure; the only messages written outside debug logging."""
+    """Log a real failure, whatever the Debug logging setting."""
     xbmc.log('[%s] %s' % (ADDON_ID, msg), xbmc.LOGERROR)
 
 

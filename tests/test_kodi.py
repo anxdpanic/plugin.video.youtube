@@ -58,3 +58,26 @@ def test_run_refreshes_before_dispatch(monkeypatch):
     monkeypatch.setattr(router.Plugin, 'dispatch', lambda self: seen.append('dispatch'))
     router.run(['plugin://plugin.video.youtube/', '1', ''])
     assert seen == ['refresh', 'dispatch']
+
+
+def logged(monkeypatch, choice):
+    """What kodi.log and kodi.log_error write with the Debug logging setting at `choice`: [(level, line)]."""
+    import xbmcaddon
+    monkeypatch.setitem(xbmcaddon.SETTINGS, kodi.LOG_SETTING, choice)
+    del xbmc.LOG[:]
+    kodi.log('a line')
+    kodi.log_error('a failure')
+    return xbmc.LOG[:]
+
+
+def test_by_default_the_add_ons_lines_come_with_kodis_debug_logging(monkeypatch):
+    assert logged(monkeypatch, kodi.LOG_WITH_KODI) == [(xbmc.LOGDEBUG, '[plugin.video.youtube] a line'),
+                                                       (xbmc.LOGERROR, '[plugin.video.youtube] a failure')]
+
+
+def test_always_writes_them_at_info_level_so_kodi_keeps_them(monkeypatch):
+    assert logged(monkeypatch, kodi.LOG_ALWAYS)[0] == (xbmc.LOGINFO, '[plugin.video.youtube] a line')
+
+
+def test_off_writes_none_of_them_but_still_the_errors(monkeypatch):
+    assert logged(monkeypatch, kodi.LOG_OFF) == [(xbmc.LOGERROR, '[plugin.video.youtube] a failure')]
