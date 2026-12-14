@@ -1357,3 +1357,27 @@ msgstr ""
 msgctxt "#30400"
 msgid "How live streams play. YouTube's HLS keeps only the last half minute, so a live stream can't be rewound and Play from start barely goes back. DASH keeps up to the last four hours: rewind, and Play from start from there. HLS plays if DASH can't be set up (or through a proxy)."
 msgstr ""
+
+msgctxt "#30401"
+msgid "Debugging"
+msgstr ""
+
+msgctxt "#30402"
+msgid "Debug logging"
+msgstr ""
+
+msgctxt "#30403"
+msgid "With Kodi's debug logging"
+msgstr ""
+
+msgctxt "#30404"
+msgid "Always"
+msgstr ""
+
+msgctxt "#30405"
+msgid "Off"
+msgstr ""
+
+msgctxt "#30406"
+msgid "Which of the add-on's own lines go into Kodi's log. With Kodi's debug logging: only while that's on (Settings > System > Logging). Always: also without it, for a log to report a problem with. Off: none, even with Kodi's debug logging on. Errors are always logged."
+msgstr ""
