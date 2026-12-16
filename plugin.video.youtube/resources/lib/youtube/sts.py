@@ -51,7 +51,7 @@ def _fetch(ua, priority):
 def tv_player(ua, priority=http.BACKGROUND):
     """The TV player's tcl script address and its 8-digit signatureTimestamp, read as `ua` at most once a day:
     (address, timestamp), or (None, None) when they can't be read."""
-    player = kodi.Cache.get(CACHE_KEY, CACHE_TTL)
+    player = kodi.LastingCache.get(CACHE_KEY, CACHE_TTL)
     if not player:
         try:
             player = _fetch(ua, priority)
@@ -60,7 +60,7 @@ def tv_player(ua, priority=http.BACKGROUND):
             return None, None
         if not player:
             return None, None
-        kodi.Cache.set(CACHE_KEY, player)
+        kodi.LastingCache.set(CACHE_KEY, player)
     return player['url'], player['timestamp']
 
 
