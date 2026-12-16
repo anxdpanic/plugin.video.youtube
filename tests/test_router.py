@@ -898,6 +898,58 @@ def test_play_serves_a_dash_manifest(monkeypatch):
     assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
 
 
+class UntitledApi(PlayerApi):
+    """The signed-in TV player's way: a response with no title, author or description."""
+    def __init__(self, resp, next_resp=None, error=None):
+        super().__init__(resp)
+        self.next_resp, self.next_error, self.nexts = next_resp, error, []
+
+    def next(self, video_id=None, **kwargs):
+        self.nexts.append(video_id)
+        if self.next_error:
+            raise self.next_error
+        return self.next_resp
+
+
+def untitled():
+    from test_mpd import FORMATS
+    return {'streamingData': {'adaptiveFormats': FORMATS},
+            'videoDetails': {'videoId': 'abcdefghijk', 'channelId': 'UCx', 'lengthSeconds': '60'}}
+
+
+def tv_play(api, monkeypatch):
+    """Play as the TV player fallback does: the app clients refuse, the TV player answers."""
+    from resources.lib.youtube.innertube import InnerTubeError
+    plugin_tv = (api.resp, 'https://www.youtube.com/s/player/x/tv-player-ias.vflset/base.js')
+    monkeypatch.setattr(router.Plugin, '_tv_fallback', lambda self, video_id: plugin_tv)
+    monkeypatch.setattr(router.Plugin, '_sabr_item', lambda self, *a, **k: xbmcgui.ListItem(path='https://g/v?sabr=1'))
+    api.error, api.resp = InnerTubeError('refused'), None
+    return play(api, monkeypatch)
+
+
+def test_play_names_a_video_the_tv_player_leaves_untitled(monkeypatch):
+    meta = {'videoMetadataRenderer': {'title': {'runs': [{'text': 'From next'}]},
+                                      'owner': {'videoOwnerRenderer': {'title': {'runs': [{'text': 'Channel'}]}}}}}
+    api = UntitledApi(untitled(), {'contents': [meta]})
+    ok, li = tv_play(api, monkeypatch)
+    assert ok and api.nexts == ['abcdefghijk']
+    assert li.label == 'From next' and li.tag.getTitle() == 'From next'
+
+
+def test_play_asks_next_only_for_the_tv_players_untitled_video(monkeypatch):
+    api = UntitledApi(untitled())
+    play(api, monkeypatch)  # another client's untitled response: as before
+    assert api.nexts == []
+
+
+def test_play_still_plays_when_next_fails(monkeypatch):
+    from resources.lib.youtube import http
+    api = UntitledApi(untitled())
+    api.next_error = http.HTTPError(500, b'', 'u')
+    ok, _li = tv_play(api, monkeypatch)
+    assert ok
+
+
 def test_play_offers_single_streams_for_external_players(monkeypatch):
     """#1670: with the single stream settings, the served manifest holds one video (within Maximum quality) and
     one audio stream; MPV reads every stream offered before it starts."""

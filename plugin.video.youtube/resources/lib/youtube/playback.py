@@ -27,6 +27,16 @@ FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a
 TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
 SUBTITLES_SETTING = 'subs_auto'
 OWN_MANIFEST = re.compile(r'/mpd/[A-Za-z0-9_-]{11}\.mpd')  # what the add-on's videos play from
+# what Kodi was asked to play for one of them; inputstream.sabr plays a googlevideo address instead of the manifest
+OWN_PLAY = re.compile(r'^plugin://plugin\.video\.youtube/play/?\?(?:.*&)?v=[A-Za-z0-9_-]{11}')
+
+
+def _playing(player, video_id):
+    """Whether `video_id` is what plays. The file playing names it when it's the add-on's manifest, but not when
+    inputstream.sabr plays a googlevideo address (its id= is another id), so the item Kodi was asked to play
+    counts too: the add-on's play URL, which carries v=."""
+    return video_id in player.getPlayingFile() or \
+        ('v=%s' % video_id) in xbmc.getInfoLabel('Player.Filenameandpath')
 
 
 def request(video_id, seconds):
@@ -72,7 +82,7 @@ class StartAt(xbmc.Player):
         window.clearProperty(PROPERTY)
         wanted = json.loads(raw)
         try:
-            if wanted['v'] in self.getPlayingFile() and abs(self.getTime() - wanted['t']) > TOLERANCE:
+            if _playing(self, wanted['v']) and abs(self.getTime() - wanted['t']) > TOLERANCE:
                 self.seekTime(wanted['t'])
         except RuntimeError:  # playback already ended
             pass
@@ -92,13 +102,20 @@ class Fullscreen(xbmc.Player):
             window.clearProperty(FULLSCREEN_PROPERTY)
             return
         try:
-            if wanted['v'] not in self.getPlayingFile():
+            if not _playing(self, wanted['v']):
                 return  # e.g. the video being left starts its streams again
         except RuntimeError:  # playback already ended
             return
         window.clearProperty(FULLSCREEN_PROPERTY)
         if self.isPlayingVideo():
             xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
+
+
+def _own_video(player):
+    """Whether the video playing is one of the add-on's: played from its manifest, or through inputstream.sabr
+    from its play URL."""
+    return bool(OWN_MANIFEST.search(player.getPlayingFile())
+                or OWN_PLAY.search(xbmc.getInfoLabel('Player.Filenameandpath')))
 
 
 def subtitle_index(streams, language):
@@ -112,13 +129,13 @@ def subtitle_index(streams, language):
 
 class SubtitlesOn(xbmc.Player):
     """Lives in the service; with Turn on subtitles automatically, shows the subtitles of the add-on's video once
-    it plays, in Kodi's language when it has some (see subtitle_index)."""
+    it plays (see _own_video), in Kodi's language when it has some (see subtitle_index)."""
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         if not kodi.setting_bool(SUBTITLES_SETTING):
             return
         try:
-            if not self.isPlayingVideo() or not OWN_MANIFEST.search(self.getPlayingFile()):
+            if not self.isPlayingVideo() or not _own_video(self):
                 return
             streams = self.getAvailableSubtitleStreams()
         except RuntimeError:  # playback already ended

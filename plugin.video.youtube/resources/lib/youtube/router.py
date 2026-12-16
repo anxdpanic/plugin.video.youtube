@@ -1870,7 +1870,7 @@ class Plugin(pages.Pages):
         if li is None:
             return self._fail_resolve(kodi.string(30120))
         path = li.getPath()
-        self._apply_details(li, parser.video_details(resp))
+        self._apply_details(li, self._play_details(video_id, resp, from_tv=player_url is not None))
         if not live:
             sponsorblock.apply(li, video_id)
         if self.params.get('t'):  # start part way in (a chapter, or a start time in the path)
@@ -2272,6 +2272,19 @@ class Plugin(pages.Pages):
         if 0 <= position < len(videos):
             playback.request_fullscreen(videos[position][0])
         xbmc.Player().play(playlist, startpos=position)
+
+    def _play_details(self, video_id, resp, from_tv=False):
+        """parser.video_details for the video being played. The signed-in TV player's response (see _tv_fallback)
+        names no title, author or description, which left the player naming the video "play" from its URL, so
+        for that one they come from the next response, as the watch page shows them."""
+        info = parser.video_details(resp)
+        if info['title'] or not from_tv:
+            return info
+        try:
+            return parser.video_details(resp, self.api.next(video_id))
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('no title for %s: %s' % (video_id, exc))
+            return info
 
     def _apply_details(self, li, info):
         # Keep the description, so the video's plot in listings has it from now on.
