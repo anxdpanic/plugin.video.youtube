@@ -1863,8 +1863,9 @@ class Plugin(pages.Pages):
         if self.params.get('t'):  # start part way in (a chapter, or a start time in the path)
             li.setProperty('StartOffset', self.params['t'])
             playback.request(video_id, self.params['t'])
-        report = kodi.setting_bool('report_history')
-        watch_later = watchlater.how(bool(self.params.get('wl')))
+        incognito = self._incognito()  # leaves the account's watch history and Watch later as they are
+        report = kodi.setting_bool('report_history') and not incognito
+        watch_later = False if incognito else watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
         overlay.expect(video_id, path, live, None if live else seekpreview.board(resp))
@@ -2217,7 +2218,12 @@ class Plugin(pages.Pages):
         start = self.params.get('v')
         _order_videos(videos, self.params.get('order'), start)
         position = next((i for i, video in enumerate(videos) if video[0] == start), 0)
-        self._play_videos(videos, position, watch_later=playlist_id == WATCH_LATER)
+        self._play_videos(videos, position, watch_later=playlist_id == WATCH_LATER, incognito=self._incognito())
+
+    def _incognito(self):
+        """Whether this play asked to stay out of the account's watch history (incognito=true or 1, as browser
+        extensions send from a private window): nothing is reported to it, nothing taken off Watch later."""
+        return self.params.get('incognito', '').lower() in ('1', 'true')
 
     def _playlist_videos(self, playlist_id):
         """A playlist's video tiles. Mixes (RD...) have no playlist page; they come from the watch page."""
@@ -2236,9 +2242,10 @@ class Plugin(pages.Pages):
         self._play_videos((video_id, video_id, thumb) for video_id, thumb in videos)
 
     @staticmethod
-    def _play_videos(videos, position=0, watch_later=False):
+    def _play_videos(videos, position=0, watch_later=False, incognito=False):
         """Play (video_id, title, thumb) entries as Kodi's video playlist, from the one at `position`
-        (watch_later: they are Watch later's, so watched ones can be taken off it)."""
+        (watch_later: they are Watch later's, so watched ones can be taken off it; incognito: each plays as
+        incognito, see _incognito)."""
         videos = list(videos)
         playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
         playlist.clear()
@@ -2247,7 +2254,8 @@ class Plugin(pages.Pages):
             relay.set_art(li, {'thumb': thumb, 'icon': thumb})
             li.getVideoInfoTag().setTitle(title)
             li.setProperty('IsPlayable', 'true')
-            playlist.add(url_for('play', v=video_id, wl=1 if watch_later else None), li)
+            playlist.add(url_for('play', v=video_id, wl=1 if watch_later else None, incognito=1 if incognito else None),
+                         li)
         if 0 <= position < len(videos):
             playback.request_fullscreen(videos[position][0])
         xbmc.Player().play(playlist, startpos=position)

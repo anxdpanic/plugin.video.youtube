@@ -45,6 +45,13 @@ def translate(path, **params):
     ('/uri2addon/', {'uri': 'https://music.youtube.com/watch?v=abcdefghijk&list=RDx'}, ('play', {'v': 'abcdefghijk'})),
     ('/uri2addon/', {'uri': 'https://www.youtube.com/playlist?list=PLx'}, ('play_playlist', {'list': 'PLx'})),
     ('/uri2addon/', {'uri': 'https://www.youtube.com/channel/UCabc'}, ('browse', {'id': 'UCabc'})),
+    # incognito (Cast Kodi from a private window, #1716) passes through.
+    ('/play/', {'video_id': 'abcdefghijk', 'incognito': 'true'}, ('play', {'v': 'abcdefghijk', 'incognito': '1'})),
+    ('/play/', {'video_id': 'abcdefghijk', 'incognito': 'false'}, ('play', {'v': 'abcdefghijk'})),
+    ('/play/', {'playlist_id': 'PLx', 'order': 'default', 'play': '1', 'incognito': 'true'},
+     ('play_playlist', {'list': 'PLx', 'order': 'default', 'incognito': '1'})),
+    ('/uri2addon/', {'uri': 'https://www.youtube.com/watch?v=abcdefghijk', 'incognito': 'true'},
+     ('play', {'v': 'abcdefghijk', 'incognito': '1'})),
     # Not encoded: the link's own &t= arrives as one of the plugin's parameters.
     ('/uri2addon/', {'uri': 'https://www.youtube.com/watch?v=abcdefghijk', 't': '2h'},
      ('play', {'v': 'abcdefghijk', 't': '7200'})),

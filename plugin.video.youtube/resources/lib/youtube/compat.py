@@ -17,13 +17,20 @@ def _playlist(match, params):
     return 'browse', {'id': 'VL' + match.group('id')}
 
 
+def _flag(params, name):
+    """'1' when a yes/no parameter of the earlier versions is on (true or 1), else None."""
+    return '1' if params.get(name, '').lower() in ('1', 'true') else None
+
+
 def _play(params):
+    incognito = _flag(params, 'incognito')  # played without going into the YouTube watch history
     if params.get('playlist_id'):
-        mapped = {'list': params['playlist_id'], 'order': params.get('order'), 'v': params.get('video_id')}
+        mapped = {'list': params['playlist_id'], 'order': params.get('order'), 'v': params.get('video_id'),
+                  'incognito': incognito}
         return 'play_playlist', mapped
     if params.get('video_id'):
-        audio = '1' if params.get('audio_only', '').lower() in ('1', 'true') else None
-        return 'play', {'v': params['video_id'], 't': params.get('seek') or params.get('start'), 'audio': audio}
+        return 'play', {'v': params['video_id'], 't': params.get('seek') or params.get('start'),
+                        'audio': _flag(params, 'audio_only'), 'incognito': incognito}
     return None
 
 
@@ -64,11 +71,12 @@ def _uri(params):
     # An address passed without encoding leaves everything after its first & in the plugin's own query.
     query.update({k: v for k, v in params.items() if k != 'uri' and k not in query})
     segments = [s for s in parts.path.split('/') if s]
+    incognito = _flag(params, 'incognito')
     video_id = _link_video(host, segments, query)
     if video_id:
-        return 'play', {'v': video_id, 't': _seconds(query.get('t') or query.get('start'))}
+        return 'play', {'v': video_id, 't': _seconds(query.get('t') or query.get('start')), 'incognito': incognito}
     if query.get('list'):
-        return 'play_playlist', {'list': query['list']}
+        return 'play_playlist', {'list': query['list'], 'incognito': incognito}
     if len(segments) > 1 and segments[0] == 'channel' and segments[1].startswith('UC'):
         return 'browse', {'id': segments[1]}
     return None
