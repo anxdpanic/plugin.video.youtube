@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from resources.lib.youtube import http, innertube
@@ -222,6 +224,21 @@ def test_a_handle_resolves_to_its_channel(api, monkeypatch):
     assert 'Authorization' not in headers
     monkeypatch.setattr(http, 'request_json', lambda url, **kwargs: {'endpoint': {'urlEndpoint': {}}})
     assert api.resolve_channel('@nobody') is None
+
+
+def test_visionos_plays_nothing_but_still_reads_the_small_pages(api, monkeypatch):
+    """YouTube refused the visionOS client's audio streams after their first megabyte (2026-12-16), so every video
+    played from it stalled a few seconds in; its watch page and channel About tab are still the small ones."""
+    assert [client['key'] for client in innertube.PLAYER_CLIENTS] == ['ios', 'android']
+    asked = []
+
+    def request_json(url, data=None, headers=None, **kwargs):
+        asked.append(json.loads(data)['context']['client']['clientName'])
+        return {}
+    monkeypatch.setattr(http, 'request_json', request_json)
+    api.watch_page('abcdefghijk')
+    api.channel_about('UCabcdefghijklmnopqrstuv')
+    assert asked[-2:] == ['VISIONOS', 'VISIONOS']
 
 
 def test_player_as_asks_only_that_client(api, monkeypatch):

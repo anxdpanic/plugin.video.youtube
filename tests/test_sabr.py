@@ -10,7 +10,7 @@ from test_mpd import fmt
 
 from resources.lib.youtube import innertube, mpd, router, sabr, service
 
-ANDROID = innertube.PLAYER_CLIENTS[2]
+ANDROID = next(c for c in innertube.PLAYER_CLIENTS if c['key'] == 'android')
 FORMATS = [
     fmt(160, 'video/mp4; codecs="avc1.4d400c"', 144, bitrate=100000, lastModified='11'),
     fmt(136, 'video/mp4; codecs="avc1.4d401f"', 720, bitrate=1000000, lastModified='12'),

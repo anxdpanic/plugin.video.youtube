@@ -68,18 +68,24 @@ WEB = {
           'Safari/537.36',
 }
 
+# Only for small pages with more in them than the TV client's: a channel's About tab and the watch page. It was the
+# first player client until 2026-12-16, when YouTube refused its audio streams (HTTP 403) after the first megabyte or
+# at once, while their video and the iOS and Android clients' streams read on (40 MB each, probed on a Vero V): every
+# video played from it stalled a few seconds in, once the sound ran out, and seeking or starting part way in stalled
+# at once.
+VISIONOS = {
+    'key': 'visionos',
+    'id': 101,
+    'context': {'clientName': 'VISIONOS', 'clientVersion': '1.02', 'deviceMake': 'Apple',
+                'deviceModel': 'RealityDevice17,1', 'osName': 'visionOS',
+                'osVersion': '26.5.23O471'},
+    'ua': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
+          '(KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+}
+
 # Player clients tried in order. Each returned direct, non-ciphered adaptive URLs (up to
-# 2160p VP9/AV1) and HLS for live streams when probed on 2026-11-19.
+# 2160p VP9/AV1) and HLS for live streams when probed on 2026-11-19; their streams read through on 2026-12-16.
 PLAYER_CLIENTS = [
-    {
-        'key': 'visionos',
-        'id': 101,
-        'context': {'clientName': 'VISIONOS', 'clientVersion': '1.02', 'deviceMake': 'Apple',
-                    'deviceModel': 'RealityDevice17,1', 'osName': 'visionOS',
-                    'osVersion': '26.5.23O471'},
-        'ua': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
-              '(KHTML, like Gecko) Version/26.0 Safari/605.1.15',
-    },
     {
         'key': 'ios',
         'id': 5,
@@ -265,7 +271,7 @@ class InnerTube:
         """A channel's About tab as the visionOS app gets it: about 15 KB with the channel's banners, where
         the TV client's channel page is 0.4-1 MB."""
         body = {'browseId': channel_id, 'params': ABOUT_PARAMS}
-        return self._post('browse', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+        return self._post('browse', body, VISIONOS, use_auth=False, api=APPS_API)
 
     def live_chat_page(self, video_id):
         """A live stream's watch page as the desktop site gets it, signed out: the one with its chat's first token
@@ -280,7 +286,7 @@ class InnerTube:
         """The watch page as the visionOS app gets it: unlike the TV client's, it carries the description,
         like count and subscribers, in a small response."""
         body = {'videoId': video_id, 'racyCheckOk': True, 'contentCheckOk': True}
-        return self._post('next', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+        return self._post('next', body, VISIONOS, use_auth=False, api=APPS_API)
 
     def upload_time(self, video_id):
         """When a video was uploaded, as YouTube writes it ('2026-07-30T06:13:49-07:00'), '' when it doesn't
