@@ -109,9 +109,10 @@ def test_subtitle_index(streams, language, index):
     assert playback.subtitle_index(streams, language) == index
 
 
-def _subtitles_started(monkeypatch, playing, enabled):
+def _subtitles_started(monkeypatch, playing, enabled, asked=''):
     import xbmcaddon
 
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Player.Filenameandpath', asked or playing)
     monkeypatch.setitem(xbmcaddon.SETTINGS, playback.SUBTITLES_SETTING, enabled)
     monkeypatch.setattr(xbmc.Player, 'PLAYING', playing)
     monkeypatch.setattr(xbmc, 'convertLanguage', lambda code, fmt: {'en': 'eng'}.get(code, code), raising=False)
@@ -128,3 +129,12 @@ def test_subtitles_are_turned_on_for_the_add_ons_videos_when_the_setting_says(mo
     assert _subtitles_started(monkeypatch, own, True) == [('stream', 1), ('show', True)]
     assert _subtitles_started(monkeypatch, own, False) == []
     assert _subtitles_started(monkeypatch, '/storage/videos/film.mkv', True) == []  # not the add-on's
+
+
+def test_subtitles_are_turned_on_for_the_add_ons_videos_inputstream_sabr_plays(monkeypatch):
+    sabr = 'https://rr2---sn-x.googlevideo.com/videoplayback?id=o-AHiIg312sZvE8Q&sabr=1'
+    asked = 'plugin://plugin.video.youtube/play/?v=abcdefghijk&t=60'
+    assert _subtitles_started(monkeypatch, sabr, True, asked) == [('stream', 1), ('show', True)]
+    assert _subtitles_started(monkeypatch, sabr, False, asked) == []
+    other = 'plugin://plugin.video.other/play/?v=abcdefghijk'
+    assert _subtitles_started(monkeypatch, sabr, True, other) == []  # not the add-on's

@@ -27,6 +27,8 @@ FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a
 TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
 SUBTITLES_SETTING = 'subs_auto'
 OWN_MANIFEST = re.compile(r'/mpd/[A-Za-z0-9_-]{11}\.mpd')  # what the add-on's videos play from
+# what Kodi was asked to play for one of them; inputstream.sabr plays a googlevideo address instead of the manifest
+OWN_PLAY = re.compile(r'^plugin://plugin\.video\.youtube/play/?\?(?:.*&)?v=[A-Za-z0-9_-]{11}')
 
 
 def _playing(player, video_id):
@@ -109,6 +111,13 @@ class Fullscreen(xbmc.Player):
             xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
 
 
+def _own_video(player):
+    """Whether the video playing is one of the add-on's: played from its manifest, or through inputstream.sabr
+    from its play URL."""
+    return bool(OWN_MANIFEST.search(player.getPlayingFile())
+                or OWN_PLAY.search(xbmc.getInfoLabel('Player.Filenameandpath')))
+
+
 def subtitle_index(streams, language):
     """The subtitle stream to show: the first in `language` (Kodi names them in ISO 639-2, "eng"), else the
     first; None when there are none. The manifest lists a language's uploaded tracks before its auto-generated
@@ -120,13 +129,13 @@ def subtitle_index(streams, language):
 
 class SubtitlesOn(xbmc.Player):
     """Lives in the service; with Turn on subtitles automatically, shows the subtitles of the add-on's video once
-    it plays, in Kodi's language when it has some (see subtitle_index)."""
+    it plays (see _own_video), in Kodi's language when it has some (see subtitle_index)."""
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         if not kodi.setting_bool(SUBTITLES_SETTING):
             return
         try:
-            if not self.isPlayingVideo() or not OWN_MANIFEST.search(self.getPlayingFile()):
+            if not self.isPlayingVideo() or not _own_video(self):
                 return
             streams = self.getAvailableSubtitleStreams()
         except RuntimeError:  # playback already ended
