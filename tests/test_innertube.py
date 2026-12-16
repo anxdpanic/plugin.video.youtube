@@ -224,6 +224,86 @@ def test_a_handle_resolves_to_its_channel(api, monkeypatch):
     assert api.resolve_channel('@nobody') is None
 
 
+def with_audio(url):
+    """A playable response whose best audio format, 5 MB long, is at `url`."""
+    return {'playabilityStatus': {'status': 'OK'}, 'streamingData': {'adaptiveFormats': [
+        {'itag': 137, 'url': 'https://example/v', 'mimeType': 'video/mp4', 'contentLength': '9000000'},
+        {'itag': 140, 'url': url + '-low', 'mimeType': 'audio/mp4', 'bitrate': 128000, 'contentLength': '5000000'},
+        {'itag': 251, 'url': url, 'mimeType': 'audio/webm', 'bitrate': 160000, 'contentLength': '5000000'}]}}
+
+
+def streams(monkeypatch, refused):
+    """Answer stream reads: HTTP 403 for addresses in `refused`, else 206. Returns [(address, range)] read."""
+    read = []
+
+    def request(url, headers=None, **kwargs):
+        read.append((url, headers['Range']))
+        if url in refused:
+            raise http.HTTPError(403, b'', url)
+        return 206, b'..'
+    monkeypatch.setattr(http, 'request', request)
+    return read
+
+
+def renewals(api, monkeypatch):
+    """The visitor id renewals asked for (every request also looks the visitor id up, without renewing)."""
+    renewed = []
+    monkeypatch.setattr(api, 'visitor_data', lambda refresh=False: (renewed.append(True) if refresh else None)
+                        or 'VISITOR')
+    return renewed
+
+
+def test_a_clients_streams_are_tried_with_two_bytes_of_its_best_audio_a_megabyte_in(api, monkeypatch):
+    read = streams(monkeypatch, refused=())
+    player_hosts(monkeypatch, with_audio('https://gv/a'))
+    resp, client = api.player('abcdefghijk')
+    assert client is innertube.PLAYER_CLIENTS[0]
+    assert read == [('https://gv/a', 'bytes=1048576-1048577')]
+
+
+def test_refused_streams_are_asked_for_again_with_a_new_visitor_id(api, monkeypatch):
+    """2026-12-16: YouTube refused visionOS's audio for a visitor id kept two days; a fresh one read through."""
+    read = streams(monkeypatch, refused={'https://gv/old'})
+    renewed = renewals(api, monkeypatch)
+    player_hosts(monkeypatch, with_audio('https://gv/old'), with_audio('https://gv/new'))
+    resp, client = api.player('abcdefghijk')
+    assert client is innertube.PLAYER_CLIENTS[0] and renewed == [True]
+    assert [url for url, _ in read] == ['https://gv/old', 'https://gv/new']
+
+
+def test_streams_still_refused_go_on_to_the_next_client_without_renewing_again(api, monkeypatch):
+    streams(monkeypatch, refused={'https://gv/old', 'https://gv/again'})
+    renewed = renewals(api, monkeypatch)
+    player_hosts(monkeypatch, with_audio('https://gv/old'), with_audio('https://gv/again'), with_audio('https://gv/ios'))
+    resp, client = api.player('abcdefghijk')
+    assert client is innertube.PLAYER_CLIENTS[1] and renewed == [True]
+
+
+def test_nothing_to_try_or_no_answer_never_holds_a_play_back(api, monkeypatch):
+    def offline(url, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    assert not innertube.streams_refused(with_audio('https://gv/a'), innertube.PLAYER_CLIENTS[0])
+    live = {'streamingData': {'hlsManifestUrl': 'https://m/x.m3u8', 'adaptiveFormats': [
+        {'itag': 140, 'url': 'https://gv/live', 'mimeType': 'audio/mp4'}]}}  # no contentLength
+    assert not innertube.streams_refused(live, innertube.PLAYER_CLIENTS[0])
+    assert not innertube.streams_refused(PLAYABLE, innertube.PLAYER_CLIENTS[0])  # no audio format
+
+
+def test_a_short_audio_stream_is_tried_at_its_end():
+    short = with_audio('https://gv/a')
+    short['streamingData']['adaptiveFormats'][2]['contentLength'] = '1000'
+    read = []
+
+    def request(url, headers=None, **kwargs):
+        read.append(headers['Range'])
+        return 206, b'..'
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(http, 'request', request)
+        innertube.streams_refused(short, innertube.PLAYER_CLIENTS[0])
+    assert read == ['bytes=998-999']
+
+
 def test_player_as_asks_only_that_client(api, monkeypatch):
     hosts = player_hosts(monkeypatch, PLAYABLE)
     resp, client = api.player_as('abcdefghijk', 'android')
