@@ -15,6 +15,7 @@ import xbmcplugin
 from . import (
     art,
     auth,
+    clips,
     comments,
     compat,
     describe,
@@ -1013,6 +1014,7 @@ ROUTES = {
     'overlay/chat': 'overlay',
     'related': 'related',
     'play': 'play',
+    'clip': 'clip',
     'play_as': 'play_as',
     'play_playlist': 'play_playlist',
     'play_external': 'play_external',
@@ -1828,6 +1830,17 @@ class Plugin(pages.Pages):
         """Play in Kodi's own player, with the add-on's own stream (kodi=1 keeps play from handing the
         external default player the YouTube address)."""
         external.play_with_kodi(url_for('play', v=self.params['v'], kodi=1))
+
+    def clip(self):
+        """A clip (youtube.com/clip/<id>, see clips.py): its video from the clip's start, stopped at its end."""
+        found = self.api.clip(self.params['id'])
+        if not found:
+            kodi.log('no clip %s' % self.params['id'])
+            return self._fail_resolve(kodi.string(30120))
+        video_id, start, end = found
+        clips.request_end(video_id, end)
+        self.params = dict(self.params, v=video_id, t='%.3f' % start)
+        return self.play()
 
     def play(self):
         video_id = self.params['v']

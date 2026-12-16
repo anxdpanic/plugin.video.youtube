@@ -20,6 +20,7 @@ import xbmcgui
 from . import (
     art,
     broker,
+    clips,
     history,
     http,
     kodi,
@@ -365,6 +366,7 @@ def run():
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
     now_playing = overlay.NowPlaying(started=rating.publish_current)  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)
+    clip_end = clips.ClipEnd()  # noqa: F841 (Kodi calls it while it exists)
     _apply_overlay_keymap()
     last_cleanup = time.time()
     while not monitor.waitForAbort(5):

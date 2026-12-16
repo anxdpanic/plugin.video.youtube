@@ -62,7 +62,7 @@ def _link_video(host, segments, query):
 
 def _uri(params):
     """A YouTube web address handed over as uri=..., as phone remotes like Yatse do when a link is shared to
-    Kodi: plays the video (from its t=), or the playlist, or opens the channel. None for anything else."""
+    Kodi: plays the video (from its t=), the playlist or the clip, or opens the channel. None for anything else."""
     parts = urllib.parse.urlsplit(params.get('uri') or '')
     host = (parts.hostname or '').lower()
     if not any(host == h or host.endswith('.' + h) for h in YOUTUBE_HOSTS):
@@ -77,6 +77,8 @@ def _uri(params):
         return 'play', {'v': video_id, 't': _seconds(query.get('t') or query.get('start')), 'incognito': incognito}
     if query.get('list'):
         return 'play_playlist', {'list': query['list'], 'incognito': incognito}
+    if len(segments) > 1 and segments[0] == 'clip':
+        return 'clip', {'id': segments[1], 'incognito': incognito}
     if len(segments) > 1 and segments[0] == 'channel' and segments[1].startswith('UC'):
         return 'browse', {'id': segments[1]}
     return None

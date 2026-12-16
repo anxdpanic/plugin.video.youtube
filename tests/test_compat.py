@@ -52,6 +52,11 @@ def translate(path, **params):
      ('play_playlist', {'list': 'PLx', 'order': 'default', 'incognito': '1'})),
     ('/uri2addon/', {'uri': 'https://www.youtube.com/watch?v=abcdefghijk', 'incognito': 'true'},
      ('play', {'v': 'abcdefghijk', 'incognito': '1'})),
+    # Clips, as Cast Kodi sends them.
+    ('/uri2addon/', {'uri': 'https://www.youtube.com/clip/UgkxI0KsdOZA-Pq3tUjucaib8b1tbixLMXhz'},
+     ('clip', {'id': 'UgkxI0KsdOZA-Pq3tUjucaib8b1tbixLMXhz'})),
+    ('/uri2addon/', {'uri': 'https://www.youtube.com/clip/Ugkxabc', 'incognito': 'true'},
+     ('clip', {'id': 'Ugkxabc', 'incognito': '1'})),
     # Not encoded: the link's own &t= arrives as one of the plugin's parameters.
     ('/uri2addon/', {'uri': 'https://www.youtube.com/watch?v=abcdefghijk', 't': '2h'},
      ('play', {'v': 'abcdefghijk', 't': '7200'})),
