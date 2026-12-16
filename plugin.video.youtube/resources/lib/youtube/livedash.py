@@ -93,9 +93,11 @@ def read_newest(hls_url, ua):
 
 def state_for(resp, newest, now):
     """What the service builds the manifest from: the formats, and the clock that puts segment `newest`'s end at
-    `now`. Segment `first` starts at `start` (seconds since the epoch), each `segment` seconds long."""
+    `now`. Segment `first` starts at `start` (seconds since the epoch), each `segment` seconds long. A stream
+    younger than the window reaches back to its first segment, 0: numbers below it don't exist, and a manifest
+    starting there would have Kodi ask for segments far ahead of the live edge."""
     segment = segment_seconds(resp)
-    window = window_seconds(resp, segment)
+    window = min(window_seconds(resp, segment), (newest + 1) * segment)
     first = newest - window // segment + 1
     return {'formats': formats(resp), 'first': first, 'start': now - (newest - first + 1) * segment,
             'segment': segment, 'window': window, 'fetched': now}

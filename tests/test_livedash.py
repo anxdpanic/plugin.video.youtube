@@ -43,6 +43,16 @@ def test_the_clock_puts_the_newest_segment_at_now_with_up_to_four_hours_behind_i
     assert livedash.state_for(short, 5000, now=100000)['window'] == 1800
 
 
+def test_a_stream_younger_than_the_window_reaches_back_to_its_start():
+    # Two hours in, with 5 s segments: 1440 segments, numbered 0 to 1439.
+    state = livedash.state_for(RESP, 1439, now=100000)
+    assert state['first'] == 0
+    assert state['window'] == 1440 * 5
+    assert state['start'] == 100000 - 1440 * 5  # segment 0 began when the stream did
+    assert 'startNumber="0"' in livedash.manifest(state, now=100000)
+    assert 'timeShiftBufferDepth="PT7200S"' in livedash.manifest(state, now=100000)
+
+
 def test_the_manifest_numbers_each_streams_segments_as_youtube_does():
     state = livedash.state_for(RESP, 5000, now=100000)
     mpd = livedash.manifest(state, now=100000)
@@ -68,7 +78,7 @@ def test_prepare_keeps_the_state_and_returns_the_services_address(monkeypatch):
         MASTER: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n%s\n' % VARIANT, VARIANT: PLAYLIST}))
     path = livedash.prepare('abcdefghijk', RESP, 'Android UA', '61152', now=100000)
     assert path == 'http://127.0.0.1:61152/live/abcdefghijk.mpd'
-    assert livedash.kept('abcdefghijk')['first'] == 1005 - livedash.MAX_WINDOW // 5 + 1
+    assert livedash.kept('abcdefghijk')['first'] == 0  # 1006 segments of 5 s: younger than the window
 
 
 def test_prepare_gives_up_without_formats_or_a_playlist(monkeypatch):
