@@ -18,6 +18,7 @@ def write(path, data='x' * 100):
 def stored():
     """One of everything the add-on keeps, plus the user data Maintenance must leave alone."""
     kodi.Cache.set('page', {'a': 1})
+    kodi.LastingCache.set('tv_player', {'url': 'u', 'timestamp': 1})
     write(kodi.temp_file('aaaaaaaaaaa.mpd'))
     write(kodi.temp_file('aaaaaaaaaaa.subs.json'))
     write(kodi.temp_file('bbbbbbbbbbb.mpd'))
@@ -37,6 +38,7 @@ def temp_names():
 def test_clear_cache(stored):
     assert maintenance.clear_cache() > 0
     assert kodi.Cache.get('page', 3600) is None
+    assert kodi.LastingCache.get('tv_player', 3600) is None  # Clear cache clears it too
     assert maintenance.clear_cache() == 0
 
 

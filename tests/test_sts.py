@@ -36,6 +36,19 @@ def test_gives_the_tcl_players_address_with_its_timestamp(monkeypatch):
     assert sts.tv_player('TV UA')[1] == 20788001 and asked == []
 
 
+def test_the_players_address_outlives_the_pages(monkeypatch):
+    # Cache.prune(0) runs whenever the account's lists change and after every video (History): the player's
+    # address isn't a page, and read again, YouTube may name another version for inputstream.sabr to prepare.
+    from resources.lib.youtube import kodi
+    pages(monkeypatch, TV_PAGE, TCL_SCRIPT)
+    sts.tv_player('TV UA')
+    kodi.Cache.set('page', {'a': 1})
+    kodi.Cache.prune(0)
+    assert kodi.Cache.get('page', 3600) is None
+    asked = pages(monkeypatch)
+    assert sts.tv_player('TV UA')[1] == 20788001 and asked == []
+
+
 def test_no_player_when_it_cant_be_read(monkeypatch):
     pages(monkeypatch, http.HTTPError(0, b'', sts.TV_PAGE))
     assert sts.tv_player('TV UA') == (None, None)
