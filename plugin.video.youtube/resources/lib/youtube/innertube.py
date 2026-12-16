@@ -450,8 +450,11 @@ class InnerTube:
         cpn = new_cpn()
         api = API
         status = {}
+        renewed = False  # the visitor id, once per play (see _readable_on)
         for client in PLAYER_CLIENTS:
             resp, status = self._player_on(api, video_id, cpn, client)
+            if resp and not renewed:
+                resp, status, renewed = self._readable_on(api, video_id, cpn, client, resp, status)
             if resp:
                 return resp, client
             if status.get('status') == 'LOGIN_REQUIRED' and api == API:
@@ -476,6 +479,23 @@ class InnerTube:
         raise InnerTubeError(reason or 'unplayable', bot_check=_is_bot_check(status),
                              members_only=_is_members_only(status))
 
+    def _readable_on(self, api, video_id, cpn, client, resp, status):
+        """(response, status, whether the visitor id was renewed) for a client's response, once its streams have been
+        tried (see streams_refused). Refused, the visitor id is renewed and the client asked again; still refused,
+        it's (None, a status saying so) for the next client to take over. On 2026-12-16 YouTube refused the visionOS
+        client's audio (HTTP 403, after its first megabyte or at once) for a visitor id kept two days, while the
+        same video's streams from a fresh one read through: every video stalled a few seconds in, once the sound in
+        the buffer ran out."""
+        if not streams_refused(resp, client):
+            return resp, status, False
+        kodi.log('player: %s streams refused, asking again with a new visitor id' % client['key'])
+        self.visitor_data(refresh=True)
+        resp, status = self._player_on(api, video_id, cpn, client)
+        if resp and streams_refused(resp, client):
+            kodi.log('player: %s streams still refused' % client['key'])
+            return None, {'reason': 'streams refused'}, True
+        return resp, status, True
+
     def _player_on(self, api, video_id, cpn, client):
         """One client's player request. (response, None) when it has streams Kodi can play, else
         (None, its playabilityStatus); a failed request reads as a status whose reason is the error."""
@@ -492,6 +512,35 @@ class InnerTube:
             return resp, None
         kodi.log('player: %s gave %s (%s)' % (client['key'], status.get('status'), unplayable_reason(status)))
         return None, status
+
+
+# Where streams_refused reads: refusals came after the first megabyte or at once, so a byte past it catches both.
+TRY_AT = 1 << 20
+TRY_TIMEOUT = 8
+
+
+def streams_refused(resp, client):
+    """Whether YouTube refuses a response's streams: two bytes of its best audio format, TRY_AT in (or its last two),
+    answered with HTTP 403. Anything else (they read, no format to try, as for a live stream, or no answer at all)
+    counts as not refused, so this never holds a play back."""
+    fmt = _audio_to_try(resp)
+    if fmt is None:
+        return False
+    length = int(fmt['contentLength'])
+    start = min(TRY_AT, max(0, length - 2))
+    try:
+        http.request(fmt['url'], headers={'User-Agent': client['ua'], 'Range': 'bytes=%d-%d' % (start, start + 1)},
+                     timeout=TRY_TIMEOUT)
+    except http.HTTPError as exc:
+        return exc.status == 403
+    return False
+
+
+def _audio_to_try(resp):
+    """The best audio format with an address and a length (live streams' have none), or None."""
+    audio = [f for f in resp.get('streamingData', {}).get('adaptiveFormats', [])
+             if f.get('url') and f.get('contentLength') and (f.get('mimeType') or '').startswith('audio/')]
+    return max(audio, key=lambda f: f.get('bitrate') or 0) if audio else None
 
 
 def _player_body(video_id, cpn, client):
