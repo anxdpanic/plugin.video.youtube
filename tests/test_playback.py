@@ -28,6 +28,18 @@ def test_other_videos_and_offsets_kodi_already_applied_are_left_alone():
     assert started('http://127.0.0.1:61152/mpd/abcdefghijk.mpd', 59.8) == []
 
 
+def test_seeks_a_video_inputstream_sabr_plays(monkeypatch):
+    """inputstream.sabr plays a googlevideo address, whose id= isn't the video's: the play URL Kodi was asked
+    for names it."""
+    sabr = 'https://rr2---sn-x.googlevideo.com/videoplayback?id=o-AHiIg312sZvE8Q&sabr=1'
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Player.Filenameandpath', 'plugin://plugin.video.youtube/play/?v=abcdefghijk&t=60')
+    playback.request('abcdefghijk', '60')
+    assert started(sabr, 0.0) == [60.0]
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Player.Filenameandpath', 'plugin://plugin.video.youtube/play/?v=zzzzzzzzzzz')
+    playback.request('abcdefghijk', '60')
+    assert started(sabr, 0.0) == []
+
+
 def test_no_request_for_nothing_or_bad_values():
     for value in (None, '', 'x', 0):
         playback.request('abcdefghijk', value)
