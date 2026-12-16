@@ -334,6 +334,11 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="autoplay_suggested" type="boolean" label="30407" help="30408">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
             <group id="playback_audio" label="30219">
                 <setting id="audio_track" type="string" label="30024">

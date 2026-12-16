@@ -1381,3 +1381,11 @@ msgstr ""
 msgctxt "#30406"
 msgid "Which of the add-on's own lines go into Kodi's log. With Kodi's debug logging: only while that's on (Settings > System > Logging). Always: also without it, for a log to report a problem with. Off: none, even with Kodi's debug logging on. Errors are always logged."
 msgstr ""
+
+msgctxt "#30407"
+msgid "Auto-play suggested videos"
+msgstr ""
+
+msgctxt "#30408"
+msgid "When a video ends, play the one YouTube suggests next (when signed in, the account's own pick), and so on. While a video plays from Kodi's playlist, the next one is queued there. Show related videos after playback applies when this is off."
+msgstr ""
