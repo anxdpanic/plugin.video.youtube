@@ -6,6 +6,7 @@ Browsing (guide, browse, search, next) uses the TVHTML5 client, the same client 
 uses, so menus and shelves match the TV app. The TVHTML5 player needs the player JavaScript to
 decipher stream URLs, so streams come from clients that return direct URLs.
 """
+import base64
 import json
 import random
 import string
@@ -392,13 +393,21 @@ class InnerTube:
 
     def resolve_channel(self, handle):
         """The channel id (UC...) a channel handle names, or None."""
+        browse_id = self._resolve_url('https://www.youtube.com/' + handle).get('browseEndpoint', {}).get('browseId')
+        return browse_id if (browse_id or '').startswith('UC') else None
+
+    def clip(self, clip_id):
+        """(video id, start seconds, end seconds) of a clip (youtube.com/clip/<id>), or None."""
+        watch = self._resolve_url('https://www.youtube.com/clip/' + clip_id).get('watchEndpoint', {})
+        times = clip_range(watch.get('params') or '')
+        return (watch['videoId'],) + times if watch.get('videoId') and times else None
+
+    def _resolve_url(self, url):
+        """The endpoint YouTube resolves one of its web addresses to ({} when it can't), signed out."""
         try:
-            resp = self._post('navigation/resolve_url', {'url': 'https://www.youtube.com/' + handle}, TV,
-                              use_auth=False)
+            return self._post('navigation/resolve_url', {'url': url}, TV, use_auth=False).get('endpoint', {})
         except InnerTubeError:
-            return None
-        browse_id = resp.get('endpoint', {}).get('browseEndpoint', {}).get('browseId') or ''
-        return browse_id if browse_id.startswith('UC') else None
+            return {}
 
     def player_tracking(self, video_id):
         """A TV player response (TV_HISTORY's) for the signed-in account. Its streams need signature
@@ -530,6 +539,53 @@ def selected_channel_handle(resp):
             handle = text(item.get('channelHandle'))
             return handle if handle.startswith('@') else None
     return None
+
+
+def clip_range(params):
+    """(start, end) in seconds of a clip, from the params of the watch endpoint its address resolves to: field 50
+    holds the clip, its fields 2 and 3 the start and end in milliseconds (then its id, title and description).
+    None when they aren't there."""
+    try:
+        clip = next((value for number, value in protobuf_fields(_urlsafe_b64(params)) if number == 50), None)
+        times = {number: value for number, value in protobuf_fields(clip or b'') if number in (2, 3)}
+    except (ValueError, IndexError):
+        return None
+    if not isinstance(times.get(2), int) or not isinstance(times.get(3), int) or times[3] <= times[2]:
+        return None
+    return times[2] / 1000.0, times[3] / 1000.0
+
+
+def _urlsafe_b64(value):
+    return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
+
+
+def protobuf_fields(data):
+    """(field number, value) of a protobuf message's varint and length-delimited fields, in order: an int for a
+    varint, bytes otherwise. Raises ValueError on any other wire type."""
+    at = 0
+    while at < len(data):
+        key, at = _varint(data, at)
+        number, wire = key >> 3, key & 7
+        if wire == 0:
+            value, at = _varint(data, at)
+        elif wire == 2:
+            length, at = _varint(data, at)
+            value, at = data[at:at + length], at + length
+        else:
+            raise ValueError('protobuf wire type %d' % wire)
+        yield number, value
+
+
+def _varint(data, at):
+    """(value, position after it) of the varint at `at`."""
+    value = shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        value |= (byte & 0x7f) << shift
+        shift += 7
+        if byte < 0x80:
+            return value, at
 
 
 def new_cpn():
