@@ -19,6 +19,7 @@ import xbmcgui
 
 from . import (
     art,
+    autoplay,
     broker,
     clips,
     history,
@@ -321,6 +322,21 @@ class _Monitor(xbmc.Monitor):
         self.settings_changed = True
 
 
+def _video_started(video_id):
+    """One of the add-on's videos started: show its rating to skins, and queue what auto-play plays after it."""
+    rating.publish_current(video_id)
+    autoplay.queue_after(video_id)
+
+
+def _video_ended(video_id):
+    """One of the add-on's videos played to its end: auto-play goes on to the next, else its related videos show
+    (each when its setting is on)."""
+    if autoplay.wanted():
+        autoplay.after_ending(video_id)
+    else:
+        related.after_ending(video_id)
+
+
 def _cleanup():
     kodi.prune_dir(kodi.TEMP_DIR, TEMP_MAX_AGE)
 
@@ -357,14 +373,13 @@ def run():
     # Older versions kept these files in the add-on profile; remove that folder.
     shutil.rmtree(kodi.LEGACY_TEMP_DIR, ignore_errors=True)
     _cleanup()
-    tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching,
-                              ended=related.after_ending)
+    tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching, ended=_video_ended)
     backfill = art.Backfill()
     local_feed = localfeed.Refresher(lambda: [channel['id'] for channel in localsubs.channels()])
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)
-    now_playing = overlay.NowPlaying(started=rating.publish_current)  # noqa: F841 (Kodi calls it while it exists)
+    now_playing = overlay.NowPlaying(started=_video_started)  # noqa: F841 (Kodi calls it while it exists)
     skipper = sponsorblock.Skipper()  # noqa: F841 (Kodi calls it while it exists)
     clip_end = clips.ClipEnd()  # noqa: F841 (Kodi calls it while it exists)
     _apply_overlay_keymap()
