@@ -13,6 +13,7 @@ import xbmcgui
 import xbmcplugin
 
 from . import (
+    allsubs,
     art,
     auth,
     clips,
@@ -1051,6 +1052,7 @@ ROUTES = {
     'local': 'local_subscriptions',
     'local/import': 'local_import',
     'local/feed': 'local_feed',
+    'subscriptions/all': 'all_subscriptions',
     'local/add': 'local_add',
     'local/remove': 'local_remove',
     'favourites': 'favourites_list',
@@ -1207,6 +1209,9 @@ class Plugin(pages.Pages):
             default = 'DefaultFolder.png'
         elif target['type'] == 'local':
             url = url_for('local')
+            default = 'DefaultFolder.png'
+        elif target['type'] == 'all_subscriptions':
+            url = url_for('subscriptions/all')
             default = 'DefaultFolder.png'
         elif target['type'] == 'favourites':
             url = url_for('favourites')
@@ -2414,10 +2419,17 @@ class Plugin(pages.Pages):
         self._add(url_for('local/feed'), li, True)
 
     def local_feed(self):
-        """The local subscriptions' newest uploads, newest first, as the service has read them (see localfeed),
-        LOCAL_FEED_PAGE at a time. A short list's channels never read are read now; while channels are left to
-        read, it says how many have been."""
-        channel_ids = [channel['id'] for channel in localsubs.channels()]
+        """The local subscriptions' newest uploads (see _list_feed)."""
+        self._list_feed(allsubs.local_ids(), 'local/feed')
+
+    def all_subscriptions(self):
+        """The account's and the local subscriptions' newest uploads as one feed (see allsubs, _list_feed)."""
+        self._list_feed(allsubs.channel_ids(self), 'subscriptions/all')
+
+    def _list_feed(self, channel_ids, route):
+        """The channels' newest uploads, newest first, as the service has read them (see localfeed),
+        LOCAL_FEED_PAGE at a time, the next page at `route`. A short list's channels never read are read now; while
+        channels are left to read, it says how many have been."""
         channels = localfeed.read_unread(channel_ids)
         videos = localfeed.newest(channel_ids, channels)
         offset = self._feed_offset()
@@ -2426,7 +2438,7 @@ class Plugin(pages.Pages):
         items = [feed_item(video) for video in shown]
         rendered = self._render_items(items)
         if offset + LOCAL_FEED_PAGE < len(videos):
-            self._add_next_url(url_for('local/feed', offset=offset + LOCAL_FEED_PAGE, n=self._page_number() + 1))
+            self._add_next_url(url_for(route, offset=offset + LOCAL_FEED_PAGE, n=self._page_number() + 1))
         read = sum(1 for channel_id in channel_ids if channel_id in channels)
         if read < len(channel_ids):
             self._notify(kodi.formatted(30386, read, len(channel_ids)))

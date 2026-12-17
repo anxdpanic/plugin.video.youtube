@@ -3,7 +3,7 @@
 """Fetching YouTube's pages and the main menu, shared by the plugin's listings and the TV interface."""
 import json
 
-from . import auth, icons, kodi, parser
+from . import allsubs, auth, icons, kodi, parser
 from .innertube import InnerTube, InnerTubeError
 
 PAGE_TTL = 600
@@ -116,6 +116,21 @@ def local_subscriptions_entry():
             'channel': False}
 
 
+def all_subscriptions_entry():
+    """The main menu's All subscriptions (see allsubs), after Local subscriptions."""
+    return {'id': icons.ALL_SUBSCRIPTIONS, 'title': kodi.string(30413), 'thumb': '',
+            'target': {'type': 'all_subscriptions'}, 'channel': False}
+
+
+def add_on_entries():
+    """The main menu's entries of the add-on's own, after YouTube's: Local subscriptions, All subscriptions while
+    its setting is on, and Favourites."""
+    own = [local_subscriptions_entry()]
+    if allsubs.enabled():
+        own.append(all_subscriptions_entry())
+    return own + [favourites_entry()]
+
+
 def favourites_entry():
     """The main menu's Favourites, after Local subscriptions."""
     return {'id': icons.FAVOURITES, 'title': kodi.string(30378), 'thumb': '', 'target': {'type': 'favourites'},
@@ -204,7 +219,7 @@ class Pages:
         """Sidebar entries after the user's customisation (order, hidden, pinned channels)."""
         state = self._state().get('menu', {})
         guide = self.guide()
-        entries = [e for e in guide if not e['channel']] + [local_subscriptions_entry(), favourites_entry()]
+        entries = [e for e in guide if not e['channel']] + add_on_entries()
         channels = [e for e in guide if e['channel']]
         for pin in state.get('pinned', []):
             if not any(e['id'] == pin['id'] for e in entries):

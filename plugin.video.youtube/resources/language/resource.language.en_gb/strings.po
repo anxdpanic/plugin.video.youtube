@@ -1398,6 +1398,18 @@ msgctxt "#30410"
 msgid "Start a video sent from a remote app such as Kore or Yatse where it was stopped the last time it was sent. Kodi keeps that resume point, but only offers it for videos picked in its lists. A video watched from the add-on's lists keeps a resume point of its own."
 msgstr ""
 
+msgctxt "#30411"
+msgid "Show All subscriptions"
+msgstr ""
+
+msgctxt "#30412"
+msgid "Add All subscriptions to the main menu: the newest uploads of the account's subscriptions and the local subscriptions together, newest first. Each channel's uploads are read in the background, so a long list of channels takes a while to fill in."
+msgstr ""
+
+msgctxt "#30413"
+msgid "All subscriptions"
+msgstr ""
+
 msgctxt "#30414"
 msgid "Shuffle"
 msgstr ""
