@@ -63,6 +63,9 @@ HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 # The menu_hidden setting: the add-on's video menu entries a viewer can leave out, in settings order. Kodi's own
 # entries (Queue item, Play next, Information, Mark as watched) aren't the add-on's to leave out.
 MENU_SETTING = 'menu_hidden'
+# Settings that put Shuffle and Play random in playlists' menus, beside Play all (see playlist_play_entries).
+MENU_SHUFFLE = 'menu_shuffle'
+MENU_PLAY_RANDOM = 'menu_play_random'
 MENU_ENTRIES = ('quality', 'play_mode', 'from_start', 'channel', 'related', 'comments', 'chapters', 'rate',
                 'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription', 'favourite')
 # External players' settings: offer one video stream, audio stream or caption track, as players that read every
@@ -188,12 +191,26 @@ def _tile_extras(item, said):
 
 
 def _order_videos(videos, order, start):
-    """Put a playlist's videos in place in the order asked for ('reverse' or 'shuffle'). A chosen first
-    video keeps the playlist's order, so shuffle is ignored then."""
+    """Put a playlist's videos in place in the order asked for: 'reverse', 'shuffle', or 'random' (one of them,
+    picked at random, alone). A chosen first video keeps the playlist's order, so shuffle and random are ignored
+    then."""
     if order == 'reverse':
         videos.reverse()
     elif order == 'shuffle' and not start:
         random.shuffle(videos)
+    elif order == 'random' and not start and videos:
+        videos[:] = [random.choice(videos)]
+
+
+def playlist_play_entries(playlist_id):
+    """A playlist's menu entries that play it: Play all, then Shuffle and Play random (one of its videos, picked
+    at random) unless their settings leave them out."""
+    entries = [(kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id))]
+    for setting, label, order in ((MENU_SHUFFLE, 30414, 'shuffle'), (MENU_PLAY_RANDOM, 30415, 'random')):
+        if kodi.setting_bool(setting):
+            entries.append((kodi.string(label), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id,
+                                                                          order=order)))
+    return entries
 
 
 def _details_plot(info):
@@ -300,10 +317,10 @@ def _related_batch(page):
 
 def _folder_menu(item, subscribed=None, local=None, own_channel=None, favourite_keys=None):
     """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids, and
-    adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all for
-    playlists, and Remove from library for a playlist saved from another channel than `own_channel`, the
-    account's (see own_channel); then, with `favourite_keys` (favourites.kept_keys()), adding a channel or
-    playlist to the favourites or removing it."""
+    adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all (and
+    Shuffle and Play random, see playlist_play_entries) for playlists, and Remove from library for a playlist
+    saved from another channel than `own_channel`, the account's (see own_channel); then, with `favourite_keys`
+    (favourites.kept_keys()), adding a channel or playlist to the favourites or removing it."""
     menu = _folder_menu_entries(item, subscribed, local, own_channel)
     entry = favourite_of(item) if favourite_keys is not None else None
     if entry:
@@ -325,8 +342,8 @@ def _folder_menu_entries(item, subscribed=None, local=None, own_channel=None):
         if local is not None and browse_id.startswith('UC'):
             menu.append(local_subscription_entry(browse_id, item['title'], browse_id in local))
     if item['kind'] == 'playlist':
-        playlist_id = _playlist_id_of(item)
-        menu.append((kodi.string(30126), 'RunPlugin(%s)' % url_for('play_playlist', list=playlist_id)))
+        playlist_id = playlist_id_of(item)
+        menu.extend(playlist_play_entries(playlist_id))
         if is_saved_playlist(item, own_channel):
             menu.append((kodi.string(30334), 'RunPlugin(%s)' % url_for('playlist/unsave', list=playlist_id)))
     return menu
@@ -336,7 +353,7 @@ def own_channel(items):
     """The signed-in account's channel, as a listing of the account's playlists gives it: Watch later and Liked
     videos belong to it. None when the listing has neither (it isn't the account's playlists)."""
     return next((channel_of(item) for item in items if item['kind'] == 'playlist'
-                 and _playlist_id_of(item) in ('WL', 'LL')), None)
+                 and playlist_id_of(item) in ('WL', 'LL')), None)
 
 
 def uploads_playlist(channel_id):
@@ -361,7 +378,7 @@ def split_own_playlists(items, own):
     return owned, [item for item in playlists if item not in owned]
 
 
-def _playlist_id_of(item):
+def playlist_id_of(item):
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     return browse_id[2:] if browse_id.startswith('VL') else (target.get('playlist_id') or item.get('id'))
@@ -855,7 +872,7 @@ def favourite_of(item, channel_id=None):
     elif item['kind'] == 'channel' or browse_id.startswith('UC'):
         entry = {'kind': 'channel', 'id': browse_id if browse_id.startswith('UC') else item.get('id')}
     elif item['kind'] == 'playlist':
-        entry = {'kind': 'playlist', 'id': _playlist_id_of(item), 'channel': item['channel'],
+        entry = {'kind': 'playlist', 'id': playlist_id_of(item), 'channel': item['channel'],
                  'channel_id': item.get('channel_id')}
     else:
         return None

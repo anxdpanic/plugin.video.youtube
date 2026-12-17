@@ -839,6 +839,32 @@ def test_playlist_order_and_start_video(monkeypatch):
     assert sorted(shuffled) == ['a', 'b', 'c'] and position == 0
 
 
+def test_play_random_plays_one_of_the_playlists_videos_alone(monkeypatch):
+    playlist_items(monkeypatch, ['a', 'b', 'c'])
+    picked, position = queued('?list=PLx&order=random')
+    assert len(picked) == 1 and picked[0] in ('a', 'b', 'c') and position == 0
+    # A chosen first video keeps the playlist's order.
+    assert queued('?list=PLx&order=random&v=b') == (['a', 'b', 'c'], 1)
+
+
+@pytest.mark.parametrize('shuffle, random_one, expected', [
+    (False, False, ['str30126']),
+    (True, False, ['str30126', 'str30414']),
+    (False, True, ['str30126', 'str30415']),
+    (True, True, ['str30126', 'str30414', 'str30415']),
+])
+def test_playlists_menus_offer_shuffle_and_play_random_as_their_settings_say(monkeypatch, shuffle, random_one,
+                                                                            expected):
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_SHUFFLE, shuffle)
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_PLAY_RANDOM, random_one)
+    menu = router._folder_menu({'kind': 'playlist', 'title': 'P', 'thumb': '', 'channel_id': '',
+                                'target': {'type': 'browse', 'browse_id': 'VLPLx'}})
+    assert [label for label, _ in menu] == expected
+    orders = {'str30414': 'shuffle', 'str30415': 'random'}
+    for label, action in menu[1:]:
+        assert action == 'RunPlugin(%s)' % router.url_for('play_playlist', list='PLx', order=orders[label])
+
+
 def test_header_info_play_button_plays_the_whole_playlist(monkeypatch):
     """The info dialog's Play on a playlist page's header failed with "One or more items failed to play"."""
     assert router.header_playlist('VLPLx') == 'PLx'

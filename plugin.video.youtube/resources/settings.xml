@@ -246,6 +246,16 @@
                         <multiselect>true</multiselect>
                     </control>
                 </setting>
+                <setting id="menu_shuffle" type="boolean" label="30416" help="30417">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="menu_play_random" type="boolean" label="30418" help="30419">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="playlists_page" type="integer" label="30336" help="30337">
                     <level>0</level>
                     <default>0</default>
