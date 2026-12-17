@@ -1961,9 +1961,16 @@ def your_videos_pages(monkeypatch, uploads, named=True, playlist=()):
     monkeypatch.setattr(parser, 'parse_page', lambda desc: by_id[desc['id']])
 
 
-def test_your_videos_lists_the_accounts_channel_uploads_when_my_videos_is_empty(monkeypatch):
+def test_your_videos_lists_the_accounts_uploads_playlist_when_my_videos_is_empty(monkeypatch):
     """#1666: YouTube's TV client answers My videos with "Videos you upload to YouTube will appear here" even for
-    an account with uploads; the account's own channel lists them."""
+    an account with uploads; the own channel's Uploads playlist lists all of them, Shorts too (#1732), rather than
+    its page's Videos row, which has only long videos."""
+    your_videos_pages(monkeypatch, ['longxxxxxxx'], playlist=['shortxxxxxx', 'longxxxxxxx'])
+    run('browse', '?id=FEmy_videos').dispatch()
+    assert [u.split('v=')[1] for u, _, _ in xbmcplugin.ITEMS if '/play/' in u] == ['shortxxxxxx', 'longxxxxxxx']
+
+
+def test_your_videos_lists_the_channels_videos_row_when_its_uploads_playlist_is_empty(monkeypatch):
     your_videos_pages(monkeypatch, ['upload1xxxx', 'upload2xxxx'])
     run('browse', '?id=FEmy_videos').dispatch()
     listed = [url for url, _, _ in xbmcplugin.ITEMS]
