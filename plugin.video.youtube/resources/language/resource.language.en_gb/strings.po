@@ -1433,3 +1433,47 @@ msgstr ""
 msgctxt "#30419"
 msgid "Add Play random beside Play all in a playlist's context menu: it plays one of the playlist's videos, picked at random."
 msgstr ""
+
+msgctxt "#30420"
+msgid "Local feeds…"
+msgstr ""
+
+msgctxt "#30421"
+msgid "New feed…"
+msgstr ""
+
+msgctxt "#30422"
+msgid "Local feeds for %s"
+msgstr ""
+
+msgctxt "#30423"
+msgid "Feed name"
+msgstr ""
+
+msgctxt "#30424"
+msgid "Make a feed of your own, such as Music: name it, then add channels to it with Local feeds… in their menus. It lists their newest uploads together."
+msgstr ""
+
+msgctxt "#30425"
+msgid "Delete the feed %s? Its channels stay subscribed wherever they are."
+msgstr ""
+
+msgctxt "#30426"
+msgid "Local feeds updated"
+msgstr ""
+
+msgctxt "#30427"
+msgid "No channels in this feed yet. Add some with Local feeds… in their menus."
+msgstr ""
+
+msgctxt "#30428"
+msgid "Rename feed"
+msgstr ""
+
+msgctxt "#30429"
+msgid "Delete feed"
+msgstr ""
+
+msgctxt "#30430"
+msgid "Local feeds"
+msgstr ""

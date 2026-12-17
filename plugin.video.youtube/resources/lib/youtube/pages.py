@@ -3,7 +3,7 @@
 """Fetching YouTube's pages and the main menu, shared by the plugin's listings and the TV interface."""
 import json
 
-from . import allsubs, auth, icons, kodi, parser
+from . import allsubs, auth, icons, kodi, localfeeds, parser
 from .innertube import InnerTube, InnerTubeError
 
 PAGE_TTL = 600
@@ -108,6 +108,19 @@ def pinned_title(pin):
     the add-on's language; Subscriptions' channels pinned before that kept only the text, and are known by id."""
     label = pin.get('label') or (30134 if pin['id'] == icons.SUBSCRIBED_CHANNELS else None)
     return kodi.string(label) or pin['title'] if label else pin['title']
+
+
+def pinned_entry(pin):
+    """A pinned entry of the main menu: a page, or a local feed (named as it is now; None once it's deleted)."""
+    if pin.get('feed'):
+        feed = localfeeds.get(pin['feed'])
+        return feed and {'id': pin['id'], 'title': feed['name'], 'thumb': icons.media('new_uploads.png'),
+                         'channel': False, 'pinned': True, 'target': {'type': 'local_feed', 'feed': pin['feed']}}
+    target = {'type': 'browse', 'browse_id': pin.get('browse_id') or pin['id'], 'params': pin.get('params')}
+    if pin.get('tabs'):
+        target['tabs'] = 1  # opens the page's tabs (Subscriptions' channels)
+    return {'id': pin['id'], 'title': pinned_title(pin), 'thumb': pin.get('thumb', ''), 'target': target,
+            'channel': False, 'pinned': True}
 
 
 def local_subscriptions_entry():
@@ -222,12 +235,9 @@ class Pages:
         entries = [e for e in guide if not e['channel']] + add_on_entries()
         channels = [e for e in guide if e['channel']]
         for pin in state.get('pinned', []):
-            if not any(e['id'] == pin['id'] for e in entries):
-                target = {'type': 'browse', 'browse_id': pin.get('browse_id') or pin['id'], 'params': pin.get('params')}
-                if pin.get('tabs'):
-                    target['tabs'] = 1  # opens the page's tabs (Subscriptions' channels)
-                entries.append({'id': pin['id'], 'title': pinned_title(pin), 'thumb': pin.get('thumb', ''),
-                                'target': target, 'channel': False, 'pinned': True})
+            entry = pinned_entry(pin)
+            if entry and not any(e['id'] == pin['id'] for e in entries):
+                entries.append(entry)
         order = state.get('order', [])
         if order:
             rank = {entry_id: index for index, entry_id in enumerate(order)}
