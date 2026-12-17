@@ -18,6 +18,7 @@ import xbmcaddon
 import xbmcgui
 
 from . import (
+    allsubs,
     art,
     autoplay,
     broker,
@@ -27,9 +28,9 @@ from . import (
     kodi,
     livedash,
     localfeed,
-    localsubs,
     migrate,
     overlay,
+    pages,
     playback,
     proxy,
     rating,
@@ -375,7 +376,8 @@ def run():
     _cleanup()
     tracker = history.Tracker(stopped=rating.after_playback, watched=watchlater.after_watching, ended=_video_ended)
     backfill = art.Backfill()
-    local_feed = localfeed.Refresher(lambda: [channel['id'] for channel in localsubs.channels()])
+    feeds = pages.Pages()
+    local_feed = localfeed.Refresher(lambda: allsubs.followed(feeds))
     start_at = playback.StartAt()  # noqa: F841 (Kodi calls it while it exists)
     fullscreen = playback.Fullscreen()  # noqa: F841 (Kodi calls it while it exists)
     subtitles_on = playback.SubtitlesOn()  # noqa: F841 (Kodi calls it while it exists)

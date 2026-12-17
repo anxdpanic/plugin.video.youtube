@@ -12,6 +12,7 @@ import xbmc
 import xbmcgui
 
 from .. import (
+    allsubs,
     art,
     auth,
     comments,
@@ -328,6 +329,8 @@ class TVWindow(xbmcgui.WindowXML):
             self._settings_changed()
         elif kind == 'local':
             self._push(model.LocalScreen(entry['title'], self._local_rows), replace=True, entry=entry['id'])
+        elif kind == 'all_subscriptions':
+            self._push(model.LocalScreen(entry['title'], self._all_feed_rows), replace=True, entry=entry['id'])
         elif kind == 'favourites':
             self._push(model.LocalScreen(entry['title'], self._favourite_rows), replace=True, entry=entry['id'])
         elif kind == 'browse':
@@ -651,9 +654,16 @@ class TVWindow(xbmcgui.WindowXML):
             self._push(model.LocalScreen(kodi.string(30204), self._local_feed_rows))
 
     def _local_feed_rows(self):
-        """New uploads: the local subscriptions' newest uploads (see localfeed), newest first, GRID_COLUMNS to a row;
-        a message when there are none."""
-        channel_ids = [channel['id'] for channel in localsubs.channels()]
+        """New uploads: the local subscriptions' newest uploads (see _feed_rows)."""
+        return self._feed_rows(allsubs.local_ids())
+
+    def _all_feed_rows(self):
+        """All subscriptions: the account's and the local subscriptions' newest uploads (see allsubs, _feed_rows)."""
+        return self._feed_rows(allsubs.channel_ids(self.pages))
+
+    def _feed_rows(self, channel_ids):
+        """The channels' newest uploads (see localfeed), newest first, GRID_COLUMNS to a row; a message when there
+        are none."""
         shown = localfeed.newest(channel_ids, localfeed.read_unread(channel_ids))[:LOCAL_FEED_TILES]
         router.remember_feed(self.descriptions, shown)
         tiles = [router.feed_item(video) for video in shown]

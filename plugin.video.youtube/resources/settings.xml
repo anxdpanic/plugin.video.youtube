@@ -137,6 +137,11 @@
                     <default>false</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="all_subscriptions" type="boolean" label="30411" help="30412">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="shelves_as_folders" type="boolean" label="30019">
                     <level>0</level>
                     <default>true</default>
