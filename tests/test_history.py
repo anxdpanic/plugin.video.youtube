@@ -73,6 +73,31 @@ def test_tracker_only_reports_the_video_the_plugin_resolved(monkeypatch):
     assert looked_up == ['abcdefghijk'] and started == [12.0] and tracker.session is not None
 
 
+def test_a_seek_before_the_report_begins_is_where_it_starts(monkeypatch):
+    """The service seeks a video to its start time or resume point while the stats addresses are asked for: the
+    part skipped went to the account's history as watched."""
+    started, begun = [], []
+    monkeypatch.setattr(history.Session, 'start', lambda self, position: started.append(position))
+    monkeypatch.setattr(history, '_send', lambda url, ua: None)
+    monkeypatch.setattr(history.threading, 'Thread', lambda target, args, name: type(
+        'T', (), {'daemon': False, 'start': lambda self: begun.append(lambda: target(*args))})())
+    path = 'http://127.0.0.1:1/mpd/abcdefghijk.mpd'
+    tracker = history.Tracker(stats=lambda video_id: history.tracking_info(resp(), 'UA'))
+    monkeypatch.setattr(xbmc.Player, 'PLAYING', path)
+    monkeypatch.setattr(xbmc.Player, 'TIME', 0.0)
+
+    history.publish('abcdefghijk', path)
+    tracker.onAVStarted()
+    tracker.onPlayBackSeek(4154200, 4154200)
+    begun.pop()()  # the stats addresses arrive
+    assert started == [4154.2]
+
+    history.publish('abcdefghijk', path)  # played again, without a seek this time
+    tracker.onAVStarted()
+    begun.pop()()
+    assert started == [4154.2, 0.0]
+
+
 def _follow(monkeypatch, path):
     """A tracker following the plugin's video at `path`, with the stops it reports."""
     monkeypatch.setattr(history.Tracker, '_begin', lambda self, claimed, position: None)

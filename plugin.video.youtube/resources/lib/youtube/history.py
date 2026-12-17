@@ -160,6 +160,7 @@ class Tracker(xbmc.Player):
         self.session = None
         self.paused = False
         self.playing = None  # the claimed playback, so a late answer for an old one is dropped
+        self.sought = None  # where a seek led while the claimed playback's report was being set up
         self.stats = stats or _account_stats
         self.stopped = stopped  # stopped(video_id) once a claimed video stops (see rating.after_playback)
         # watched(video_id, watch_later) once a claimed video published with watch_later stops watched,
@@ -208,6 +209,7 @@ class Tracker(xbmc.Player):
         self._end_claimed()
         self.paused = False
         self.playing = claimed
+        self.sought = None
         self.progress = Progress(self._total_time(), self._time())
         if claimed and claimed.get('report', True):
             thread = threading.Thread(target=self._begin, args=(claimed, self._time() or 0.0),
@@ -225,12 +227,16 @@ class Tracker(xbmc.Player):
             return
         kodi.log('reporting %s to history' % claimed['video_id'])
         session = Session(info)
-        session.start(position)
+        # A seek meanwhile (to the start time or the resume point, see playback.StartAt) is where it starts:
+        # what the seek skipped wasn't watched.
+        session.start(position if self.sought is None else self.sought)
         self.session = session
 
     def onPlayBackSeek(self, time_ms, offset_ms):  # noqa: N802
         if self.session:
             self.session.seeked(time_ms / 1000.0)
+        elif self.playing:
+            self.sought = time_ms / 1000.0
 
     def onPlayBackPaused(self):  # noqa: N802
         self.paused = True
