@@ -1397,3 +1397,27 @@ msgstr ""
 msgctxt "#30410"
 msgid "Start a video sent from a remote app such as Kore or Yatse where it was stopped the last time it was sent. Kodi keeps that resume point, but only offers it for videos picked in its lists. A video watched from the add-on's lists keeps a resume point of its own."
 msgstr ""
+
+msgctxt "#30414"
+msgid "Shuffle"
+msgstr ""
+
+msgctxt "#30415"
+msgid "Play random"
+msgstr ""
+
+msgctxt "#30416"
+msgid "Show Shuffle in playlists' menus"
+msgstr ""
+
+msgctxt "#30417"
+msgid "Add Shuffle beside Play all in a playlist's context menu: it plays all of the playlist's videos in random order."
+msgstr ""
+
+msgctxt "#30418"
+msgid "Show Play random in playlists' menus"
+msgstr ""
+
+msgctxt "#30419"
+msgid "Add Play random beside Play all in a playlist's context menu: it plays one of the playlist's videos, picked at random."
+msgstr ""

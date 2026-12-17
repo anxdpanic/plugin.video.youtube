@@ -846,6 +846,8 @@ class TVWindow(xbmcgui.WindowXML):
             if auth.active_account()[0] and entry and entry['playlist_id'] != WATCH_LATER:
                 choices.append((router.remove_from_playlist_entry(entry)[0],
                                 lambda: self._remove_from_playlist(entry)))
+        if item['kind'] == 'playlist':
+            choices.extend(self._playlist_play_choices(item))
         if item['kind'] == 'video' and not channel_id:  # the tile names no channel id: looked up once chosen
             choices.append((kodi.string(30103), lambda: self._go_to_channel_of(item)))
         elif channel_id and channel_id != self._screen_id():
@@ -863,6 +865,14 @@ class TVWindow(xbmcgui.WindowXML):
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
         if choice >= 0:
             self._guarded(choices[choice][1])
+
+    @staticmethod
+    def _playlist_play_choices(item):
+        """A playlist tile's Play all, Shuffle and Play random (see router.playlist_play_entries); choosing the tile
+        opens its page, as the plugin's listings do."""
+        playlist_id = router.playlist_id_of(item)
+        entries = router.playlist_play_entries(playlist_id) if playlist_id else []
+        return [(label, lambda action=action: xbmc.executebuiltin(action)) for label, action in entries]
 
     def _menu_channel(self, item):
         """The channel a tile's menu is about: the one it is or names, else, for a video, the one its watch page

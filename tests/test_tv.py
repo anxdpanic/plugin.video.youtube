@@ -462,6 +462,28 @@ def test_window_plays_a_live_stream_from_the_start_when_asked(monkeypatch):
                         'PlayMedia(%s,noresume)' % router.url_for('play', v='aaaaaaaaaaa', from_start=1)]
 
 
+def test_a_playlist_tiles_menu_plays_it_all_shuffled_or_one_at_random(monkeypatch):
+    import xbmc
+    import xbmcaddon
+
+    from resources.lib.youtube import router
+    from resources.lib.youtube.tv import window
+
+    builtins = []
+    monkeypatch.setattr(xbmc, 'executebuiltin', lambda command, wait=False: builtins.append(command))
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_SHUFFLE, True)
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_PLAY_RANDOM, True)
+    tile = {'kind': 'playlist', 'title': 'P', 'thumb': '', 'channel_id': '', 'id': 'PLx',
+            'target': {'type': 'browse', 'browse_id': 'VLPLx'}}
+    choices = window.TVWindow._playlist_play_choices(tile)
+    assert [label for label, _ in choices] == ['str30126', 'str30414', 'str30415']
+    for _, run in choices:
+        run()
+    assert builtins == ['RunPlugin(%s)' % router.url_for('play_playlist', list='PLx'),
+                        'RunPlugin(%s)' % router.url_for('play_playlist', list='PLx', order='shuffle'),
+                        'RunPlugin(%s)' % router.url_for('play_playlist', list='PLx', order='random')]
+
+
 def test_window_lists_favourites_by_kind_and_keeps_and_removes_them(monkeypatch):
     from resources.lib.youtube import favourites, router
     from resources.lib.youtube.tv import window
