@@ -1060,7 +1060,13 @@ class Plugin(pages.Pages):
         self.handle = int(argv[1]) if len(argv) > 1 and argv[1].lstrip('-').isdigit() else -1
         query = argv[2][1:] if len(argv) > 2 and argv[2].startswith('?') else (argv[2] if len(argv) > 2 else '')
         self.params = dict(urllib.parse.parse_qsl(query))
+        # What Kodi was asked to play or list, and whether to resume it (it then starts there itself).
+        self.url = argv[0] + (argv[2] if len(argv) > 2 else '')
+        self.kodi_resumes = len(argv) > 3 and argv[3] == 'resume:true'
+        asked = (self.route, self.params)
         self.route, self.params = compat.translate(self.route, self.params, ROUTES)
+        # A path the add-on doesn't make itself: a remote's (Kore, Yatse), a favourite's, a .strm file's.
+        self.handed_over = (self.route, self.params) != asked
         super().__init__(InnerTube())
         self.banners = art.Banners()
         self.fanart = ''  # a channel page's banner, for everything listed on it
@@ -1876,6 +1882,12 @@ class Plugin(pages.Pages):
         if self.params.get('t'):  # start part way in (a chapter, or a start time in the path)
             li.setProperty('StartOffset', self.params['t'])
             playback.request(video_id, self.params['t'])
+        elif not live and self._resume_handed_over():
+            playback.request_resume(self.url)
+        elif live or self.handed_over:
+            # Not resumed, whatever asked for it: the handed over playlist this live video starts, or an
+            # earlier play of this path that never started.
+            playback.forget()
         incognito = self._incognito()  # leaves the account's watch history and Watch later as they are
         report = kodi.setting_bool('report_history') and not incognito
         watch_later = False if incognito else watchlater.how(bool(self.params.get('wl')))
@@ -2231,7 +2243,10 @@ class Plugin(pages.Pages):
         start = self.params.get('v')
         _order_videos(videos, self.params.get('order'), start)
         position = next((i for i, video in enumerate(videos) if video[0] == start), 0)
-        self._play_videos(videos, position, watch_later=playlist_id == WATCH_LATER, incognito=self._incognito())
+        # A video handed over with its playlist resumes like one handed over alone (see _resume_handed_over).
+        resume = videos[position][0] == start and self._resume_handed_over()
+        self._play_videos(videos, position, watch_later=playlist_id == WATCH_LATER, incognito=self._incognito(),
+                          resume=resume)
 
     def _incognito(self):
         """Whether this play asked to stay out of the account's watch history (incognito=true or 1, as browser
@@ -2255,10 +2270,12 @@ class Plugin(pages.Pages):
         self._play_videos((video_id, video_id, thumb) for video_id, thumb in videos)
 
     @staticmethod
-    def _play_videos(videos, position=0, watch_later=False, incognito=False):
+    def _play_videos(videos, position=0, watch_later=False, incognito=False, resume=False):
         """Play (video_id, title, thumb) entries as Kodi's video playlist, from the one at `position`
         (watch_later: they are Watch later's, so watched ones can be taken off it; incognito: each plays as
-        incognito, see _incognito)."""
+        incognito, see _incognito; resume: that one from Kodi's resume point for it)."""
+        def path(video_id):
+            return url_for('play', v=video_id, wl=1 if watch_later else None, incognito=1 if incognito else None)
         videos = list(videos)
         playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
         playlist.clear()
@@ -2267,10 +2284,11 @@ class Plugin(pages.Pages):
             relay.set_art(li, {'thumb': thumb, 'icon': thumb})
             li.getVideoInfoTag().setTitle(title)
             li.setProperty('IsPlayable', 'true')
-            playlist.add(url_for('play', v=video_id, wl=1 if watch_later else None, incognito=1 if incognito else None),
-                         li)
+            playlist.add(path(video_id), li)
         if 0 <= position < len(videos):
             playback.request_fullscreen(videos[position][0])
+            if resume:
+                playback.request_resume(path(videos[position][0]))
         xbmc.Player().play(playlist, startpos=position)
 
     def _play_details(self, video_id, resp, from_tv=False):
@@ -2285,6 +2303,15 @@ class Plugin(pages.Pages):
         except (InnerTubeError, http.HTTPError) as exc:
             kodi.log('no title for %s: %s' % (video_id, exc))
             return info
+
+    def _resume_handed_over(self):
+        """Whether to resume what a path of earlier versions or a YouTube link (see compat) plays, as a remote
+        (Kore, Yatse) hands a video over with Player.Open. Kodi keeps a resume point for such a path too, but
+        only offers it for what the viewer picks in one of its lists, and otherwise starts at 0:00. Not when
+        Kodi resumes already, nor when the viewer picked that path in a list (another add-on's, a widget):
+        then Kodi offered to resume, and the viewer chose to play from the beginning."""
+        return (self.handed_over and not self.kodi_resumes and kodi.setting_bool('resume_handed_over')
+                and xbmc.getInfoLabel('ListItem.FileNameAndPath') != self.url)
 
     def _apply_details(self, li, info):
         # Keep the description, so the video's plot in listings has it from now on.
