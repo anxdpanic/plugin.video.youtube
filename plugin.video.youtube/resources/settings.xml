@@ -305,6 +305,23 @@
                     </dependencies>
                     <control type="list" format="integer"/>
                 </setting>
+                <setting id="stream_selection" type="integer" label="30431" help="30432">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="30433">0</option>
+                            <option label="30434">1</option>
+                            <option label="30435">2</option>
+                            <option label="30436">3</option>
+                            <option label="30437">4</option>
+                        </options>
+                    </constraints>
+                    <dependencies>
+                        <dependency type="enable" setting="audio_only">false</dependency>
+                    </dependencies>
+                    <control type="list" format="integer"/>
+                </setting>
                 <setting id="codec" type="string" label="30022">
                     <level>0</level>
                     <default>any</default>

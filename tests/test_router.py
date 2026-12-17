@@ -1264,6 +1264,27 @@ def test_play_leaves_the_choice_of_a_videos_quality_to_isa(monkeypatch):
     assert ok and 'inputstream.adaptive.stream_selection_type' not in li.properties
 
 
+@pytest.mark.parametrize('setting, selection', [
+    (1, 'adaptive'), (2, 'manual-osd'), (3, 'fixed-res'), (4, 'ask-quality'),
+])
+def test_play_tells_isa_the_stream_selection_the_setting_names(monkeypatch, setting, selection):
+    """chillbo: ISA's Adaptive mode lists only each codec's best resolution in the player's video settings; Manual OSD
+    lists them all."""
+    from test_mpd import FORMATS
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.STREAM_SELECTION, setting)
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    ok, li = play(PlayerApi(resp), monkeypatch)
+    assert ok and li.properties['inputstream.adaptive.stream_selection_type'] == selection
+
+
+def test_live_streams_keep_fixed_resolution_whatever_the_setting(monkeypatch):
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.STREAM_SELECTION, 2)
+    resp = {'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'},
+            'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
+    ok, li = play(PlayerApi(resp), monkeypatch)
+    assert ok and li.properties['inputstream.adaptive.stream_selection_type'] == 'fixed-res'
+
+
 def test_play_live_from_the_start_when_asked(monkeypatch):
     resp = {'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'},
             'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
