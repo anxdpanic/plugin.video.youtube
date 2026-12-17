@@ -8,7 +8,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
-from resources.lib.youtube import pages, parser, router
+from resources.lib.youtube import pages, parser, playback, router
 
 
 def run(path, query=''):
@@ -898,6 +898,113 @@ def test_play_serves_a_dash_manifest(monkeypatch):
     assert 'inputstream.adaptive.play_timeshift_buffer' not in li.properties
 
 
+KORE = 'plugin://plugin.video.youtube/play/?video_id=abcdefghijk'  # a path of earlier versions, as Kore sends
+
+
+def handed_over_play(monkeypatch, query='?video_id=abcdefghijk', resume='resume:false', focused='', live=False,
+                     pending=''):
+    """Play as a remote's Player.Open does (Kore sends a path of earlier versions); returns the resolved item and
+    what the service was asked to start it at. `focused`: the path of the item Kodi's lists have the focus on;
+    `pending`: what the service was asked before and didn't get to."""
+    from test_mpd import FORMATS
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    if live:
+        resp = {'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'},
+                'videoDetails': {'videoId': 'abcdefghijk', 'isLive': True}}
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '50152')
+    monkeypatch.setitem(xbmcgui._PROPERTIES, playback.PROPERTY, pending)  # and put back once the test is over
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'ListItem.FileNameAndPath', focused)
+    plugin = router.Plugin(['plugin://plugin.video.youtube/play/', '1', query, resume])
+    plugin.api = PlayerApi(resp)
+    plugin.play()
+    [(ok, li)] = xbmcplugin.RESOLVED
+    wanted = xbmcgui.Window(10000).getProperty(playback.PROPERTY)
+    return ok, li, json.loads(wanted) if wanted else None
+
+
+def test_handed_over_video_resumes(monkeypatch):
+    """Kodi keeps a resume point for the path Kore sent, but plays it from the start: the service resumes it."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', True)
+    ok, li, wanted = handed_over_play(monkeypatch)
+    assert ok and wanted['resume'] == KORE and 'StartOffset' not in li.properties
+    assert 0 < wanted['until'] - playback.time.time() <= playback.RESUME_WAIT
+
+
+@pytest.mark.parametrize('setting, kwargs', [
+    (True, {'resume': 'resume:true'}),  # Kodi resumes it already
+    (True, {'focused': KORE}),  # picked in a list, where Kodi offers to resume: played from the beginning by choice
+    (True, {'live': True}),
+    (False, {}),
+])
+def test_handed_over_video_starts_where_kodi_starts_it(monkeypatch, setting, kwargs):
+    """Also when a play of that path which never started left its request behind."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', setting)
+    for pending in ('', json.dumps({'resume': KORE, 'until': playback.time.time() + playback.RESUME_WAIT})):
+        xbmcplugin.reset()
+        ok, _li, wanted = handed_over_play(monkeypatch, pending=pending, **kwargs)
+        assert ok and wanted is None
+
+
+def test_own_path_is_not_resumed_but_for_the_playlist_handed_over_with_it(monkeypatch):
+    """The add-on's own path, from its lists: Kodi offers to resume it itself. Starting a playlist handed over
+    with this video, it plays from that path too: what the playlist asked for it stays, unless it is live."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', True)
+    own = router.url_for('play', v='abcdefghijk')
+    ok, _li, wanted = handed_over_play(monkeypatch, query='?v=abcdefghijk')
+    assert ok and wanted is None
+    pending = json.dumps({'resume': own, 'until': playback.time.time() + playback.RESUME_WAIT})
+    xbmcplugin.reset()
+    _ok, _li, wanted = handed_over_play(monkeypatch, query='?v=abcdefghijk', pending=pending)
+    assert wanted == json.loads(pending)
+    xbmcplugin.reset()
+    _ok, _li, wanted = handed_over_play(monkeypatch, query='?v=abcdefghijk', pending=pending, live=True)
+    assert wanted is None
+
+
+def test_handed_over_start_time_wins_over_resuming(monkeypatch):
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', True)
+    _ok, li, wanted = handed_over_play(monkeypatch, query='?video_id=abcdefghijk&seek=60')
+    assert wanted == {'v': 'abcdefghijk', 't': 60.0} and li.properties['StartOffset'] == '60'
+
+
+def handed_over_playlist(monkeypatch, query, resume='resume:false'):
+    """Play a playlist of a, b and c as a remote's Player.Open does; returns the path the service was asked to
+    resume, if any."""
+    playlist_items(monkeypatch, ['a', 'b', 'c'])
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', True)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, playback.PROPERTY, '')
+    monkeypatch.setattr(xbmc.Player, 'PLAYED', [])
+    monkeypatch.setattr(xbmc.Player, 'START_POSITIONS', [])
+    router.Plugin(['plugin://plugin.video.youtube/play/', '1', query, resume]).dispatch()
+    wanted = xbmcgui.Window(10000).getProperty(playback.PROPERTY)
+    return json.loads(wanted)['resume'] if wanted else None
+
+
+def test_the_video_handed_over_with_its_playlist_resumes(monkeypatch):
+    """Kore sends a video's link with its playlist as both. The video plays from the playlist, by the add-on's own
+    path: the service resumes that one."""
+    wanted = handed_over_playlist(monkeypatch, '?video_id=b&playlist_id=PLx&order=default')
+    assert wanted == router.url_for('play', v='b')
+    assert xbmc.Player.START_POSITIONS == [1]
+
+
+@pytest.mark.parametrize('query, resume', [
+    ('?playlist_id=PLx&order=default', 'resume:false'),  # the playlist alone: from its first video's start
+    ('?video_id=z&playlist_id=PLx&order=default', 'resume:false'),  # not in it: likewise
+    ('?video_id=b&playlist_id=PLx&order=default', 'resume:true'),
+])
+def test_a_handed_over_playlist_starts_from_the_beginning(monkeypatch, query, resume):
+    assert handed_over_playlist(monkeypatch, query, resume) is None
+
+
+def test_the_add_ons_own_playlist_path_is_not_resumed(monkeypatch):
+    playlist_items(monkeypatch, ['a', 'b', 'c'])
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'resume_handed_over', True)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, playback.PROPERTY, '')
+    assert queued('?list=PLx&v=b') == (['a', 'b', 'c'], 1)
+    assert xbmcgui.Window(10000).getProperty(playback.PROPERTY) == ''
+
+
 class UntitledApi(PlayerApi):
     """The signed-in TV player's way: a response with no title, author or description."""
     def __init__(self, resp, next_resp=None, error=None):
@@ -1111,7 +1218,7 @@ def test_an_incognito_playlist_plays_each_video_incognito(monkeypatch):
     monkeypatch.setattr(router.Plugin, '_playlist_videos', lambda self, playlist_id: [video('aaaaaaaaaaa')])
     monkeypatch.setattr(router.Plugin, '_play_videos', staticmethod(lambda videos, position=0, **kw: kwargs.append(kw)))
     run('play_playlist', '?list=PLx&incognito=1').play_playlist()
-    assert kwargs == [{'watch_later': False, 'incognito': True}]
+    assert kwargs == [{'watch_later': False, 'incognito': True, 'resume': False}]
 
 
 def test_play_live_uses_hls_from_the_live_edge(monkeypatch):

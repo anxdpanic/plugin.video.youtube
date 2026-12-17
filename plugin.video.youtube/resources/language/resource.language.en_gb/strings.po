@@ -1389,3 +1389,11 @@ msgstr ""
 msgctxt "#30408"
 msgid "When a video ends, play the one YouTube suggests next (when signed in, the account's own pick), and so on. While a video plays from Kodi's playlist, the next one is queued there. Show related videos after playback applies when this is off."
 msgstr ""
+
+msgctxt "#30409"
+msgid "Resume videos sent from remote apps"
+msgstr ""
+
+msgctxt "#30410"
+msgid "Start a video sent from a remote app such as Kore or Yatse where it was stopped the last time it was sent. Kodi keeps that resume point, but only offers it for videos picked in its lists. A video watched from the add-on's lists keeps a resume point of its own."
+msgstr ""

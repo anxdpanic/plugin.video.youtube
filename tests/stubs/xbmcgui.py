@@ -21,6 +21,9 @@ class InfoTagVideo:
             return lambda: self.values.get(name[3:].lower(), '')
         raise AttributeError(name)
 
+    def getResumeTime(self):  # noqa: N802 (Kodi API name)
+        return float(self.values.get('resumepoint', (0.0, 0.0))[0])  # as set: setResumePoint(time, total)
+
 
 class ListItem:
     def __init__(self, label='', label2='', path='', offscreen=False):

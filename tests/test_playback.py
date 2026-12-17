@@ -40,6 +40,75 @@ def test_seeks_a_video_inputstream_sabr_plays(monkeypatch):
     assert started(sabr, 0.0) == []
 
 
+LEGACY = 'plugin://plugin.video.youtube/play/?video_id=abcdefghijk'  # the path Kore asks Kodi to play
+
+
+def resumed(monkeypatch, path=LEGACY, point=4154.2, time=0.5, playing='http://127.0.0.1:61152/mpd/abcdefghijk.mpd',
+            offset='0.000000', percent=''):
+    """Have Kodi report as started the item it was asked to play as `path`, with `point` as its resume point,
+    and `offset` and `percent` as the start it was asked for; returns the seeks the service made."""
+    item = xbmcgui.ListItem(path=path)
+    item.getVideoInfoTag().setResumePoint(point, 9805.5)
+    item.setProperty('StartOffset', offset)
+    item.setProperty('StartPercent', percent)
+    monkeypatch.setattr(xbmc.Player, 'ITEM', item)
+    return started(playing, time)
+
+
+def test_resumes_what_kodi_was_asked_to_play_from_its_resume_point_once(monkeypatch):
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch) == [4154.2]
+    assert xbmcgui.Window(10000).getProperty(playback.PROPERTY) == ''
+    assert resumed(monkeypatch) == []
+
+
+def test_nothing_to_resume(monkeypatch):
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch, point=0.0) == []
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch, time=4153.0) == []  # Kodi started there already
+    playback.request_resume(LEGACY)
+    playback.forget()
+    assert resumed(monkeypatch) == []
+
+
+def test_resumes_only_the_path_asked_for(monkeypatch):
+    """A .strm file holding the path has a resume point of its own, which Kodi offers when the file is picked:
+    Play from beginning is then the viewer's choice."""
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch, path='/videos/abcdefghijk.strm') == []
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch, path='plugin://plugin.video.youtube/play/?v=abcdefghijk') == []
+
+
+@pytest.mark.parametrize('start', [{'offset': '120.000000', 'time': 120.0}, {'percent': '50.000000'}])
+def test_the_start_kodi_was_asked_for_wins_over_resuming(monkeypatch, start):
+    """Player.Open's resume option as a time or a percentage: the item playing carries it."""
+    playback.request_resume(LEGACY)
+    assert resumed(monkeypatch, **start) == []
+
+
+def test_a_video_to_resume_that_never_started_is_forgotten(monkeypatch):
+    playback.request_resume(LEGACY)
+    later = playback.time.time() + playback.RESUME_WAIT + 1
+    monkeypatch.setattr(playback.time, 'time', lambda: later)
+    assert resumed(monkeypatch) == []
+    assert not xbmcgui.Window(10000).getProperty(playback.PROPERTY)
+
+
+def test_resumes_a_video_inputstream_sabr_plays(monkeypatch):
+    """Neither its googlevideo address nor a path of earlier versions names the video as v=."""
+    playback.request_resume(LEGACY)
+    sabr = 'https://rr2---sn-x.googlevideo.com/videoplayback?id=o-AHiIg312sZvE8Q&sabr=1'
+    assert resumed(monkeypatch, playing=sabr) == [4154.2]
+
+
+def test_no_resume_once_playback_ended(monkeypatch):
+    playback.request_resume(LEGACY)
+    monkeypatch.setattr(xbmc.Player, 'ITEM', None)  # Kodi plays nothing any more
+    assert started('', 0.0) == []
+
+
 def test_no_request_for_nothing_or_bad_values():
     for value in (None, '', 'x', 0):
         playback.request('abcdefghijk', value)

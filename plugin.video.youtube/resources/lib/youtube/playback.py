@@ -4,7 +4,8 @@
 
 Kodi ignores StartOffset on an item a plugin resolves when the item it was asked to play didn't carry one
 (a .strm file, a favourite, Player.Open), so the plugin leaves the start time here and the service seeks once
-the video is playing.
+the video is playing. Likewise for resuming what a remote hands over: Kodi keeps a resume point for it, but
+only resumes what the viewer picks in its lists.
 
 Also showing full screen what the viewer picked. Kodi only does so for a playlist's first video, and still counts a
 playlist started while an earlier one plays as past it, so that one would play behind the page it was picked on.
@@ -24,6 +25,7 @@ PROPERTY = 'youtube.start_at'
 MODE_PROPERTY = 'youtube.play_mode'
 FULLSCREEN_PROPERTY = 'youtube.fullscreen'
 FULLSCREEN_WAIT = 120  # seconds the picked video has to start (it may ask for a quality first)
+RESUME_WAIT = 120  # seconds a video to resume has to start, likewise
 TOLERANCE = 2.0  # seconds: already this close (StartOffset did work), so don't seek again
 SUBTITLES_SETTING = 'subs_auto'
 OWN_MANIFEST = re.compile(r'/mpd/[A-Za-z0-9_-]{11}\.mpd')  # what the add-on's videos play from
@@ -49,6 +51,28 @@ def request(video_id, seconds):
         xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'v': video_id, 't': seconds}))
 
 
+def request_resume(path):
+    """From the plugin: resume what Kodi was asked to play as `path` once it plays. Kodi keeps a resume point for
+    a path however it was played, but starts at 0:00 unless asked to resume."""
+    xbmcgui.Window(10000).setProperty(PROPERTY, json.dumps({'resume': path, 'until': time.time() + RESUME_WAIT}))
+
+
+def forget():
+    """From the plugin: what it plays starts where Kodi starts it, whatever was asked before."""
+    xbmcgui.Window(10000).clearProperty(PROPERTY)
+
+
+def _resume_point(player, path):
+    """Kodi's resume point for what plays, in seconds: Kodi gives it to the item it plays, from its database.
+    None when that item isn't `path` (a .strm file holding it has its own resume point, which Kodi offers
+    itself) or when Kodi was asked for a time or a percentage to start at (Player.Open's resume option)."""
+    item = player.getPlayingItem()
+    asked = float(item.getProperty('StartOffset') or 0) > 0 or bool(item.getProperty('StartPercent'))
+    if asked or item.getPath() != path:
+        return None
+    return item.getVideoInfoTag().getResumeTime() or None
+
+
 def request_fullscreen(video_id):
     """From where the viewer picks a video: show it full screen once it plays."""
     xbmcgui.Window(10000).setProperty(FULLSCREEN_PROPERTY,
@@ -72,7 +96,7 @@ def take_mode(video_id):
 
 
 class StartAt(xbmc.Player):
-    """Lives in the service; seeks a video the plugin asked to start part way in."""
+    """Lives in the service; seeks a video the plugin asked to start part way in, or to resume."""
 
     def onAVStarted(self):  # noqa: N802 (Kodi API)
         window = xbmcgui.Window(10000)
@@ -82,8 +106,12 @@ class StartAt(xbmc.Player):
         window.clearProperty(PROPERTY)
         wanted = json.loads(raw)
         try:
-            if _playing(self, wanted['v']) and abs(self.getTime() - wanted['t']) > TOLERANCE:
-                self.seekTime(wanted['t'])
+            if 'resume' in wanted:
+                start = _resume_point(self, wanted['resume']) if time.time() <= wanted['until'] else None
+            else:
+                start = wanted['t'] if _playing(self, wanted['v']) else None
+            if start and abs(self.getTime() - start) > TOLERANCE:
+                self.seekTime(start)
         except RuntimeError:  # playback already ended
             pass
 

@@ -78,6 +78,7 @@ class PlayList:
 
 class Player:
     PLAYING = ''  # file the stub reports as playing
+    ITEM = None  # the item it plays (an xbmcgui.ListItem): what Kodi was asked to play, see getPlayingItem
     AUDIO_ONLY = False  # playing sound without video, as an audio-only manifest does
     TIME = 0.0
     TOTAL = 0.0
@@ -97,6 +98,11 @@ class Player:
 
     def getPlayingFile(self):  # noqa: N802
         return Player.PLAYING
+
+    def getPlayingItem(self):  # noqa: N802
+        if Player.ITEM is None:
+            raise RuntimeError('Kodi is not playing any item')
+        return Player.ITEM
 
     def getTime(self):  # noqa: N802
         return Player.TIME
