@@ -544,6 +544,18 @@ def _relayed(address, video_id):
     return address
 
 
+# The stream_selection setting: ISA's own Stream selection setting (0), or one of its modes for the add-on's videos.
+STREAM_SELECTION = 'stream_selection'
+STREAM_SELECTION_TYPES = {1: 'adaptive', 2: 'manual-osd', 3: 'fixed-res', 4: 'ask-quality'}
+
+
+def stream_selection_type(setting):
+    """ISA's stream selection type for a video as the stream_selection setting says; None leaves it to ISA's own
+    setting. Manual OSD lists each of a codec's resolutions in the player's video settings, where Adaptive lists
+    only its best."""
+    return STREAM_SELECTION_TYPES.get(setting)
+
+
 def _cap_resolution(li):
     """Hand the Maximum quality setting to ISA, which keeps the manifest whole for its other modes."""
     cap = isa_resolution_cap(kodi.setting_int('max_quality'))
@@ -2077,10 +2089,11 @@ class Plugin(pages.Pages):
         li = _stream_item(path, mime, ua, from_start=live and bool(self.params.get('from_start')))
         if not self.params.get('choose'):
             _cap_resolution(li)
-            if live:
-                # ISA's adaptive start picks a live stream's quality by a guess at the bandwidth and, on Kodi 21,
-                # stays there: 480p30 of a 1080p60 stream. Fixed resolution plays the best within the cap.
-                li.setProperty(ISA + '.stream_selection_type', 'fixed-res')
+            # ISA's adaptive start picks a live stream's quality by a guess at the bandwidth and, on Kodi 21, stays
+            # there: 480p30 of a 1080p60 stream. Fixed resolution plays the best within the cap.
+            selection = 'fixed-res' if live else stream_selection_type(kodi.setting_int(STREAM_SELECTION))
+            if selection:
+                li.setProperty(ISA + '.stream_selection_type', selection)
         return li
 
     def _wants_sabr(self, live):

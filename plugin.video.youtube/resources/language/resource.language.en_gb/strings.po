@@ -1477,3 +1477,31 @@ msgstr ""
 msgctxt "#30430"
 msgid "Local feeds"
 msgstr ""
+
+msgctxt "#30431"
+msgid "Stream selection"
+msgstr ""
+
+msgctxt "#30432"
+msgid "How Inputstream Adaptive picks a video's quality. Choose in the player lists every resolution of each codec in the player's video settings, where Adaptive lists only each codec's best. Inputstream Adaptive's own uses its Stream selection setting. Live streams always play at a fixed resolution."
+msgstr ""
+
+msgctxt "#30433"
+msgid "Inputstream Adaptive's own"
+msgstr ""
+
+msgctxt "#30434"
+msgid "Adaptive"
+msgstr ""
+
+msgctxt "#30435"
+msgid "Choose in the player"
+msgstr ""
+
+msgctxt "#30436"
+msgid "Fixed resolution"
+msgstr ""
+
+msgctxt "#30437"
+msgid "Ask each time"
+msgstr ""
