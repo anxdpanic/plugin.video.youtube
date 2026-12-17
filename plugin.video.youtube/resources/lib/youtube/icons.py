@@ -13,6 +13,8 @@ SUBSCRIBED_CHANNELS = 'subscribed_channels'
 LOCAL_SUBSCRIPTIONS = 'local_subscriptions'
 # The main menu entry for the account's and the local subscriptions' uploads as one feed (see allsubs).
 ALL_SUBSCRIPTIONS = 'all_subscriptions'
+# A local feed pinned to the main menu: this and the feed's id (see localfeeds).
+LOCAL_FEED = 'local_feed:'
 # The main menu entry for the channels, playlists and videos kept in the add-on (see favourites).
 FAVOURITES = 'favourites'
 # The account's own uploads (YouTube's My videos page), listed at the top of Library.

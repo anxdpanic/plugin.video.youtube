@@ -4,7 +4,7 @@
 earlier versions' Subscriptions listed them with their bookmarks. Uploads come from each channel's feed (see
 localfeed), as Local subscriptions' New uploads does, so the two kinds sort together by when they were published.
 An entry of the main menu when the all_subscriptions setting is on."""
-from . import http, kodi, localsubs
+from . import http, kodi, localfeeds, localsubs
 from .innertube import InnerTubeError
 
 SETTING = 'all_subscriptions'
@@ -44,6 +44,6 @@ def channel_ids(pages):
 
 
 def followed(pages):
-    """The channels whose feeds the service keeps (see localfeed.Refresher): the local ones, and the account's too
-    while All subscriptions is on."""
-    return channel_ids(pages) if enabled() else local_ids()
+    """The channels whose feeds the service keeps (see localfeed.Refresher): the local ones, the account's too
+    while All subscriptions is on, and the local feeds' (see localfeeds)."""
+    return merge(channel_ids(pages) if enabled() else local_ids(), localfeeds.all_channel_ids())

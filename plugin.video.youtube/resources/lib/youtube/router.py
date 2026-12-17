@@ -31,6 +31,7 @@ from . import (
     livechat,
     livedash,
     localfeed,
+    localfeeds,
     localsubs,
     maintenance,
     mpd,
@@ -68,7 +69,7 @@ MENU_SETTING = 'menu_hidden'
 MENU_SHUFFLE = 'menu_shuffle'
 MENU_PLAY_RANDOM = 'menu_play_random'
 MENU_ENTRIES = ('quality', 'play_mode', 'from_start', 'channel', 'related', 'comments', 'chapters', 'rate',
-                'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription', 'favourite')
+                'watch_later', 'save_to_playlist', 'subscribe', 'local_subscription', 'local_feeds', 'favourite')
 # External players' settings: offer one video stream, audio stream or caption track, as players that read every
 # stream offered before they start (MPV) take 15-40 seconds over a whole manifest.
 SINGLE_VIDEO, SINGLE_AUDIO, SINGLE_SUBTITLE = 'single_video', 'single_audio', 'single_subtitle'
@@ -342,6 +343,7 @@ def _folder_menu_entries(item, subscribed=None, local=None, own_channel=None):
             menu.append(subscription_entry(browse_id, item['title'], browse_id in subscribed))
         if local is not None and browse_id.startswith('UC'):
             menu.append(local_subscription_entry(browse_id, item['title'], browse_id in local))
+            menu.append(local_feeds_entry(browse_id, item['title']))
     if item['kind'] == 'playlist':
         playlist_id = playlist_id_of(item)
         menu.extend(playlist_play_entries(playlist_id))
@@ -699,6 +701,7 @@ def _video_menu_entries(item, video_id, channel_id, signed_in=False, in_watch_la
     if channel_id and local is not None:
         menu.append(('local_subscription', local_subscription_entry(channel_id, item['channel'],
                                                                      channel_id in local)))
+        menu.append(('local_feeds', local_feeds_entry(channel_id, item['channel'])))
     return menu
 
 
@@ -912,6 +915,69 @@ def remove_local_subscription(channel_id, name):
     return True
 
 
+def local_feeds_entry(channel_id, name):
+    """'Local feeds...': which of the local feeds the channel is in (see choose_feeds)."""
+    return kodi.string(30420), 'RunPlugin(%s)' % url_for('local/feeds/channel', id=channel_id, name=name)
+
+
+def choose_feeds(channel_id, name):
+    """Ask which local feeds a channel goes in, those it's in ticked, with New feed... last to make one for it.
+    Returns whether anything changed."""
+    kept = localfeeds.feeds()
+    if not kept:
+        feed_id = new_feed()
+        if feed_id:
+            localfeeds.set_membership(channel_id, name, {feed_id})
+        return bool(feed_id)
+    listed = localfeeds.containing(channel_id)
+    labels = [feed['name'] for feed in kept] + [kodi.string(30421)]
+    picked = xbmcgui.Dialog().multiselect(kodi.formatted(30422, name), labels,
+                                          preselect=[i for i, feed in enumerate(kept) if feed['id'] in listed])
+    if picked is None:
+        return False
+    wanted = {kept[i]['id'] for i in picked if i < len(kept)}
+    if len(kept) in picked:
+        feed_id = new_feed()
+        if feed_id:
+            wanted.add(feed_id)
+    if wanted == listed:
+        return False
+    localfeeds.set_membership(channel_id, name, wanted)
+    return True
+
+
+def new_feed():
+    """Ask a name and make an empty local feed; returns its id, or None when no name was given."""
+    name = xbmcgui.Dialog().input(kodi.string(30423)).strip()
+    return localfeeds.create(name) if name else None
+
+
+def rename_feed(feed_id):
+    """Ask a feed's new name. Returns whether it was renamed."""
+    feed = localfeeds.get(feed_id)
+    name = xbmcgui.Dialog().input(kodi.string(30423), feed['name'] if feed else '').strip()
+    if not feed or not name or name == feed['name']:
+        return False
+    localfeeds.rename(feed_id, name)
+    return True
+
+
+def delete_feed(feed_id):
+    """Delete a feed after asking. Returns whether it was deleted."""
+    feed = localfeeds.get(feed_id)
+    if not feed or not xbmcgui.Dialog().yesno(kodi.ADDON.getAddonInfo('name'), kodi.formatted(30425, feed['name'])):
+        return False
+    localfeeds.delete(feed_id)
+    return True
+
+
+def feed_plot(feed):
+    """A local feed's plot: its channels' names, or how to add some."""
+    if not feed['channels']:
+        return kodi.string(30427)
+    return ', '.join(channel['title'] for channel in feed['channels'][:40])
+
+
 def import_local_subscriptions():
     """Ask for a Takeout export and add its channels to the local subscriptions. Returns how many were
     added."""
@@ -1055,6 +1121,11 @@ ROUTES = {
     'subscriptions/all': 'all_subscriptions',
     'local/add': 'local_add',
     'local/remove': 'local_remove',
+    'local/feeds/channel': 'local_feeds_channel',
+    'local/feeds/new': 'local_feeds_new',
+    'local/feeds/show': 'local_feeds_show',
+    'local/feeds/rename': 'local_feeds_rename',
+    'local/feeds/delete': 'local_feeds_delete',
     'favourites': 'favourites_list',
     'favourites/add': 'favourites_add',
     'favourites/remove': 'favourites_remove',
@@ -1113,7 +1184,8 @@ class Plugin(pages.Pages):
                     'chapters': 'v', 'comments': 'v', 'rate': 'v', 'watch_later': 'v', 'playlist/save': 'v',
                     'playlist/remove': 'sv', 'playlist/unsave': 'list', 'subscribe': 'id', 'local/add': 'id',
                     'local/remove': 'id', 'maintenance': 'what', 'channel/search': 'q', 'channel/search/new': 'id',
-                    'channel/of': 'v', 'favourites/add': 'id', 'favourites/remove': 'id'}
+                    'channel/of': 'v', 'favourites/add': 'id', 'favourites/remove': 'id', 'local/feeds/channel': 'id',
+                    'local/feeds/show': 'id', 'local/feeds/rename': 'id', 'local/feeds/delete': 'id'}
         if self.route in required and not self.params.get(required[self.route]):
             kodi.log('route %s without %s, showing main menu' % (self.route, required[self.route]))
             handler = self.root
@@ -1212,6 +1284,9 @@ class Plugin(pages.Pages):
             default = 'DefaultFolder.png'
         elif target['type'] == 'all_subscriptions':
             url = url_for('subscriptions/all')
+            default = 'DefaultFolder.png'
+        elif target['type'] == 'local_feed':
+            url = url_for('local/feeds/show', id=target['feed'])
             default = 'DefaultFolder.png'
         elif target['type'] == 'favourites':
             url = url_for('favourites')
@@ -2400,12 +2475,15 @@ class Plugin(pages.Pages):
             xbmc.executebuiltin('Container.Refresh')
 
     def local_subscriptions(self):
-        """Import at the top, then New uploads (the feed) once there are channels, then a folder per channel followed
-        here, by name."""
+        """Import and New feed... at the top, then New uploads (the feed) once there are channels, then the local feeds,
+        then a folder per channel followed here, by name."""
         self._add_import_item()
+        self._add_new_feed_item()
         followed = localsubs.channels()
         if followed:
             self._add_local_feed_item()
+        for feed in localfeeds.feeds():
+            self._add_feed_folder(feed)
         for channel in followed:
             self._add_folder_item(parser.channel_item(channel['id'], channel['title'],
                                                       self.banners.avatar_address(channel['id'])))
@@ -2418,18 +2496,64 @@ class Plugin(pages.Pages):
         li.setProperty('SpecialSort', 'top')
         self._add(url_for('local/feed'), li, True)
 
+    def _add_new_feed_item(self):
+        li = xbmcgui.ListItem('[B]%s[/B]' % kodi.string(30421), offscreen=True)
+        li.getVideoInfoTag().setPlot(kodi.string(30424))
+        relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
+        li.setProperty('SpecialSort', 'top')
+        # Not a folder: it only opens a dialog (see search/new).
+        self._add(url_for('local/feeds/new'), li, False)
+
+    def _add_feed_folder(self, feed):
+        li = xbmcgui.ListItem(feed['name'], offscreen=True)
+        li.getVideoInfoTag().setPlot(feed_plot(feed))
+        relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
+        li.setProperty('SpecialSort', 'top')
+        menu = [(kodi.string(30428), 'RunPlugin(%s)' % url_for('local/feeds/rename', id=feed['id'])),
+                (kodi.string(30429), 'RunPlugin(%s)' % url_for('local/feeds/delete', id=feed['id'])),
+                (kodi.string(30106), 'RunPlugin(%s)' % url_for('pin', id=icons.LOCAL_FEED + feed['id'],
+                                                               feed=feed['id'], title=feed['name']))]
+        self._add(url_for('local/feeds/show', id=feed['id']), li, True, menu)
+
     def local_feed(self):
         """The local subscriptions' newest uploads (see _list_feed)."""
         self._list_feed(allsubs.local_ids(), 'local/feed')
+
+    def local_feeds_show(self):
+        """A local feed's channels' newest uploads (see _list_feed); how to add channels while it has none."""
+        feed_id = self.params['id']
+        channel_ids = localfeeds.channel_ids(feed_id)
+        if not channel_ids:
+            self._notify(kodi.string(30427))
+            self._finish_listing([{'kind': 'folder'}])
+            return
+        self._list_feed(channel_ids, 'local/feeds/show', id=feed_id)
+
+    def local_feeds_channel(self):
+        if choose_feeds(self.params['id'], self.params.get('name') or ''):
+            self._notify(kodi.string(30426))
+            xbmc.executebuiltin('Container.Refresh')
+
+    def local_feeds_new(self):
+        if new_feed():
+            xbmc.executebuiltin('Container.Refresh')
+
+    def local_feeds_rename(self):
+        if rename_feed(self.params['id']):
+            xbmc.executebuiltin('Container.Refresh')
+
+    def local_feeds_delete(self):
+        if delete_feed(self.params['id']):
+            xbmc.executebuiltin('Container.Refresh')
 
     def all_subscriptions(self):
         """The account's and the local subscriptions' newest uploads as one feed (see allsubs, _list_feed)."""
         self._list_feed(allsubs.channel_ids(self), 'subscriptions/all')
 
-    def _list_feed(self, channel_ids, route):
+    def _list_feed(self, channel_ids, route, **route_params):
         """The channels' newest uploads, newest first, as the service has read them (see localfeed),
-        LOCAL_FEED_PAGE at a time, the next page at `route`. A short list's channels never read are read now; while
-        channels are left to read, it says how many have been."""
+        LOCAL_FEED_PAGE at a time, the next page at `route` with `route_params`. A short list's channels never read
+        are read now; while channels are left to read, it says how many have been."""
         channels = localfeed.read_unread(channel_ids)
         videos = localfeed.newest(channel_ids, channels)
         offset = self._feed_offset()
@@ -2438,7 +2562,8 @@ class Plugin(pages.Pages):
         items = [feed_item(video) for video in shown]
         rendered = self._render_items(items)
         if offset + LOCAL_FEED_PAGE < len(videos):
-            self._add_next_url(url_for(route, offset=offset + LOCAL_FEED_PAGE, n=self._page_number() + 1))
+            self._add_next_url(url_for(route, offset=offset + LOCAL_FEED_PAGE, n=self._page_number() + 1,
+                                      **route_params))
         read = sum(1 for channel_id in channel_ids if channel_id in channels)
         if read < len(channel_ids):
             self._notify(kodi.formatted(30386, read, len(channel_ids)))
@@ -2714,6 +2839,8 @@ class Plugin(pages.Pages):
             pin['browse_id'] = self.params['browse']
         if self.params.get('tabs'):
             pin['tabs'] = 1
+        if self.params.get('feed'):
+            pin['feed'] = self.params['feed']  # a local feed (see localfeeds), named as it is now when listed
         if self.params.get('label', '').isdigit():
             pin['label'] = int(self.params['label'])  # the add-on's own string for its title (see pinned_title)
         pinned.append(pin)
