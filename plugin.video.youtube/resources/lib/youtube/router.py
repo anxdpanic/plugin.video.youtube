@@ -1260,20 +1260,20 @@ class Plugin(pages.Pages):
 
     def _your_channels_uploads(self, your_videos):
         """Your videos when YouTube's My videos page lists none (its TV client answers "Videos you upload to YouTube
-        will appear here" even for an account with uploads, #1666): the uploads on the account's own channel's page,
-        a page at a time, else its Uploads playlist (a Brand Account's own channel page can have no Videos row).
-        YouTube's message stays when the channel has neither."""
+        will appear here" even for an account with uploads, #1666): the account's own channel's Uploads playlist,
+        which holds all of its uploads, Shorts and live streams too (#1732), else the Videos row of its channel page,
+        a page at a time. YouTube's message stays when the channel has neither."""
         channel_id = self._own_channel_id()
         if not channel_id:
             kodi.log('Your videos: no own channel')
             return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
-        if self._render_videos_row(channel_id):
-            return None
         uploads = {'ep': 'browse', 'id': uploads_playlist(channel_id)}
         if self._lists_anything(uploads):
-            kodi.log('Your videos: no videos on the own channel page, listing its Uploads playlist')
             return self.render(uploads, browse_id=uploads['id'])
-        kodi.log('Your videos: no videos on the own channel page or in its Uploads playlist')
+        kodi.log('Your videos: nothing in the own channel\'s Uploads playlist, listing its page\'s Videos row')
+        if self._render_videos_row(channel_id):
+            return None
+        kodi.log('Your videos: no videos in the own channel\'s Uploads playlist or on its page')
         return self.render(your_videos, browse_id=icons.YOUR_VIDEOS)
 
     def _render_videos_row(self, channel_id):
