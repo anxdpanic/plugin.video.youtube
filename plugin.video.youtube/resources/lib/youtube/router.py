@@ -101,17 +101,10 @@ def error_message(exc):
     return kodi.string(string_id)
 
 
-def format_number(value):
-    """1234567 -> '1,234,567' with the thousands separator of Kodi's regional settings ('1.234.567' for German).
-    A region that sets none is written without one."""
-    return f'{int(value):,}'.replace(',', xbmc.getRegion('thousandsep'))
-
-
 def format_count(value):
-    """'456789' -> '456,789' (in the regional format, see format_number); text YouTube already formatted ('456K')
-    is kept."""
+    """'456789' -> '456,789'; text YouTube already formatted ('456K') is kept."""
     value = str(value)
-    return format_number(value) if value.isdigit() else value
+    return f'{int(value):,}' if value.isdigit() else value
 
 
 C_INT_MAX = 2 ** 31 - 1
@@ -173,7 +166,7 @@ def _plot_facts(item, known):
     facts = [item['channel'], item.get('subscribers') or known.get('s'),
              item['published'] or known.get('t') or known.get('p')]
     if item['views']:
-        facts.append(kodi.formatted(30304 if item['live'] else 30303, format_number(item['views'])))
+        facts.append(kodi.formatted(30304 if item['live'] else 30303, '{:,}'.format(item['views'])))
     if known.get('l'):
         facts.append(kodi.formatted(30305, format_count(known['l'])))
     return facts
@@ -278,7 +271,7 @@ def _details_plot(info):
     """The Info dialog's plot: a facts line (channel, subscribers, date, views, likes), then the
     description."""
     facts = [x for x in (info['channel'], info.get('subscribers'), info.get('published') or info.get('date'),
-                         kodi.formatted(30303, format_number(info['views'])) if info['views'] else '',
+                         kodi.formatted(30303, '{:,}'.format(info['views'])) if info['views'] else '',
                          kodi.formatted(30305, format_count(info['likes'])) if info.get('likes') else '') if x]
     plot = info['plot']
     if facts:
