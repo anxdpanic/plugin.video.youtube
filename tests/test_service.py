@@ -248,6 +248,55 @@ def test_a_refused_sabr_reload_logs_youtubes_reason(httpd, monkeypatch):
             '(Sign in to confirm you\u2019re not a bot)') in logged
 
 
+def sabr_reload(httpd, query):
+    """(status, body) of a SABR reload request to the running server."""
+    import urllib.error
+    import urllib.request
+
+    from resources.lib.youtube import sabr
+    url = 'http://127.0.0.1:%d%sabcdefghijk/android?%s' % (httpd.port, sabr.PATH, query)
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            return resp.status, resp.read().decode('utf-8')
+    except urllib.error.HTTPError as error:
+        return error.code, ''
+
+
+def refused_with_token(monkeypatch):
+    """player_reload refusing any request with a token and giving a SABR address without one; its calls' tokens."""
+    playable = {'streamingData': {'serverAbrStreamingUrl': 'https://rr1.googlevideo.com/videoplayback?sabr=1'},
+                'playerConfig': {'mediaCommonConfig': {'mediaUstreamerRequestConfig': {
+                    'videoPlaybackUstreamerConfig': 'config'}}}}
+    refused = {'playabilityStatus': {'status': 'UNPLAYABLE', 'reason': 'This content isn\u2019t available.'}}
+    tokens = []
+
+    def player_reload(self, video_id, key, token=None):
+        tokens.append(token)
+        return refused if token else playable
+
+    monkeypatch.setattr(service.InnerTube, 'player_reload', player_reload)
+    return tokens
+
+
+def test_a_reload_refused_with_the_servers_token_is_asked_again_without_it(httpd, monkeypatch):
+    import urllib.parse
+
+    tokens = refused_with_token(monkeypatch)
+    assert httpd.start(free_port())
+    status, body = sabr_reload(httpd, 'reason=requested&token=Cj8a%253D')
+    assert status == 200
+    assert urllib.parse.parse_qs(body) == {'url': ['https://rr1.googlevideo.com/videoplayback?sabr=1'],
+                                           'ustreamer_config': ['config']}
+    assert tokens == ['Cj8a%3D', None]
+
+
+def test_a_reload_without_a_token_is_asked_once(httpd, monkeypatch):
+    tokens = refused_with_token(monkeypatch)
+    assert httpd.start(free_port())
+    assert sabr_reload(httpd, 'reason=expired')[0] == 200
+    assert tokens == [None]
+
+
 @pytest.fixture
 def one_subtitle(monkeypatch):
     import json
