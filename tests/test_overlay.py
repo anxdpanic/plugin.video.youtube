@@ -450,6 +450,36 @@ def test_the_chat_tab_lists_messages_and_follows_new_ones(monkeypatch):
     assert labels(chat_list) == ['one', 'two', 'three'] and chat_list.selected == 2  # on the last: it follows
 
 
+def test_switching_back_to_the_chat_focuses_its_list_once_kodi_shows_it(monkeypatch):
+    """#1742: the chat list shows by the tab property, which Kodi reads on its next frame; focused in the same moment,
+    it took no focus, and the chat stood still until its next read, some ten seconds later."""
+    win, _, _ = chat_window(monkeypatch, [['one', 'two']])
+    win.onInit()
+    win.focus = None
+    shown = 'Control.IsVisible(%d)' % overlay.CHAT_LIST
+    monkeypatch.setitem(xbmc.CONDITIONS, shown, False)
+    looks = []
+
+    def sleep(milliseconds):
+        looks.append(milliseconds)
+        if len(looks) == 3:  # the list shows on Kodi's next frame
+            xbmc.CONDITIONS[shown] = True
+    monkeypatch.setattr(xbmc, 'sleep', sleep)
+    focused_while_hidden = []
+    monkeypatch.setattr(win, 'setFocusId', lambda control_id: focused_while_hidden.append(
+        (control_id, xbmc.CONDITIONS[shown])) or setattr(win, 'focus', control_id), raising=False)
+    win.show_tab(overlay.CHAT)
+    assert focused_while_hidden == [(overlay.CHAT_LIST, True)] and len(looks) == 3
+
+
+def test_a_control_that_never_shows_is_focused_after_half_a_second(monkeypatch):
+    win, _, _ = chat_window(monkeypatch, [['one']])
+    monkeypatch.setitem(xbmc.CONDITIONS, 'Control.IsVisible(%d)' % overlay.CHAT_LIST, False)
+    monkeypatch.setattr(xbmc, 'SLEPT', [])
+    win.onInit()
+    assert win.focus == overlay.CHAT_LIST and sum(xbmc.SLEPT) == overlay.FOCUS_TRIES * overlay.FOCUS_STEP == 500
+
+
 def test_the_chat_stays_on_an_older_message_and_keeps_the_newest(monkeypatch):
     monkeypatch.setattr(overlay, 'CHAT_KEEP', 3)
     win, chat_list, _ = chat_window(monkeypatch, [['one', 'two', 'three']])
