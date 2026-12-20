@@ -230,6 +230,24 @@ def test_an_avatar_is_looked_up_when_kodi_asks_for_it(httpd, monkeypatch):
     assert art.Banners().get(channel_id) == 'https://yt3.ggpht.com/banner'
 
 
+def test_a_refused_sabr_reload_logs_youtubes_reason(httpd, monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    from resources.lib.youtube import kodi, sabr
+    refused = {'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': 'Sign in to confirm you\u2019re not a bot'}}
+    monkeypatch.setattr(service.InnerTube, 'player_reload', lambda self, video_id, key, token=None: refused)
+    logged = []
+    monkeypatch.setattr(kodi, 'log', logged.append)
+    assert httpd.start(free_port())
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen('http://127.0.0.1:%d%sabcdefghijk/ios?reason=requested' % (httpd.port, sabr.PATH),
+                               timeout=5)
+    assert error.value.code == 502
+    assert ('SABR reload for abcdefghijk has no SABR address: LOGIN_REQUIRED '
+            '(Sign in to confirm you\u2019re not a bot)') in logged
+
+
 @pytest.fixture
 def one_subtitle(monkeypatch):
     import json

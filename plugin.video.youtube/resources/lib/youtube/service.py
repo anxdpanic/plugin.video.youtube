@@ -41,7 +41,7 @@ from . import (
     watchlater,
     widescreen,
 )
-from .innertube import InnerTube, InnerTubeError
+from .innertube import InnerTube, InnerTubeError, unplayable_reason
 
 PORT_PROPERTY = http.PORT_PROPERTY
 # Default port: not 50152, the default of earlier plugin.video.youtube versions, and above Linux's ephemeral
@@ -170,6 +170,8 @@ class _Handler(BaseHTTPRequestHandler):
             resp = None
         reply = sabr.reload_reply(resp) if resp else None
         if reply is None:
+            if resp:
+                _log_reload_refusal(video_id, resp)
             self.send_error(502)
             return
         self._reply(reply.encode('utf-8'), 'application/x-www-form-urlencoded')
@@ -191,6 +193,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         kodi.log('httpd: ' + fmt % args)
+
+
+def _log_reload_refusal(video_id, resp):
+    """Log YouTube's reason a player response for a SABR reload has no SABR address."""
+    status = resp.get('playabilityStatus', {})
+    kodi.log('SABR reload for %s has no SABR address: %s (%s)'
+             % (video_id, status.get('status'), unplayable_reason(status)))
 
 
 def _live_formats(video_id):
