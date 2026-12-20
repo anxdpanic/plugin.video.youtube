@@ -438,17 +438,14 @@ def _is_live(resp):
         data.get('hlsManifestUrl') and not any(f.get('initRange') for f in data.get('adaptiveFormats', [])))
 
 
-def _tallest(resp):
-    """The height of a response's tallest video format; 0 without any."""
-    return max((f.get('height', 0) for f in resp.get('streamingData', {}).get('adaptiveFormats', [])
-                if f.get('mimeType', '').startswith('video/')), default=0)
-
-
 # The player client whose live HLS carries the sound in each variant's own segments.
 MUXED_LIVE_CLIENT = 'android'
-# The player client a live stream plays through inputstream.sabr from: its live formats include VP9 (1440p and up
-# where the stream has them), where the Apple clients' live formats are H.264 only, up to 1080p.
-SABR_LIVE_CLIENT = 'android'
+# The player client inputstream.sabr plays the app clients' streams from, videos and live streams alike. YouTube
+# serves its SABR without attestation (stream protection status 1), where the visionOS client's turns to
+# "attestation required" (a PO token, which the add-on can't make) 30 to 45 seconds in, and playback ends (seen
+# 2026-12-20). Its live formats also include VP9 (1440p and up where the stream has them), where the Apple
+# clients' live formats are H.264 only, up to 1080p.
+SABR_CLIENT = 'android'
 
 
 def _demuxed_hls(resp):
@@ -2022,8 +2019,8 @@ class Plugin(pages.Pages):
         live = _is_live(resp)
         # The TV player's streams play only through inputstream.sabr, whatever the SABR playback setting.
         sabr_wanted = player_url is not None or self._wants_sabr(live)
-        if sabr_wanted and live and client is not TV:
-            resp, client = self._sabr_live(video_id, resp, client)
+        if sabr_wanted and client is not TV:
+            resp, client = self._sabr_response(video_id, resp, client, live)
         li = self._sabr_item(video_id, resp, client, player_url) if sabr_wanted else None
         if li is None and live and client is not TV:
             resp, client = self._muxed_live(video_id, resp, client)
@@ -2233,19 +2230,18 @@ class Plugin(pages.Pages):
         self._notify(message, error=True)
         xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
 
-    def _sabr_live(self, video_id, resp, client):
-        """A live stream's player response for inputstream.sabr: the Android client's when it has a SABR address
-        and goes higher than the one in hand (see SABR_LIVE_CLIENT), else the one in hand."""
-        if client.get('key') == SABR_LIVE_CLIENT:
+    def _sabr_response(self, video_id, resp, client, live):
+        """The player response inputstream.sabr plays from: the Android client's when it has a SABR address for
+        the same kind of stream (see SABR_CLIENT), else the one in hand."""
+        if client.get('key') == SABR_CLIENT:
             return resp, client
         try:
-            other, other_client = self.api.player_as(video_id, SABR_LIVE_CLIENT)
+            other, other_client = self.api.player_as(video_id, SABR_CLIENT)
         except (InnerTubeError, http.HTTPError) as exc:
-            kodi.log('live %s: no %s stream (%s)' % (video_id, SABR_LIVE_CLIENT, exc))
+            kodi.log('%s: no %s stream (%s)' % (video_id, SABR_CLIENT, exc))
             return resp, client
-        if other and _is_live(other) and sabr.streaming(other)[0] and _tallest(other) > _tallest(resp):
-            kodi.log('live %s: SABR from the %s client, up to %dp (%s: %dp)'
-                     % (video_id, SABR_LIVE_CLIENT, _tallest(other), client['key'], _tallest(resp)))
+        if other and _is_live(other) == live and sabr.streaming(other)[0]:
+            kodi.log('%s: SABR from the %s client, not %s' % (video_id, SABR_CLIENT, client['key']))
             return other, other_client
         return resp, client
 
