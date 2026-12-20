@@ -306,10 +306,19 @@ def _shelf_page(desc, shelf):
         return endpoint['browse_id'], endpoint.get('params')
     if endpoint.get('type') == 'search' and endpoint.get('query'):
         return None  # opens its search results instead
+    if is_library_playlists_row(desc, shelf):
+        return PLAYLISTS_PAGE, None
     playlists = {i['target'].get('playlist_id') for i in shelf['items'] if i['kind'] == 'video'}
     if len(playlists) == 1 and None not in playlists and not is_mix(next(iter(playlists))):
         return 'VL' + next(iter(playlists)), None
     return None
+
+
+def is_library_playlists_row(desc, shelf):
+    """Whether a row is Library's Playlists: a row of the Library page of nothing but playlists. YouTube gives it no
+    page of its own, so it lists only the few playlists it shows (#1735); the account's Playlists page has them all."""
+    return (desc.get('id') == 'FElibrary' and not desc.get('ctoken') and bool(shelf['items'])
+            and all(item['kind'] == 'playlist' for item in shelf['items']))
 
 
 def _related_batch(page):

@@ -2052,6 +2052,16 @@ def _playlist(playlist_id, channel_id):
             'target': {'type': 'browse', 'browse_id': 'VL' + playlist_id}}
 
 
+def test_librarys_playlists_row_opens_the_whole_playlists_page():
+    """#1735: YouTube gives Library's Playlists row no page of its own, so it listed only its few playlists, without
+    the Owned and Saved folders the playlists_page setting puts on the account's Playlists page."""
+    row = {'title': 'Playlists', 'items': [_playlist('PLa', 'UCme'), _playlist('LL', 'UCme')], 'endpoint': None,
+           'continuation': None, 'shorts': False}
+    assert router._shelf_page({'ep': 'browse', 'id': 'FElibrary'}, row) == (router.PLAYLISTS_PAGE, None)
+    assert router._shelf_page({'ep': 'browse', 'id': 'UCother'}, row) is None  # a channel's Playlists row
+    assert router._shelf_page({'ep': 'browse', 'id': 'FElibrary', 'ctoken': 'x'}, row) is None
+
+
 def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
     """Watch later and Liked videos are the account's, so their channel is: a playlist from another channel is a
     saved one. Without them in the listing, nothing is offered."""
