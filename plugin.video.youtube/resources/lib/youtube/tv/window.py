@@ -849,53 +849,60 @@ class TVWindow(xbmcgui.WindowXML):
             return
         channel_id = self._menu_channel(item)
         choices = []
+        hidden = self._hidden_menu() if item['kind'] == 'video' else frozenset()
+
+        def offer(key, choice):
+            """Add a choice unless the menu_hidden setting leaves its entry out of a video's menu."""
+            if key not in hidden:
+                choices.append(choice)
+
         if item['kind'] == 'video':
             video_id = router.video_id_of(item)
             if not item.get('upcoming'):
-                choices.append((kodi.string(30184), lambda: self._play(item, choose=True)))
+                offer('quality', (kodi.string(30184), lambda: self._play(item, choose=True)))
             if not item.get('upcoming') and not item['live']:
-                choices.append((router.other_mode_label(), lambda: self._play(item, other_mode=True)))
+                offer('play_mode', (router.other_mode_label(), lambda: self._play(item, other_mode=True)))
             if item['live']:
-                choices.append((kodi.string(30344), lambda: self._play(item, from_start=True)))
+                offer('from_start', (kodi.string(30344), lambda: self._play(item, from_start=True)))
             if not item.get('upcoming') and router.offers_external_player():
                 label, action = router.external_player_entry(video_id)
                 choices.append((label, lambda: xbmc.executebuiltin(action)))
             if not item.get('upcoming') and router.offers_kodi_player():
                 label, kodi_action = router.kodi_player_entry(video_id)
                 choices.append((label, lambda: xbmc.executebuiltin(kodi_action)))
-            choices.append((kodi.string(30104), lambda: self._open_related(video_id, item['title'])))
+            offer('related', (kodi.string(30104), lambda: self._open_related(video_id, item['title'])))
             if not item.get('upcoming'):
-                choices.append((kodi.string(30311), lambda: self._open_comments(item)))
+                offer('comments', (kodi.string(30311), lambda: self._open_comments(item)))
             if not item['live'] and not item['short']:
-                choices.append((kodi.string(30139),
-                                lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('chapters', v=video_id))))
+                chapters = 'RunPlugin(%s)' % router.url_for('chapters', v=video_id)
+                offer('chapters', (kodi.string(30139), lambda: xbmc.executebuiltin(chapters)))
             if auth.active_account()[0] and not item.get('upcoming'):
-                choices.append((kodi.string(30253),
-                                lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('rate', v=video_id))))
+                offer('rate', (kodi.string(30253),
+                               lambda: xbmc.executebuiltin('RunPlugin(%s)' % router.url_for('rate', v=video_id))))
             entry = item.get('playlist_entry')
             if auth.active_account()[0]:
-                choices.append(self._watch_later_choice(item, video_id))
+                offer('watch_later', self._watch_later_choice(item, video_id))
                 label, action = router.save_to_playlist_entry(video_id)
-                choices.append((label, lambda: xbmc.executebuiltin(action)))
+                offer('save_to_playlist', (label, lambda: xbmc.executebuiltin(action)))
             if auth.active_account()[0] and entry and entry['playlist_id'] != WATCH_LATER:
                 choices.append((router.remove_from_playlist_entry(entry)[0],
                                 lambda: self._remove_from_playlist(entry)))
         if item['kind'] == 'playlist':
             choices.extend(self._playlist_play_choices(item))
         if item['kind'] == 'video' and not channel_id:  # the tile names no channel id: looked up once chosen
-            choices.append((kodi.string(30103), lambda: self._go_to_channel_of(item)))
+            offer('channel', (kodi.string(30103), lambda: self._go_to_channel_of(item)))
         elif channel_id and channel_id != self._screen_id():
-            choices.append((kodi.string(30103),
-                            lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
+            offer('channel', (kodi.string(30103),
+                              lambda: self._open_browse(channel_id, None, item['channel'] or item['title'])))
         if channel_id and auth.active_account()[0]:
-            choices.append(self._subscription_choice(channel_id, item['channel'] or item['title']))
+            offer('subscribe', self._subscription_choice(channel_id, item['channel'] or item['title']))
         if channel_id:
-            choices.append(self._local_choice(channel_id, item['channel'] or item['title']))
-            choices.append((kodi.string(30420),
-                            lambda: router.choose_feeds(channel_id, item['channel'] or item['title'])))
+            offer('local_subscription', self._local_choice(channel_id, item['channel'] or item['title']))
+            offer('local_feeds', (kodi.string(30420),
+                                  lambda: router.choose_feeds(channel_id, item['channel'] or item['title'])))
         favourite = router.favourite_of(item, channel_id if item['kind'] == 'video' else None)
         if favourite:
-            choices.append(self._favourite_choice(favourite))
+            offer('favourite', self._favourite_choice(favourite))
         if not choices:
             return
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
@@ -916,6 +923,12 @@ class TVWindow(xbmcgui.WindowXML):
         choice = xbmcgui.Dialog().contextmenu([label for label, _ in choices])
         if choice >= 0 and choices[choice][1](feed_id):
             self._refresh_screen()
+
+    @staticmethod
+    def _hidden_menu():
+        """The video menu entries to leave out here: those the menu_hidden setting names, unless its subsetting keeps
+        them in the TV interface (see router.hidden_menu_entries)."""
+        return router.hidden_menu_entries() if kodi.setting_bool(router.MENU_HIDDEN_TV) else frozenset()
 
     def _menu_channel(self, item):
         """The channel a tile's menu is about: the one it is or names, else, for a video, the one its watch page

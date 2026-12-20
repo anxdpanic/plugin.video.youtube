@@ -65,6 +65,8 @@ HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 # The menu_hidden setting: the add-on's video menu entries a viewer can leave out, in settings order. Kodi's own
 # entries (Queue item, Play next, Information, Mark as watched) aren't the add-on's to leave out.
 MENU_SETTING = 'menu_hidden'
+# Whether the TV interface's video menus leave out what menu_hidden names too.
+MENU_HIDDEN_TV = 'menu_hidden_tv'
 # The channel_menu_hidden setting: the add-on's channel menu entries a viewer can leave out, in settings order.
 CHANNEL_MENU_SETTING = 'channel_menu_hidden'
 CHANNEL_MENU_ENTRIES = ('pin', 'subscribe', 'local_subscription', 'local_feeds', 'favourite')

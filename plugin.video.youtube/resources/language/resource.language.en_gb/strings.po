@@ -1521,3 +1521,11 @@ msgstr ""
 msgctxt "#30441"
 msgid "Show Settings in the main menu"
 msgstr ""
+
+msgctxt "#30442"
+msgid "Also in the TV interface"
+msgstr ""
+
+msgctxt "#30443"
+msgid "Leave the same entries out of a video's menu in the TV interface."
+msgstr ""
