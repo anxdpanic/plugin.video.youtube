@@ -1509,3 +1509,11 @@ msgstr ""
 msgctxt "#30438"
 msgid "InputStream SABR, at the best quality"
 msgstr ""
+
+msgctxt "#30439"
+msgid "Leave out of channels' menus"
+msgstr ""
+
+msgctxt "#30440"
+msgid "The add-on's entries to leave out of channels' context menus. Kodi's own entries stay."
+msgstr ""

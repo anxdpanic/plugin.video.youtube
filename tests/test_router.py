@@ -2062,6 +2062,28 @@ def test_librarys_playlists_row_opens_the_whole_playlists_page():
     assert router._shelf_page({'ep': 'browse', 'id': 'FElibrary', 'ctoken': 'x'}, row) is None
 
 
+def test_the_channel_menu_setting_leaves_entries_out_of_channels_menus_only(monkeypatch):
+    """#1738: as menu_hidden does for videos' menus."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.CHANNEL_MENU_SETTING, 'local_feeds|favourite|nonsense')
+    hidden = router.hidden_channel_menu_entries()
+    assert hidden == {'local_feeds', 'favourite'}
+    channel = {'kind': 'channel', 'title': 'C', 'thumb': '', 'channel': '',
+               'target': {'type': 'browse', 'browse_id': 'UCc'}}
+    labels = [label for label, _ in router._folder_menu(channel, set(), set(), favourite_keys=set(), hidden=hidden)]
+    assert labels == ['str30106', 'str30266', 'str30290']
+    playlist = dict(_playlist('PLa', 'UCme'), channel='Me')
+    labels = [label for label, _ in router._folder_menu(playlist, favourite_keys=set(), hidden=hidden)]
+    assert 'str30376' in labels  # a playlist keeps Add to favourites
+
+
+def test_every_channel_menu_entry_has_a_setting_option():
+    import os
+    import xml.etree.ElementTree as ET
+    path = os.path.join(os.path.dirname(router.__file__), '..', '..', 'settings.xml')
+    setting = next(s for s in ET.parse(path).getroot().iter('setting') if s.get('id') == router.CHANNEL_MENU_SETTING)
+    assert tuple(o.text for o in setting.iter('option')) == router.CHANNEL_MENU_ENTRIES
+
+
 def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
     """Watch later and Liked videos are the account's, so their channel is: a playlist from another channel is a
     saved one. Without them in the listing, nothing is offered."""
