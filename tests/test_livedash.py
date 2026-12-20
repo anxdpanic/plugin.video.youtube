@@ -53,6 +53,27 @@ def test_a_stream_younger_than_the_window_reaches_back_to_its_start():
     assert 'timeShiftBufferDepth="PT7200S"' in livedash.manifest(state, now=100000)
 
 
+def test_a_young_streams_window_grows_as_it_goes_on_and_keeps_its_start():
+    """#1741: the window stayed as long as the stream was old when opened, and slid, losing the start."""
+    state = livedash.state_for(RESP, 1439, now=100000)  # two hours in
+    later = livedash.manifest(state, now=100000 + 600)
+    assert 'timeShiftBufferDepth="PT7800S"' in later
+    assert 'startNumber="0" timescale="1"><SegmentTimeline><S t="0" d="5" r="1559"/>' in later
+
+
+def test_past_the_window_the_oldest_segments_drop_and_the_rest_keep_their_times():
+    state = livedash.state_for(RESP, 5000, now=100000)  # four hours kept
+    later = livedash.manifest(state, now=100000 + 60)
+    assert 'timeShiftBufferDepth="PT14400S"' in later
+    assert '<S t="60" d="5" r="2879"/>' in later and 'startNumber="%d"' % (state['first'] + 12) in later
+    assert livedash.listed(state, 100000 + 60) == (state['first'] + 12, 12, 2880)
+
+
+def test_the_manifest_asks_to_be_read_again_for_new_segments():
+    mpd = livedash.manifest(livedash.state_for(RESP, 5000, now=100000), now=100000)
+    assert 'minimumUpdatePeriod="PT%dS"' % livedash.UPDATE in mpd and livedash.UPDATE <= 10
+
+
 def test_the_manifest_numbers_each_streams_segments_as_youtube_does():
     state = livedash.state_for(RESP, 5000, now=100000)
     mpd = livedash.manifest(state, now=100000)
@@ -60,7 +81,7 @@ def test_the_manifest_numbers_each_streams_segments_as_youtube_does():
     assert 'availabilityStartTime="1970-01-01T23:46:40Z"' in mpd  # 100000 - 14400 seconds
     assert mpd.count('<SegmentTemplate ') == 2
     assert 'media="%s&amp;sq=$Number$"' % VIDEO_URL.replace('&', '&amp;') in mpd
-    assert 'startNumber="%d" duration="5" timescale="1"' % state['first'] in mpd
+    assert 'startNumber="%d" timescale="1"><SegmentTimeline><S t="0" d="5" r="2879"/>' % state['first'] in mpd
     assert re.search(r'<AdaptationSet id="0" mimeType="video/mp4"[^>]*>\s*<Representation id="137" '
                      r'codecs="avc1.640028" bandwidth="4200000" width="1920" height="1080"', mpd)
     assert '<Representation id="140" codecs="mp4a.40.2"' in mpd
@@ -104,7 +125,7 @@ def test_serving_renews_the_addresses_only_when_they_are_old():
     assert asked == []
     mpd = livedash.serve('abcdefghijk', ask, now=100000 + livedash.REFRESH)
     assert asked == ['abcdefghijk'] and 'expire=2' in mpd and 'expire=1' not in mpd
-    assert 'startNumber="%d"' % state['first'] in mpd  # the clock stays
+    assert 'startNumber="%d"' % livedash.listed(state, 100000 + livedash.REFRESH)[0] in mpd  # the clock stays
 
 
 def test_serving_keeps_the_old_addresses_when_asking_again_fails():

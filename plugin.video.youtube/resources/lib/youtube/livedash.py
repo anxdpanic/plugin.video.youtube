@@ -7,16 +7,22 @@ YouTube's live HLS from the Android client, which carries the sound in its video
 manifest keeps 4 hours, but inputstream.adaptive 21 crashes Kodi opening it (its segment times sit on the Period,
 apart from each stream, and no stream names an initialization segment).
 
-So the manifest is built here, the plainest kind of live DASH: each stream a SegmentTemplate whose $Number$ is
-YouTube's segment number (&sq=N on the format's address), 5 seconds a segment, on a clock. Every segment starts
-with its own ftyp and moov, so none is needed apart. The newest segment's number comes from the stream's small
-HLS playlist (#EXT-X-MEDIA-SEQUENCE and its count), and the clock is set so that segment ends now: from there
-inputstream.adaptive works out the live edge and the window itself. Probed on 2026-12-13 on a Vero V: live edge,
-an hour back and Play from start all played, 1080p with sound.
+So the manifest is built here: each stream a SegmentTemplate whose $Number$ is YouTube's segment number
+(&sq=N on the format's address), 5 seconds a segment, on a clock. Every segment starts with its own ftyp and moov,
+so none is needed apart. The newest segment's number comes from the stream's small HLS playlist
+(#EXT-X-MEDIA-SEQUENCE and its count), and the clock is set so that segment ends now. Probed on 2026-12-13 on a
+Vero V: live edge, an hour back and Play from start all played, 1080p with sound.
+
+The segments are listed in a SegmentTimeline, from the window's first to the one ending now, and
+inputstream.adaptive reads the manifest again every UPDATE seconds, so a stream younger than the window keeps its
+start in reach as it goes on (#1741). With only a segment duration, inputstream.adaptive 21 works the list out from
+the time it first opened the manifest, so the window stayed as long as the stream was old then, and slid: the start
+fell out of reach and the seek bar's end stood still. Probed on 2026-12-20 on a Vero V: a stream made to look 10
+minutes old grew to 13 in 150 seconds and went back to its start, with no misaligned updates; one over 4 hours old
+kept its 4 hours.
 
 The service serves the manifest (/live/<video id>.mpd) from what's kept here, and asks the Android client again
-for the formats' addresses before they run out (they last about 6 hours); inputstream.adaptive reads the manifest
-again every hour."""
+for the formats' addresses before they run out (they last about 6 hours)."""
 import json
 import re
 import time
@@ -31,7 +37,7 @@ PATH = '/live/'  # the service's address for a live stream's manifest, + the vid
 MAX_WINDOW = 4 * 3600  # what YouTube's own live DASH keeps
 SEGMENT = 5  # seconds, when a format doesn't say
 REFRESH = 3 * 3600  # ask for new addresses after this long
-UPDATE = 3600  # how often inputstream.adaptive reads the manifest again
+UPDATE = 10  # how often inputstream.adaptive reads the manifest again, for the segments since
 MIME = re.compile(r'^(video|audio)/mp4; codecs="([^"]+)"')
 
 
@@ -97,17 +103,30 @@ def state_for(resp, newest, now):
     younger than the window reaches back to its first segment, 0: numbers below it don't exist, and a manifest
     starting there would have Kodi ask for segments far ahead of the live edge."""
     segment = segment_seconds(resp)
-    window = min(window_seconds(resp, segment), (newest + 1) * segment)
+    kept_back = window_seconds(resp, segment)
+    window = min(kept_back, (newest + 1) * segment)
     first = newest - window // segment + 1
     return {'formats': formats(resp), 'first': first, 'start': now - (newest - first + 1) * segment,
-            'segment': segment, 'window': window, 'fetched': now}
+            'segment': segment, 'window': window, 'max_window': kept_back, 'fetched': now}
+
+
+def listed(state, now):
+    """The segments the manifest lists at `now`: (the first one's number, how many segments after `first` it
+    is, how many are listed). Those ended by now, the oldest dropped once they're more than the window YouTube
+    keeps."""
+    segment = state['segment']
+    ended = max(1, int(now - state['start']) // segment)
+    dropped = max(0, ended - state.get('max_window', MAX_WINDOW) // segment)
+    return state['first'] + dropped, dropped, ended - dropped
 
 
 def manifest(state, now):
     """The live DASH manifest for kept `state` (see state_for)."""
     streams = {'video': [], 'audio': []}
+    number, dropped, count = listed(state, now)
     for fmt in state['formats']:
-        streams[fmt['kind']].append(_representation(fmt, state))
+        streams[fmt['kind']].append(_representation(fmt, number, dropped * state['segment'], count,
+                                                    state['segment']))
     stamp = lambda seconds: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(seconds))  # noqa: E731
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-live:2011" '
@@ -116,19 +135,22 @@ def manifest(state, now):
             '<Period id="0" start="PT0S">\n'
             '<AdaptationSet id="0" mimeType="video/mp4" segmentAlignment="true">%s</AdaptationSet>\n'
             '<AdaptationSet id="1" mimeType="audio/mp4" segmentAlignment="true">%s</AdaptationSet>\n'
-            '</Period>\n</MPD>\n' % (stamp(state['start']), stamp(now), state['window'], UPDATE,
+            '</Period>\n</MPD>\n' % (stamp(state['start']), stamp(now), count * state['segment'], UPDATE,
                                      2 * state['segment'], ''.join(streams['video']), ''.join(streams['audio'])))
 
 
-def _representation(fmt, state):
+def _representation(fmt, number, start, count, segment):
+    """A stream's Representation: `count` segments of `segment` seconds, the first numbered `number` and starting
+    `start` seconds into the period."""
     if fmt['kind'] == 'video':
         extra = ' width="%d" height="%d" frameRate="%d"' % (fmt['width'] or 0, fmt['height'] or 0, fmt['fps'] or 30)
     else:
         extra = ''
     return ('\n<Representation id="%s" codecs="%s" bandwidth="%d"%s>'
-            '<SegmentTemplate media="%s" startNumber="%d" duration="%d" timescale="1"/></Representation>'
+            '<SegmentTemplate media="%s" startNumber="%d" timescale="1"><SegmentTimeline>'
+            '<S t="%d" d="%d" r="%d"/></SegmentTimeline></SegmentTemplate></Representation>'
             % (fmt['itag'], escape(fmt['codecs'], {'"': '&quot;'}), fmt['bitrate'], extra,
-               escape(fmt['url'] + '&sq=$Number$', {'"': '&quot;'}), state['first'], state['segment']))
+               escape(fmt['url'] + '&sq=$Number$', {'"': '&quot;'}), number, start, segment, count - 1))
 
 
 def _state_file(video_id):
