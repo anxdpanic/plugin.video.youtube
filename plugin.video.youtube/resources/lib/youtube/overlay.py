@@ -56,6 +56,8 @@ CHAT_LIST = 51  # a live stream's chat: shorter rows than the other lists'
 CHAT_KEEP = 200  # messages the chat list holds; older ones go
 CHAT_RETRY = 10  # seconds before a chat read that failed is tried again
 CLOSE_ACTIONS = (9, 10, 92)  # parent dir, previous menu, back
+FOCUS_STEP = 10  # ms between looks at whether a control to focus shows yet
+FOCUS_TRIES = 50  # how many looks before it's focused anyway (half a second)
 TAB_STEPS = {1: -1, 2: 1}  # Left and Right in the list: the tab before or after
 # The overlay_button setting: which remote button opens the overlay in full screen video.
 KEYMAP_SETTING = 'overlay_button'
@@ -288,9 +290,9 @@ class OverlayWindow(xbmcgui.WindowXML):
         self.setProperty('empty', '' if self.chat_items else '1')
         if self.chat_items:
             listing.selectItem(max(0, min(selected, len(self.chat_items) - 1)))
-            self.setFocusId(CHAT_LIST)
+            self._focus(CHAT_LIST)
         else:
-            self.setFocusId(TAB_BUTTONS[CHAT])
+            self._focus(TAB_BUTTONS[CHAT])
 
     def _add_chat(self, items):
         """From the ChatFeed: a read's messages. The list follows them while it's on its last message; otherwise
@@ -330,9 +332,19 @@ class OverlayWindow(xbmcgui.WindowXML):
         self.setProperty('empty', '' if view.items else '1')
         if view.items:
             listing.selectItem(min(view.position, len(view.items) - 1))
-            self.setFocusId(LIST)
+            self._focus(LIST)
         else:
-            self.setFocusId(TAB_BUTTONS[self.tab])
+            self._focus(TAB_BUTTONS[self.tab])
+
+    def _focus(self, control_id):
+        """Move the focus to a control once Kodi shows it. The lists show by the tab property, which Kodi reads on its
+        next frame, and focusing one in the same moment the property was set did nothing: after switching back to
+        Live chat, nothing had the focus until its next read, some ten seconds later (#1742)."""
+        for _ in range(FOCUS_TRIES):
+            if xbmc.getCondVisibility('Control.IsVisible(%d)' % control_id):
+                break
+            xbmc.sleep(FOCUS_STEP)
+        self.setFocusId(control_id)
 
     def _loading(self, load):
         self.setProperty('busy', '1')

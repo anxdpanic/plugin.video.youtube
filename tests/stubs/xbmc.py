@@ -43,7 +43,15 @@ CONDITIONS = {'Window.IsMedia': True}  # browsed in the Videos window unless a t
 
 
 def getCondVisibility(condition):  # noqa: N802
-    return CONDITIONS.get(condition, False)
+    # A control shows unless a test says otherwise.
+    return CONDITIONS.get(condition, condition.startswith('Control.IsVisible('))
+
+
+SLEPT = []  # each sleep's milliseconds
+
+
+def sleep(milliseconds):
+    SLEPT.append(milliseconds)
 
 
 # Kodi's own strings, worded as Kodi 21 ships them.
