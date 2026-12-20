@@ -12,9 +12,10 @@ Version 8 has two screens of its own, drawn as Kodi windows rather than plugin l
   (**Playback > Subtitles > Button that opens comments and related videos**).
 
 A skin can change how they look in three ways: by naming fonts for them, by naming colours for them, or by
-shipping its own layout of either screen.
+shipping its own layout of either screen. Any skin can also show a video's facts on their own, in the add-on's
+listings and while it plays (see [Video facts](#video-facts)).
 
-> Version 8 is in beta. The ids and properties below are what the add-on's code uses in 8.0.0 beta 16; they
+> Version 8 is in beta. The ids and properties below are what the add-on's code uses in 8.0.0 beta 21; they
 > may still change before 8.0.0. A skin that ships its own layouts should check this page with each beta.
 
 ## Fonts
@@ -139,6 +140,7 @@ usual label, `label2` and `thumb` art.
 | `text_tile` | past searches | `1`: the search's words written on a plain tile |
 | `comment_tile` | comments | `1`: a comment, with the author's picture and its text in `text` |
 | `text` | comments | the comment's text on one line |
+| `subscribers`, `views`, `likes`, `published`, `upload_date` | videos, when known | the video's facts, as in [Video facts](#video-facts) |
 
 **Rail properties** (in list `100`). Rail items have their label and an `icon`.
 
@@ -200,6 +202,7 @@ buttons or info in full screen video (`$INFO[Window(Home).Property(name)]`):
 | `plugin.video.youtube.video_id` | the playing video's id |
 | `plugin.video.youtube.live` | `1` for a live stream |
 | `plugin.video.youtube.like_status` | the signed-in account's rating of it, once read: `LIKE`, `DISLIKE` or `INDIFFERENT` |
+| `plugin.video.youtube.subscribers`, `.views`, `.likes`, `.published`, `.upload_date` | its facts, as in [Video facts](#video-facts), when known |
 
 A skin's like and dislike buttons can rate the playing video for the signed-in account in one press:
 `RunPlugin(plugin://plugin.video.youtube/rate/?v=<id>&status=LIKE)` (or `status=DISLIKE`) gives the video that
@@ -222,6 +225,38 @@ For example, a button in the skin's video OSD can open the overlay on the commen
     <label>Comments</label>
     <onclick>RunPlugin(plugin://plugin.video.youtube/overlay/comments/)</onclick>
     <visible>!String.IsEmpty(Window(Home).Property(plugin.video.youtube.video_id))</visible>
+</control>
+```
+
+## Video facts
+
+The add-on writes a video's channel, subscribers, age, views and likes into its plot. They are also set on
+their own, so a skin can lay them out as separate labels or icons, leave one out, or style them differently:
+
+- on each video in the add-on's listings (`$INFO[ListItem.Property(views)]`), and on the TV interface's video
+  tiles (lists `200` and `201`);
+- for the playing video, as properties of the Home window
+  (`$INFO[Window(Home).Property(plugin.video.youtube.views)]`), set while it plays as the ones in
+  [While a video plays](#while-a-video-plays) are. Kodi has no infolabel for the playing item's own
+  properties, so `VideoPlayer.Property(...)` doesn't reach them.
+
+| Property | Value |
+|---|---|
+| `subscribers` | its channel's subscribers, as YouTube words them (`1.2M subscribers`) |
+| `views` | its views, as a number with separators (`23,710,451`) |
+| `likes` | its likes, as a number with separators or as YouTube shortens them (`1.2K`) |
+| `published` | when it was published, as YouTube words it (`3 days ago`, `Streamed 2 hours ago`), else its upload date |
+| `upload_date` | its upload date, `YYYY-MM-DD` |
+
+Each is set only when it is known, and empty otherwise: a listing's video has its views and age from YouTube's
+tile, and its subscribers, likes and upload date once its watch page has been read (with **Fetch video
+descriptions** on, as the listing's plot gets them). Words are in the add-on's YouTube language. The channel is
+already `ListItem.Studio` and `ListItem.Director`, and the views are also `ListItem.Votes`.
+
+```xml
+<control type="label">
+    <label>$INFO[ListItem.Property(views),, views]$INFO[ListItem.Property(likes), • , likes]</label>
+    <visible>String.StartsWith(ListItem.FolderPath,plugin://plugin.video.youtube/)</visible>
 </control>
 ```
 
