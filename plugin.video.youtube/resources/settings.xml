@@ -115,6 +115,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="show_settings" type="boolean" label="30441">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="open_tv_on_launch" type="boolean" label="30309" help="30310">
                     <level>0</level>
                     <default>false</default>

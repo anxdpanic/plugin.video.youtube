@@ -6,6 +6,7 @@ import os
 from . import kodi
 
 TV_INTERFACE = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media', 'icon.png')
+SETTINGS = os.path.join(kodi.ADDON_PATH, 'resources', 'tv', 'media', 'icon_settings.png')
 
 # The pinned main menu entry for Subscriptions' channels: an id of its own, as it opens FEsubscriptions' tabs.
 SUBSCRIBED_CHANNELS = 'subscribed_channels'

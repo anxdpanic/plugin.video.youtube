@@ -2084,6 +2084,22 @@ def test_every_channel_menu_entry_has_a_setting_option():
     assert tuple(o.text for o in setting.iter('option')) == router.CHANNEL_MENU_ENTRIES
 
 
+def test_the_main_menu_ends_with_settings_unless_left_out(monkeypatch):
+    """#1739: Settings was only in the TV interface's rail and Kodi's add-on information."""
+    monkeypatch.setattr(router.Plugin, 'menu_entries', lambda self: ([], []))
+    xbmcaddon.SETTINGS.update(show_tv_interface=False, show_accounts=False, show_settings=True)
+    run('').dispatch()
+    assert [url for url, _, _ in xbmcplugin.ITEMS] == [router.url_for('settings')]
+    xbmcaddon.SETTINGS['show_settings'] = False
+    xbmcplugin.reset()
+    run('').dispatch()
+    assert xbmcplugin.ITEMS == []
+    opened = []
+    monkeypatch.setattr(router.kodi.ADDON, 'openSettings', lambda: opened.append(True), raising=False)
+    run('settings').dispatch()
+    assert opened == [True]
+
+
 def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
     """Watch later and Liked videos are the account's, so their channel is: a playlist from another channel is a
     saved one. Without them in the listing, nothing is offered."""

@@ -1178,6 +1178,7 @@ ROUTES = {
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
+    'settings': 'open_settings',
     'account/sign_in': 'sign_in',
     'account/switch': 'switch_account',
     'account/sign_out': 'sign_out',
@@ -1287,6 +1288,8 @@ class Plugin(pages.Pages):
             self._add_tv_interface_entry()
         if kodi.setting_bool('show_accounts'):
             self._add_accounts_entry()
+        if kodi.setting_bool('show_settings'):
+            self._add_settings_entry()
         xbmcplugin.setContent(self.handle, 'files')
         self._add_sort_methods(_sort_methods([], False))
         self._end()
@@ -1305,6 +1308,16 @@ class Plugin(pages.Pages):
         relay.set_art(li, {'icon': icons.media('user.png'), 'thumb': icons.media('user.png')})
         # Only opens a dialog: as a folder its failed listing made Kodi leave the add-on (and re-run it on Back).
         self._add(url_for('accounts'), li, self._browsed_from_outside())
+
+    def _add_settings_entry(self):
+        li = xbmcgui.ListItem(xbmc.getLocalizedString(5), offscreen=True)
+        relay.set_art(li, {'icon': icons.SETTINGS, 'thumb': icons.SETTINGS})
+        # Opens the add-on's settings rather than listing anything, so not a folder (see _add_accounts_entry).
+        self._add(url_for('settings'), li, self._browsed_from_outside())
+
+    def open_settings(self):
+        kodi.ADDON.openSettings()
+        self._end(False)
 
     @staticmethod
     def _browsed_from_outside():
