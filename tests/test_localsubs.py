@@ -93,7 +93,7 @@ def test_import_of_a_file_with_nothing_new_says_so(monkeypatch, tmp_path, englis
     path.write_text(CSV, encoding='utf-8')
     monkeypatch.setattr(xbmcgui.Dialog, 'browse', lambda self, *args, **kwargs: str(path))
     run('local/import/').dispatch()
-    assert xbmcgui.NOTIFICATIONS[-1][1] == 'No new channels in that file'
+    assert xbmcgui.NOTIFICATIONS[-1][1] == 'No new channels in that file.'
 
 
 def test_the_list_has_import_new_feed_and_new_uploads_first_then_each_channel_with_its_avatar(monkeypatch, english):
@@ -136,7 +136,7 @@ def test_add_and_remove_from_the_menus(monkeypatch, english):
     english(30292)
     run('local/add/', '?id=%s&name=Chan' % C).dispatch()
     assert localsubs.channels() == [{'id': C, 'title': 'Chan'}]
-    assert xbmcgui.NOTIFICATIONS[-1][1] == 'Added Chan to local subscriptions'
+    assert xbmcgui.NOTIFICATIONS[-1][1] == 'Added Chan to local subscriptions.'
     run('local/remove/', '?id=%s&name=Chan' % C).dispatch()  # asked, and the answer was No
     assert localsubs.ids() == {C}
     monkeypatch.setattr(xbmcgui.Dialog, 'yesno', lambda self, heading, message, **kwargs: True)
