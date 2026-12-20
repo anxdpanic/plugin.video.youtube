@@ -8,7 +8,7 @@ import xbmcgui
 import xbmcplugin
 from test_mpd import fmt
 
-from resources.lib.youtube import innertube, mpd, router, sabr, service
+from resources.lib.youtube import innertube, livedash, mpd, router, sabr, service
 
 ANDROID = innertube.PLAYER_CLIENTS[2]
 FORMATS = [
@@ -312,3 +312,147 @@ def test_reload_asks_the_named_client_with_the_token(monkeypatch):
     assert (endpoint, key, use_auth) == ('player', 'ios', False)
     assert body['playbackContext']['reloadPlaybackContext'] == {'reloadPlaybackParams': {'token': 'T1'}}
     assert api.player_reload('abcdefghijk', 'web') is None  # only the player clients and the TV's
+
+
+def test_a_live_stream_plays_its_tallest_format_the_cheapest_of_those():
+    assert sabr.best_video(sabr.videos(FORMATS))['itag'] == 337
+    assert sabr.best_video([FORMATS[1], FORMATS[2]])['itag'] == 247  # two 720p formats: the lower bitrate
+
+
+def live_fmt(itag, mime, height=None, **extra):
+    """A live stream's format: segments only, no byte ranges or duration."""
+    data = fmt(itag, mime, height, **extra)
+    for key in ('initRange', 'indexRange', 'approxDurationMs'):
+        del data[key]
+    return data
+
+
+VISIONOS = innertube.PLAYER_CLIENTS[0]
+LIVE_HLS = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/file/index.m3u8'
+APPLE_LIVE_SABR = 'https://rr1.googlevideo.com/videoplayback?source=yt_live_broadcast&sabr=1&c=apple'
+ANDROID_LIVE_SABR = 'https://rr2.googlevideo.com/videoplayback?source=yt_live_broadcast&sabr=1&c=android'
+# What the Apple clients list for a live stream: H.264 only, up to 1080p. The Android client adds VP9.
+APPLE_LIVE = [
+    live_fmt(298, 'video/mp4; codecs="avc1.4d4020"', 720, bitrate=3500000, lastModified='31'),
+    live_fmt(299, 'video/mp4; codecs="avc1.64002a"', 1080, bitrate=5500000, lastModified='32'),
+    live_fmt(140, 'audio/mp4; codecs="mp4a.40.2"', audioChannels=2, bitrate=130000, lastModified='33'),
+]
+ANDROID_LIVE = APPLE_LIVE + [
+    live_fmt(302, 'video/webm; codecs="vp9"', 720, bitrate=2500000, lastModified='34'),
+    live_fmt(303, 'video/webm; codecs="vp9"', 1080, bitrate=4500000, lastModified='35'),
+    live_fmt(308, 'video/webm; codecs="vp9"', 1440, bitrate=9000000, lastModified='36'),
+]
+
+
+def live(formats, sabr_url):
+    data = {'adaptiveFormats': formats, 'hlsManifestUrl': LIVE_HLS}
+    if sabr_url:
+        data['serverAbrStreamingUrl'] = sabr_url
+    return {'streamingData': data, 'playerConfig': RESP['playerConfig'],
+            'videoDetails': {'videoId': 'abcdefghijk', 'title': 'L', 'isLive': True}}
+
+
+class LiveApi(Api):
+    """A live stream from the first player client (visionOS), and what the Android client answers."""
+    first = live(APPLE_LIVE, APPLE_LIVE_SABR)
+    android = live(ANDROID_LIVE, ANDROID_LIVE_SABR)
+
+    def __init__(self):
+        self.asked = []
+
+    def player(self, video_id):
+        return self.first, VISIONOS
+
+    def player_as(self, video_id, client_key):
+        self.asked.append(client_key)
+        return self.android, next(c for c in innertube.PLAYER_CLIENTS if c['key'] == client_key)
+
+
+@pytest.fixture
+def live_sabr(monkeypatch):
+    """The Live streams setting picks inputstream.sabr, which is installed; the SABR playback setting (videos)
+    stays off."""
+    xbmcaddon.SETTINGS[livedash.SETTING] = livedash.SABR
+    xbmcaddon.SETTINGS[sabr.SETTING] = False
+    monkeypatch.setitem(xbmc.CONDITIONS, 'System.AddonIsEnabled(inputstream.sabr)', True)
+
+
+def play_live(monkeypatch, api, query=''):
+    from resources.lib.youtube import http
+
+    def offline(url, headers=None, **kwargs):
+        raise http.HTTPError(0, b'', url)
+    monkeypatch.setattr(http, 'request', offline)
+    monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '61152')
+    plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk' + query])
+    plugin.api = api
+    plugin.play()
+    [(ok, li)] = xbmcplugin.RESOLVED
+    return ok, li
+
+
+def sabr_properties(li):
+    return {k[len('inputstream.sabr.'):]: v for k, v in li.properties.items() if k.startswith('inputstream.sabr.')}
+
+
+def test_with_the_live_streams_setting_a_live_stream_plays_through_inputstream_sabr(monkeypatch, live_sabr):
+    """Its HLS stops at 1080p H.264; over SABR the Android client's VP9 plays, here 1440p."""
+    api = LiveApi()
+    ok, li = play_live(monkeypatch, api)
+    props = sabr_properties(li)
+    assert ok and li.path == ANDROID_LIVE_SABR and li.properties['inputstream'] == 'inputstream.sabr'
+    assert api.asked == ['android']
+    assert props['reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/android'
+    assert props['client_name'] == '3'
+
+
+def test_a_live_stream_plays_at_one_quality_the_best_the_settings_allow(monkeypatch, live_sabr):
+    """At the live edge segments come as they're made, which says nothing of the connection: adapting, a live
+    stream stayed on its first format or dropped on a reply that had waited for the encoder."""
+    _, li = play_live(monkeypatch, LiveApi())
+    props = sabr_properties(li)
+    assert props['video_format'] == '308:36' and props['video_formats'] == sabr.video_entry(ANDROID_LIVE[5])
+    xbmcplugin.RESOLVED.clear()
+    xbmcaddon.SETTINGS['max_quality'] = 1080
+    _, li = play_live(monkeypatch, LiveApi())
+    assert sabr_properties(li)['video_format'] == '303:35'  # the cheaper 1080p
+    xbmcplugin.RESOLVED.clear()
+    xbmcaddon.SETTINGS['codec'] = 'avc1'
+    _, li = play_live(monkeypatch, LiveApi())
+    assert sabr_properties(li)['video_format'] == '299:32'
+
+
+@pytest.mark.parametrize('android', ['nothing taller', 'no sabr address', 'no stream'])
+def test_a_live_stream_keeps_the_response_in_hand_when_android_goes_no_higher(monkeypatch, live_sabr, android):
+    class Api(LiveApi):
+        pass
+    if android == 'nothing taller':
+        Api.android = live(APPLE_LIVE, ANDROID_LIVE_SABR)
+    elif android == 'no sabr address':
+        Api.android = live(ANDROID_LIVE, None)
+    else:
+        Api.android = None
+    ok, li = play_live(monkeypatch, Api())
+    props = sabr_properties(li)
+    assert ok and li.path == APPLE_LIVE_SABR and props['video_format'] == '299:32'
+    assert props['reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/visionos'
+
+
+@pytest.mark.parametrize('why', ['hls setting', 'only the videos setting', 'not installed', 'play from start',
+                                 'no sabr address'])
+def test_otherwise_a_live_stream_plays_its_hls_with_inputstream_adaptive(monkeypatch, live_sabr, why):
+    api, query = LiveApi(), ''
+    if why == 'hls setting':
+        xbmcaddon.SETTINGS[livedash.SETTING] = livedash.HLS
+    elif why == 'only the videos setting':  # the SABR playback setting is for videos, not live streams
+        xbmcaddon.SETTINGS[livedash.SETTING] = livedash.HLS
+        xbmcaddon.SETTINGS[sabr.SETTING] = True
+    elif why == 'not installed':
+        monkeypatch.setitem(xbmc.CONDITIONS, 'System.AddonIsEnabled(inputstream.sabr)', False)
+    elif why == 'play from start':  # inputstream.sabr starts at the live edge
+        query = '&from_start=1'
+    else:
+        api.first, api.android = live(APPLE_LIVE, None), live(ANDROID_LIVE, None)
+    ok, li = play_live(monkeypatch, api, query)
+    assert ok and li.path == LIVE_HLS and li.properties['inputstream'] == 'inputstream.adaptive'
+    assert li.properties['inputstream.adaptive.stream_selection_type'] == 'fixed-res'

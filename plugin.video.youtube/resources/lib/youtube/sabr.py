@@ -6,7 +6,16 @@ A player response carries a SABR address (streamingData.serverAbrStreamingUrl) b
 addresses. With the sabr_playback setting on and inputstream.sabr installed, a video plays from that
 address: the ListItem names the formats inputstream.sabr may choose among, by the same settings that build
 the DASH manifest (Maximum quality, Video codec, HDR, Audio formats, Surround), and it picks the quality as
-it plays. Live streams, Audio only, Choose quality and external players keep to the DASH and HLS paths.
+it plays. Audio only, Choose quality and external players keep to the DASH and HLS paths.
+
+Live streams play through it when the Live streams setting picks inputstream.sabr (not by the sabr_playback
+setting): YouTube's live HLS stops at 1080p H.264, while SABR carries the VP9 formats, 1440p and up where the
+stream has them. They come from the Android client, whose live formats include VP9 where the Apple clients'
+are H.264 only (see router.Plugin._sabr_live). A live stream plays at one quality, the best the settings
+allow (see best_video), as its HLS plays at a fixed resolution: at the live edge YouTube sends each segment as
+it's made, which says nothing of the connection's speed, so inputstream.sabr adapting a live stream stayed on
+its first format, or dropped to a lower one on a reply that had waited for the encoder. Play from start keeps
+to inputstream.adaptive: inputstream.sabr starts a live stream at its live edge.
 
 A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
@@ -95,6 +104,11 @@ def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):
     """The audio formats to offer: mpd's choice, less those SABR refuses, with or without a direct address."""
     return [f for f in mpd.select_audio(formats, families, surround, direct=False)
             if f['itag'] not in NOT_OVER_SABR]
+
+
+def best_video(offered):
+    """The video format a live stream plays at: the tallest offered, the cheapest of those."""
+    return max(offered, key=lambda f: (f.get('height', 0), -f.get('bitrate', 0)))
 
 
 def start_video(offered):

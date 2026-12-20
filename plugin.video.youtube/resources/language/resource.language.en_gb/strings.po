@@ -1339,7 +1339,7 @@ msgid "Play with InputStream SABR"
 msgstr ""
 
 msgctxt "#30396"
-msgid "Play videos through the InputStream SABR add-on, which plays YouTube's own streaming (SABR) and picks the quality as it plays, within the quality, codec and audio settings above. Live streams, Audio only and Choose quality still play with InputStream Adaptive. Needs InputStream SABR installed."
+msgid "Play videos through the InputStream SABR add-on, which plays YouTube's own streaming (SABR) and picks the quality as it plays, within the quality, codec and audio settings above. Audio only and Choose quality still play with InputStream Adaptive, and live streams as the Live streams setting says. Needs InputStream SABR installed."
 msgstr ""
 
 msgctxt "#30397"
@@ -1355,7 +1355,7 @@ msgid "DASH, with the last hours to rewind"
 msgstr ""
 
 msgctxt "#30400"
-msgid "How live streams play. YouTube's HLS keeps only the last half minute, so a live stream can't be rewound and Play from start barely goes back. DASH keeps up to the last four hours: rewind, and Play from start from there. HLS plays if DASH can't be set up (or through a proxy)."
+msgid "How live streams play. YouTube's HLS keeps only the last half minute, so a live stream can't be rewound and Play from start barely goes back. DASH keeps up to the last four hours: rewind, and Play from start from there. HLS plays if DASH can't be set up (or through a proxy). InputStream SABR plays YouTube's own streaming at the best quality the quality and codec settings allow, with VP9 up to 1440p and 4K where the stream has it (HLS stops at 1080p H.264), and rewinds as far as YouTube keeps; Play from start still plays HLS. It needs InputStream SABR installed, else HLS plays."
 msgstr ""
 
 msgctxt "#30401"
@@ -1504,4 +1504,8 @@ msgstr ""
 
 msgctxt "#30437"
 msgid "Ask each time"
+msgstr ""
+
+msgctxt "#30438"
+msgid "InputStream SABR, at the best quality"
 msgstr ""

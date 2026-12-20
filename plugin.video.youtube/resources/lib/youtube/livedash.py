@@ -25,7 +25,7 @@ from xml.sax.saxutils import escape
 from . import http, kodi
 
 SETTING = 'live_playback'
-HLS, DASH = 0, 1  # the setting's choices: YouTube's HLS, or this
+HLS, DASH, SABR = 0, 1, 2  # the setting's choices: YouTube's HLS, this, or inputstream.sabr (see sabr.py)
 CLIENT = 'android'
 PATH = '/live/'  # the service's address for a live stream's manifest, + the video id + .mpd
 MAX_WINDOW = 4 * 3600  # what YouTube's own live DASH keeps

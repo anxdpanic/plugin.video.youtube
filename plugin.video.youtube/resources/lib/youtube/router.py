@@ -413,8 +413,17 @@ def _is_live(resp):
         data.get('hlsManifestUrl') and not any(f.get('initRange') for f in data.get('adaptiveFormats', [])))
 
 
+def _tallest(resp):
+    """The height of a response's tallest video format; 0 without any."""
+    return max((f.get('height', 0) for f in resp.get('streamingData', {}).get('adaptiveFormats', [])
+                if f.get('mimeType', '').startswith('video/')), default=0)
+
+
 # The player client whose live HLS carries the sound in each variant's own segments.
 MUXED_LIVE_CLIENT = 'android'
+# The player client a live stream plays through inputstream.sabr from: its live formats include VP9 (1440p and up
+# where the stream has them), where the Apple clients' live formats are H.264 only, up to 1080p.
+SABR_LIVE_CLIENT = 'android'
 
 
 def _demuxed_hls(resp):
@@ -1972,11 +1981,13 @@ class Plugin(pages.Pages):
                 return self._fail_resolve(_player_error_message(exc))
             client = TV
         live = _is_live(resp)
-        if live and client is not TV:
-            resp, client = self._muxed_live(video_id, resp, client)
         # The TV player's streams play only through inputstream.sabr, whatever the SABR playback setting.
         sabr_wanted = player_url is not None or self._wants_sabr(live)
+        if sabr_wanted and live and client is not TV:
+            resp, client = self._sabr_live(video_id, resp, client)
         li = self._sabr_item(video_id, resp, client, player_url) if sabr_wanted else None
+        if li is None and live and client is not TV:
+            resp, client = self._muxed_live(video_id, resp, client)
         if li is None and player_url is None:
             li = self._adaptive_item(video_id, resp, client, live)
         if li is False:  # the viewer cancelled the choice of quality
@@ -2097,14 +2108,17 @@ class Plugin(pages.Pages):
         return li
 
     def _wants_sabr(self, live):
-        """Whether to play through inputstream.sabr what the app clients offer: with the experimental SABR
-        playback setting on (see sabr.py), where it can (see _can_play_sabr)."""
-        return kodi.setting_bool(sabr.SETTING) and self._can_play_sabr(live)
+        """Whether to play through inputstream.sabr what the app clients offer: a video with the experimental
+        SABR playback setting on, a live stream when the Live streams setting picks inputstream.sabr (see sabr.py),
+        where it can (see _can_play_sabr)."""
+        wanted = kodi.setting_int(livedash.SETTING) == livedash.SABR if live else kodi.setting_bool(sabr.SETTING)
+        return wanted and self._can_play_sabr(live)
 
     def _can_play_sabr(self, live):
-        """Whether inputstream.sabr can play this: a video played with its picture at every quality, with
-        inputstream.sabr installed and the service running to answer its reloads."""
-        if live or self.params.get('choose') or self._wants_audio_only(live):
+        """Whether inputstream.sabr can play this: a video or live stream played with its picture at every
+        quality, with inputstream.sabr installed and the service running to answer its reloads. A live stream's
+        Play from start isn't one: inputstream.sabr starts at the live edge."""
+        if self.params.get('choose') or self._wants_audio_only(live) or (live and self.params.get('from_start')):
             return False
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         return bool(port) and sabr.installed()
@@ -2142,6 +2156,8 @@ class Plugin(pages.Pages):
             return None
         audio = sabr.start_audio(audios, kodi.setting('audio_track') or 'original', self.api.hl,
                                  kodi.setting('audio_codec') or 'any')
+        if _is_live(resp):
+            videos = [sabr.best_video(videos)]  # one quality, the best allowed (see sabr.py)
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
         li = sabr.list_item(resp, client, videos, audios, sabr.start_video(videos), audio,
                             sabr.reload_address(port, video_id, client['key']), player_url)
@@ -2177,6 +2193,22 @@ class Plugin(pages.Pages):
     def _fail_resolve(self, message):
         self._notify(message, error=True)
         xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
+
+    def _sabr_live(self, video_id, resp, client):
+        """A live stream's player response for inputstream.sabr: the Android client's when it has a SABR address
+        and goes higher than the one in hand (see SABR_LIVE_CLIENT), else the one in hand."""
+        if client.get('key') == SABR_LIVE_CLIENT:
+            return resp, client
+        try:
+            other, other_client = self.api.player_as(video_id, SABR_LIVE_CLIENT)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('live %s: no %s stream (%s)' % (video_id, SABR_LIVE_CLIENT, exc))
+            return resp, client
+        if other and _is_live(other) and sabr.streaming(other)[0] and _tallest(other) > _tallest(resp):
+            kodi.log('live %s: SABR from the %s client, up to %dp (%s: %dp)'
+                     % (video_id, SABR_LIVE_CLIENT, _tallest(other), client['key'], _tallest(resp)))
+            return other, other_client
+        return resp, client
 
     def _muxed_live(self, video_id, resp, client):
         """A live stream from the Android client when the one in hand keeps its sound apart (see _demuxed_hls):
