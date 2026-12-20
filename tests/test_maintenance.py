@@ -102,7 +102,7 @@ def test_route_asks_first_then_clears_and_reports(stored, monkeypatch, english):
 def test_route_reports_nothing_to_clear(monkeypatch, english):
     english(30159)
     run('cache', True, monkeypatch)
-    assert xbmcgui.NOTIFICATIONS[0][1] == 'Nothing to clear'
+    assert xbmcgui.NOTIFICATIONS[0][1] == 'Nothing to clear.'
 
 
 def test_unknown_action_does_nothing(monkeypatch):
