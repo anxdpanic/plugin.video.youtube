@@ -1259,27 +1259,27 @@ msgid "Live chat"
 msgstr ""
 
 msgctxt "#30376"
-msgid "Add to favourites"
+msgid "Add to local favourites"
 msgstr ""
 
 msgctxt "#30377"
-msgid "Remove from favourites"
+msgid "Remove from local favourites"
 msgstr ""
 
 msgctxt "#30378"
-msgid "Favourites"
+msgid "Local favourites"
 msgstr ""
 
 msgctxt "#30379"
-msgid "No favourites yet. Add channels, playlists and videos from their menus."
+msgid "No local favourites yet. Add channels, playlists and videos from their menus."
 msgstr ""
 
 msgctxt "#30380"
-msgid "%s added to favourites."
+msgid "%s added to local favourites."
 msgstr ""
 
 msgctxt "#30381"
-msgid "Add to or remove from favourites"
+msgid "Add to or remove from local favourites"
 msgstr ""
 
 msgctxt "#30382"
@@ -1299,7 +1299,7 @@ msgid "Import version 7's bookmarks"
 msgstr ""
 
 msgctxt "#30389"
-msgid "Version 7 kept bookmarks per account. Its bookmarked channels go into the local subscriptions, its bookmarked videos and playlists into the favourites. Ones already there aren't added again."
+msgid "Version 7 kept bookmarks per account. Its bookmarked channels go into the local subscriptions, its bookmarked videos and playlists into the local favourites. Ones already there aren't added again."
 msgstr ""
 
 msgctxt "#30390"
@@ -1307,7 +1307,7 @@ msgid "No bookmarks from version 7 found."
 msgstr ""
 
 msgctxt "#30391"
-msgid "Added %d channels to the local subscriptions and %d favourites."
+msgid "Added %d channels to the local subscriptions and %d videos/playlists to the local favourites."
 msgstr ""
 
 msgctxt "#30392"
