@@ -1037,3 +1037,37 @@ def test_a_window_opened_again_doesnt_take_its_empty_lists_for_a_reload(monkeypa
     new.adopt(old.handover)
     monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '0')
     assert not new._skin_reloaded()
+
+
+def video_menu_labels(monkeypatch, hidden, in_tv=True):
+    """The labels of a video tile's menu in the TV interface, with the menu_hidden setting naming `hidden`."""
+    import xbmcaddon
+    import xbmcgui
+
+    from resources.lib.youtube import router
+    from resources.lib.youtube.tv import window
+
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_SETTING, '|'.join(hidden))
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.MENU_HIDDEN_TV, in_tv)
+    menus = []
+    monkeypatch.setattr(xbmcgui.Dialog, 'contextmenu', lambda self, items: menus.append(items) or -1, raising=False)
+    tile = dict(video('aaaaaaaaaaa'), channel='Chan', channel_id='UCcccccccccccccccccccccc')
+    win = window.TVWindow()
+    win.stack = [model.Screen({'ep': 'browse', 'id': 'FEsubscriptions'}, 'Subscriptions', lambda desc: page([]))]
+    win.screen.rows = [model.Row('', [tile])]
+    win.getControl = lambda control_id: type('List', (), {'getSelectedPosition': lambda s: 0})()
+    win._context_menu()
+    return menus[0]
+
+
+def test_the_tv_interfaces_video_menu_leaves_out_what_the_setting_names(monkeypatch):
+    """#1746: the TV interface's video menus offered the entries the menu_hidden setting leaves out."""
+    every = video_menu_labels(monkeypatch, [])
+    assert {'str30184', 'str30104', 'str30311', 'str30103'} <= set(every)
+    kept = video_menu_labels(monkeypatch, ['quality', 'related', 'comments', 'channel', 'local_feeds'])
+    assert not {'str30184', 'str30104', 'str30311', 'str30103', 'str30420'} & set(kept)
+    assert len(kept) == len(every) - 5
+
+
+def test_the_subsetting_keeps_every_entry_in_the_tv_interface(monkeypatch):
+    assert 'str30184' in video_menu_labels(monkeypatch, ['quality'], in_tv=False)

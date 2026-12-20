@@ -257,6 +257,11 @@
                         <multiselect>true</multiselect>
                     </control>
                 </setting>
+                <setting id="menu_hidden_tv" type="boolean" label="30442" help="30443" parent="menu_hidden">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="menu_shuffle" type="boolean" label="30416" help="30417">
                     <level>0</level>
                     <default>true</default>
