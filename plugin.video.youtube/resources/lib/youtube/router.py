@@ -1586,12 +1586,12 @@ class Plugin(pages.Pages):
         self._finish_listing([{'kind': 'folder'}])
 
     def _add_your_videos(self):
-        """Your videos, at the top of Library: the account's own uploads, private and unlisted ones too (YouTube's
+        """Your videos, first in Library: the account's own uploads, private and unlisted ones too (YouTube's
         My videos page, FEmy_videos). The TV app's Library has no row for them. It can go in the main menu."""
         label = kodi.string(30331)
         li = xbmcgui.ListItem(label, offscreen=True)
         relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
-        li.setProperty('SpecialSort', 'top')
+        # Listed first, but not kept at the top: sorting by name sorts it with the others (#1740).
         menu = [(kodi.string(30106), 'RunPlugin(%s)' % url_for('pin', id=icons.YOUR_VIDEOS, title=label, label=30331))]
         self._add(url_for('browse', id=icons.YOUR_VIDEOS, title=label), li, True, menu)
 

@@ -1949,7 +1949,7 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     run('browse', '?id=FElibrary').dispatch()
     url, li, folder = xbmcplugin.ITEMS[0]
     assert folder and url == router.url_for('browse', id='FEmy_videos', title='str30331')
-    assert li.getProperty('SpecialSort') == 'top'
+    assert li.getProperty('SpecialSort') == ''  # first, but sorted with the others (#1740)
     assert ('str30106', 'RunPlugin(%s)' % router.url_for('pin', id='FEmy_videos', title='str30331', label=30331)) \
         in li.context_menu
     xbmcplugin.reset()
