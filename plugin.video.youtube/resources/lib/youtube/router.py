@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
 """Plugin entry: routes, directory listings, playback and the account/menu dialogs."""
+import datetime
 import json
 import random
 import sqlite3
@@ -100,10 +101,17 @@ def error_message(exc):
     return kodi.string(string_id)
 
 
+def format_number(value):
+    """1234567 -> '1,234,567' with the thousands separator of Kodi's regional settings ('1.234.567' for German).
+    A region that sets none is written without one."""
+    return f'{int(value):,}'.replace(',', xbmc.getRegion('thousandsep'))
+
+
 def format_count(value):
-    """'456789' -> '456,789'; text YouTube already formatted ('456K') is kept."""
+    """'456789' -> '456,789' (in the regional format, see format_number); text YouTube already formatted ('456K')
+    is kept."""
     value = str(value)
-    return f'{int(value):,}' if value.isdigit() else value
+    return format_number(value) if value.isdigit() else value
 
 
 C_INT_MAX = 2 ** 31 - 1
@@ -165,7 +173,7 @@ def _plot_facts(item, known):
     facts = [item['channel'], item.get('subscribers') or known.get('s'),
              item['published'] or known.get('t') or known.get('p')]
     if item['views']:
-        facts.append(kodi.formatted(30304 if item['live'] else 30303, '{:,}'.format(item['views'])))
+        facts.append(kodi.formatted(30304 if item['live'] else 30303, format_number(item['views'])))
     if known.get('l'):
         facts.append(kodi.formatted(30305, format_count(known['l'])))
     return facts
@@ -173,8 +181,8 @@ def _plot_facts(item, known):
 
 def fact_properties(item, known):
     """A listed video's facts as ListItem properties for skins (#1744, overlay.FACTS): its channel's subscribers,
-    its views and likes and when it was published, as its plot shows them, and its upload_date (YYYY-MM-DD) once
-    its watch page has given it. `known` is what the watch page said (see _plot_facts). Those not known are left
+    its views and likes and when it was published, as its plot shows them, and its upload_date (in the short date
+    format of Kodi's regional settings, see localized_date) once its watch page has given it. `known` is what the watch page said (see _plot_facts). Those not known are left
     out."""
     return dict(watch_page_facts(known), **_known_facts({
         'subscribers': item.get('subscribers'), 'views': format_count(item['views']) if item['views'] else '',
@@ -187,14 +195,25 @@ def playing_fact_properties(info, known):
     return dict(watch_page_facts(known), **_known_facts({
         'subscribers': info.get('subscribers'), 'views': format_count(info['views']) if info['views'] else '',
         'likes': format_count(info['likes']) if info.get('likes') else '',
-        'published': info.get('published') or info.get('date'), 'upload_date': info.get('date')}))
+        'published': info.get('published') or info.get('date'),
+        'upload_date': localized_date(info.get('date'))}))
+
+
+def localized_date(iso_date):
+    """'2026-12-20' in the short date format of Kodi's regional settings ('20.12.2026', '12/20/2026', ...);
+    text that isn't an ISO date is returned as it is."""
+    try:
+        return datetime.date.fromisoformat(iso_date).strftime(xbmc.getRegion('dateshort'))
+    except (TypeError, ValueError):
+        return iso_date
 
 
 def watch_page_facts(known):
     """The facts a video's watch page gave (the descriptions store's entry for it, see _plot_facts)."""
     known = known or {}
     return _known_facts({'subscribers': known.get('s'), 'likes': format_count(known['l']) if known.get('l') else '',
-                         'published': known.get('t') or known.get('p'), 'upload_date': known.get('p')})
+                         'published': known.get('t') or known.get('p'),
+                         'upload_date': localized_date(known.get('p'))})
 
 
 def _known_facts(facts):
@@ -259,7 +278,7 @@ def _details_plot(info):
     """The Info dialog's plot: a facts line (channel, subscribers, date, views, likes), then the
     description."""
     facts = [x for x in (info['channel'], info.get('subscribers'), info.get('published') or info.get('date'),
-                         kodi.formatted(30303, '{:,}'.format(info['views'])) if info['views'] else '',
+                         kodi.formatted(30303, format_number(info['views'])) if info['views'] else '',
                          kodi.formatted(30305, format_count(info['likes'])) if info.get('likes') else '') if x]
     plot = info['plot']
     if facts:
