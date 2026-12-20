@@ -14,11 +14,11 @@ router.SABR_CLIENT and router.Plugin._sabr_response).
 
 Live streams play through it when the Live streams setting picks inputstream.sabr (not by the sabr_playback
 setting): YouTube's live HLS stops at 1080p H.264, while SABR carries the VP9 formats, 1440p and up where the
-stream has them, which the Android client's live formats include. A live stream plays at one quality, the best the settings
-allow (see best_video), as its HLS plays at a fixed resolution: at the live edge YouTube sends each segment as
-it's made, which says nothing of the connection's speed, so inputstream.sabr adapting a live stream stayed on
-its first format, or dropped to a lower one on a reply that had waited for the encoder. Play from start keeps
-to inputstream.adaptive: inputstream.sabr starts a live stream at its live edge.
+stream has them, which the Android client's live formats include. A live stream plays at one quality, the
+best the settings allow (see best_video), as its HLS plays at a fixed resolution: at the live edge YouTube sends
+each segment as it's made, which says nothing of the connection's speed, so inputstream.sabr adapting a live
+stream stayed on its first format, or dropped to a lower one on a reply that had waited for the encoder. Play
+from start keeps to inputstream.adaptive: inputstream.sabr starts a live stream at its live edge.
 
 A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
