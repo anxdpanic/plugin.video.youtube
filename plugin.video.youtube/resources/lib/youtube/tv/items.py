@@ -82,6 +82,7 @@ def video_tile(item, known, threshold, fanart=''):
     li.setLabel2(' • '.join(m for m in meta if m))
     relay.set_art(li, {'thumb': item['thumb'], 'fanart': fanart or item['thumb']})
     li.setProperty('plot', router.video_plot(item, known, threshold))
+    router.set_properties(li, router.fact_properties(item, known))
     if item['live']:
         li.setProperty('badge', kodi.string(30127))
         li.setProperty('badge_color', LIVE_COLOR)

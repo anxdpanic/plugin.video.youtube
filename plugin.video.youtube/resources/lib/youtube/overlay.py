@@ -43,6 +43,10 @@ VIDEO_PROPERTY = 'plugin.video.youtube.video_id'
 PENDING_PROPERTY = 'youtube.overlay_pending'
 LIVE_PROPERTY = 'plugin.video.youtube.live'
 LIKE_PROPERTY = 'plugin.video.youtube.like_status'  # see rating.publish
+# The playing video's facts (see router.fact_properties), each as a Home window property named after it:
+# plugin.video.youtube.views and so on. Kodi has no infolabel for the playing item's own properties.
+FACTS = ('subscribers', 'views', 'likes', 'published', 'upload_date')
+FACT_PROPERTY = 'plugin.video.youtube.%s'
 COMMENTS, RELATED, REPLIES, CHAT = 'comments', 'related', 'replies', 'chat'
 NEWEST_COMMENTS = 'comments_newest'  # the comments, newest first: the order button's other order
 TAB_BUTTONS = {COMMENTS: 101, RELATED: 102, CHAT: 104}
@@ -77,12 +81,15 @@ def playing_live():
     return bool(xbmcgui.Window(10000).getProperty(LIVE_PROPERTY))
 
 
-def expect(video_id, path, live=False, preview=None):
+def expect(video_id, path, live=False, preview=None, facts=None):
     """From the plugin, as it hands Kodi a video's streams: name the video once it plays from `path`. `preview` is
-    its storyboard for seek previews (see seekpreview.board), when it has one."""
+    its storyboard for seek previews (see seekpreview.board), when it has one; `facts` its facts for skins (see
+    FACTS)."""
     pending = {'v': video_id, 'path': path, 'live': live}
     if preview:
         pending['preview'] = preview
+    if facts:
+        pending['facts'] = facts
     xbmcgui.Window(10000).setProperty(PENDING_PROPERTY, json.dumps(pending))
 
 
@@ -91,6 +98,16 @@ def _forget_playing():
     window.clearProperty(VIDEO_PROPERTY)
     window.clearProperty(LIVE_PROPERTY)
     window.clearProperty(LIKE_PROPERTY)
+    _publish_facts(window, {})
+
+
+def _publish_facts(window, facts):
+    """Set the playing video's facts (see FACTS) as Home window properties, clearing those it hasn't got."""
+    for name in FACTS:
+        if facts.get(name):
+            window.setProperty(FACT_PROPERTY % name, facts[name])
+        else:
+            window.clearProperty(FACT_PROPERTY % name)
 
 
 class NowPlaying(xbmc.Player):
@@ -115,6 +132,7 @@ class NowPlaying(xbmc.Player):
             new = window.getProperty(VIDEO_PROPERTY) != wanted['v']  # not the same video's streams starting again
             window.setProperty(VIDEO_PROPERTY, wanted['v'])
             window.setProperty(LIVE_PROPERTY, '1' if wanted.get('live') else '')
+            _publish_facts(window, wanted.get('facts') or {})
             if new:
                 window.clearProperty(LIKE_PROPERTY)
                 if self.started:

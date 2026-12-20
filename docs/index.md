@@ -16,8 +16,9 @@ needs Kodi 21 (Omega) or later and InputStream Adaptive, which Kodi installs wit
 
 ## Documentation
 
-- [Skinning](skinning.md): how a skin can restyle the TV interface and the player overlay, and what its own
-  layouts have to keep.
+- [Skinning](skinning.md): how a skin can restyle the TV interface and the player overlay, what its own
+  layouts have to keep, and how any skin can show a video's facts (subscribers, views, likes, upload date) on
+  their own.
 
 ## Help and feedback
 

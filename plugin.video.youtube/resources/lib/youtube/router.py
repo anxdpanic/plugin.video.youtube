@@ -171,6 +171,41 @@ def _plot_facts(item, known):
     return facts
 
 
+def fact_properties(item, known):
+    """A listed video's facts as ListItem properties for skins (#1744, overlay.FACTS): its channel's subscribers,
+    its views and likes and when it was published, as its plot shows them, and its upload_date (YYYY-MM-DD) once
+    its watch page has given it. `known` is what the watch page said (see _plot_facts). Those not known are left
+    out."""
+    return dict(watch_page_facts(known), **_known_facts({
+        'subscribers': item.get('subscribers'), 'views': format_count(item['views']) if item['views'] else '',
+        'published': item['published']}))
+
+
+def playing_fact_properties(info, known):
+    """fact_properties for the video about to play: from its player response's details (parser.video_details),
+    and what its watch page said, if it was read (`known`), for what those lack."""
+    return dict(watch_page_facts(known), **_known_facts({
+        'subscribers': info.get('subscribers'), 'views': format_count(info['views']) if info['views'] else '',
+        'likes': format_count(info['likes']) if info.get('likes') else '',
+        'published': info.get('published') or info.get('date'), 'upload_date': info.get('date')}))
+
+
+def watch_page_facts(known):
+    """The facts a video's watch page gave (the descriptions store's entry for it, see _plot_facts)."""
+    known = known or {}
+    return _known_facts({'subscribers': known.get('s'), 'likes': format_count(known['l']) if known.get('l') else '',
+                         'published': known.get('t') or known.get('p'), 'upload_date': known.get('p')})
+
+
+def _known_facts(facts):
+    return {name: value for name, value in facts.items() if value}
+
+
+def set_properties(li, properties):
+    for name, value in properties.items():
+        li.setProperty(name, value)
+
+
 def _plot_status(item, threshold):
     """Live or upcoming, the tile's badges, and how much of it has been watched."""
     status = []
@@ -1880,6 +1915,7 @@ class Plugin(pages.Pages):
                    'fanart': self._channel_fanart(channel_id) or item['thumb'], 'landscape': item['thumb']})
         li.setProperty('IsPlayable', 'true')
         li.setProperty('youtube.video_id', video_id)
+        set_properties(li, fact_properties(item, known))
         in_watch_later = watchlater.tile_listed(item, self.params.get('id') or self.params.get('bid'))
         menu = _video_menu(item, video_id, channel_id, self._signed_in(), in_watch_later, self._subscribed(),
                            self._local(), self._external_player(), offers_kodi_player(), self._hidden_menu(),
@@ -2034,7 +2070,10 @@ class Plugin(pages.Pages):
         if li is None:
             return self._fail_resolve(kodi.string(30120))
         path = li.getPath()
-        self._apply_details(li, self._play_details(video_id, resp, from_tv=player_url is not None))
+        info = self._play_details(video_id, resp, from_tv=player_url is not None)
+        facts = playing_fact_properties(info, self.descriptions.get(video_id))
+        set_properties(li, facts)
+        self._apply_details(li, info)
         if not live:
             sponsorblock.apply(li, video_id)
         if self.params.get('t'):  # start part way in (a chapter, or a start time in the path)
@@ -2051,7 +2090,7 @@ class Plugin(pages.Pages):
         watch_later = False if incognito else watchlater.how(bool(self.params.get('wl')))
         if self.api.signed_in() and (report or rating.enabled() or watch_later):
             history.publish(video_id, path, report=report, watch_later=watch_later)
-        overlay.expect(video_id, path, live, None if live else seekpreview.board(resp))
+        overlay.expect(video_id, path, live, None if live else seekpreview.board(resp), facts)
         xbmcplugin.setResolvedUrl(self.handle, True, li)
 
     def overlay(self):

@@ -30,8 +30,8 @@ ITEM_PROPERTIES = {
                        'text', 'current', 'wave', 'tint'},
     'youtube-overlay.xml': {'kind', 'text'},
 }
-# Set for skins and the code's own use, but not drawn by the bundled layouts.
-UNDRAWN = {'author', 'video_id'}
+# Set for skins and the code's own use, but not drawn by the bundled layouts: a video's facts among them.
+UNDRAWN = {'author', 'video_id'} | set(overlay.FACTS)
 HOME_PROPERTIES = {overlay.VIDEO_PROPERTY, overlay.LIVE_PROPERTY, overlay.LIKE_PROPERTY,
                    seekpreview.SHEET, seekpreview.GRID, seekpreview.COL, seekpreview.ROW, seekpreview.AT}
 COLOR_ROLES = {'background', 'surface', 'accent', 'text', 'text_dim'}
@@ -57,7 +57,14 @@ def set_by_code():
               if hasattr(overlay, constant)}
     seek = read(os.path.join(SOURCES, 'seekpreview.py'))
     names |= {getattr(seekpreview, constant) for constant in re.findall(r'setProperty\(([A-Z_]+),', seek)}
-    return names | {window.PLOT_SCROLL, 'row0.title', 'row1.title'}
+    return names | {window.PLOT_SCROLL, 'row0.title', 'row1.title'} | facts_set()
+
+
+def facts_set():
+    """A video's facts, which router.fact_properties names and router.set_properties sets, when the code does."""
+    text = code()
+    assert 'set_properties(li, fact_properties(' in text and 'set_properties(li, facts)' in text
+    return set(overlay.FACTS)
 
 
 def layout(template):
