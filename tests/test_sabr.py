@@ -142,7 +142,7 @@ def sabr_on(monkeypatch):
     monkeypatch.setitem(xbmc.CONDITIONS, 'System.AddonIsEnabled(inputstream.sabr)', True)
 
 
-def play(monkeypatch, query=''):
+def play(monkeypatch, query='', api=None):
     from resources.lib.youtube import http
 
     def offline(url, headers=None, **kwargs):
@@ -150,7 +150,7 @@ def play(monkeypatch, query=''):
     monkeypatch.setattr(http, 'request', offline)
     monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '61152')
     plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk' + query])
-    plugin.api = Api()
+    plugin.api = api or Api()
     plugin.play()
     [(ok, li)] = xbmcplugin.RESOLVED
     return ok, li
@@ -172,6 +172,50 @@ def test_its_captions_are_files_named_with_their_language(monkeypatch, sabr_on):
     assert li.subtitles[0] == 'http://127.0.0.1:61152/sub/abcdefghijk/0.de.vtt'
     assert all(sub.endswith('.vtt') for sub in li.subtitles)  # WebVTT, whatever the Subtitle format setting
     assert service.SUBTITLE.match('/sub/abcdefghijk/0.de.vtt').groups() == ('abcdefghijk', '0', 'vtt')
+
+
+VISIONOS_SABR_URL = 'https://rr1.googlevideo.com/videoplayback?sabr=1&c=visionos'
+
+
+class VisionApi(Api):
+    """The video from the first player client (visionOS), and what the Android client answers."""
+    android = RESP
+
+    def __init__(self):
+        self.asked = []
+
+    def player(self, video_id):
+        return dict(RESP, streamingData=dict(RESP['streamingData'], serverAbrStreamingUrl=VISIONOS_SABR_URL)), \
+            innertube.PLAYER_CLIENTS[0]
+
+    def player_as(self, video_id, client_key):
+        self.asked.append(client_key)
+        if self.android is None:
+            raise innertube.InnerTubeError('unplayable')
+        return self.android, next(c for c in innertube.PLAYER_CLIENTS if c['key'] == client_key)
+
+
+def test_a_video_plays_through_inputstream_sabr_from_the_android_client(monkeypatch, sabr_on):
+    """The visionOS client's SABR wants a PO token about 40 seconds in; the Android client's doesn't."""
+    api = VisionApi()
+    ok, li = play(monkeypatch, api=api)
+    assert ok and li.path == SABR_URL and api.asked == ['android']
+    assert li.properties['inputstream.sabr.reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/android'
+    assert li.properties['inputstream.sabr.client_name'] == '3'
+
+
+@pytest.mark.parametrize('android', ['no sabr address', 'live', 'no stream'])
+def test_a_video_keeps_the_response_in_hand_without_an_android_one(monkeypatch, sabr_on, android):
+    api = VisionApi()
+    if android == 'no sabr address':
+        api.android = dict(RESP, streamingData={'adaptiveFormats': FORMATS})
+    elif android == 'live':
+        api.android = dict(RESP, videoDetails={'videoId': 'abcdefghijk', 'isLive': True})
+    else:
+        api.android = None
+    ok, li = play(monkeypatch, api=api)
+    assert ok and li.path == VISIONOS_SABR_URL
+    assert li.properties['inputstream.sabr.reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/visionos'
 
 
 @pytest.mark.parametrize('why', ['setting off', 'not installed', 'choose', 'no sabr address'])
@@ -422,12 +466,21 @@ def test_a_live_stream_plays_at_one_quality_the_best_the_settings_allow(monkeypa
     assert sabr_properties(li)['video_format'] == '299:32'
 
 
-@pytest.mark.parametrize('android', ['nothing taller', 'no sabr address', 'no stream'])
-def test_a_live_stream_keeps_the_response_in_hand_when_android_goes_no_higher(monkeypatch, live_sabr, android):
+def test_a_live_stream_plays_from_android_even_when_it_goes_no_higher(monkeypatch, live_sabr):
+    """The visionOS client's SABR wants a PO token half a minute in; the Android client's doesn't."""
+    class Api(LiveApi):
+        android = live(APPLE_LIVE, ANDROID_LIVE_SABR)
+    ok, li = play_live(monkeypatch, Api())
+    assert ok and li.path == ANDROID_LIVE_SABR
+    assert sabr_properties(li)['reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/android'
+
+
+@pytest.mark.parametrize('android', ['no sabr address', 'not live', 'no stream'])
+def test_a_live_stream_keeps_the_response_in_hand_without_an_android_one(monkeypatch, live_sabr, android):
     class Api(LiveApi):
         pass
-    if android == 'nothing taller':
-        Api.android = live(APPLE_LIVE, ANDROID_LIVE_SABR)
+    if android == 'not live':
+        Api.android = dict(RESP, playabilityStatus={'status': 'OK'})
     elif android == 'no sabr address':
         Api.android = live(ANDROID_LIVE, None)
     else:
