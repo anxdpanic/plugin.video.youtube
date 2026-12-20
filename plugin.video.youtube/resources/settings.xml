@@ -115,6 +115,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="show_settings" type="boolean" label="30441">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="open_tv_on_launch" type="boolean" label="30309" help="30310">
                     <level>0</level>
                     <default>false</default>
@@ -261,6 +266,24 @@
                     <level>0</level>
                     <default>true</default>
                     <control type="toggle"/>
+                </setting>
+                <setting id="channel_menu_hidden" type="list[string]" label="30439" help="30440">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <options>
+                            <option label="30106">pin</option>
+                            <option label="30364">subscribe</option>
+                            <option label="30365">local_subscription</option>
+                            <option label="30430">local_feeds</option>
+                            <option label="30381">favourite</option>
+                        </options>
+                        <allowempty>true</allowempty>
+                        <delimiter>|</delimiter>
+                    </constraints>
+                    <control type="list" format="string">
+                        <multiselect>true</multiselect>
+                    </control>
                 </setting>
                 <setting id="playlists_page" type="integer" label="30336" help="30337">
                     <level>0</level>

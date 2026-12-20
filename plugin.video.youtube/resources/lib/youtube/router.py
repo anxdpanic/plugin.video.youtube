@@ -65,6 +65,9 @@ HIDE_CHANNEL_SEARCH = 'hide_channel_search'
 # The menu_hidden setting: the add-on's video menu entries a viewer can leave out, in settings order. Kodi's own
 # entries (Queue item, Play next, Information, Mark as watched) aren't the add-on's to leave out.
 MENU_SETTING = 'menu_hidden'
+# The channel_menu_hidden setting: the add-on's channel menu entries a viewer can leave out, in settings order.
+CHANNEL_MENU_SETTING = 'channel_menu_hidden'
+CHANNEL_MENU_ENTRIES = ('pin', 'subscribe', 'local_subscription', 'local_feeds', 'favourite')
 # Settings that put Shuffle and Play random in playlists' menus, beside Play all (see playlist_play_entries).
 MENU_SHUFFLE = 'menu_shuffle'
 MENU_PLAY_RANDOM = 'menu_play_random'
@@ -306,10 +309,19 @@ def _shelf_page(desc, shelf):
         return endpoint['browse_id'], endpoint.get('params')
     if endpoint.get('type') == 'search' and endpoint.get('query'):
         return None  # opens its search results instead
+    if is_library_playlists_row(desc, shelf):
+        return PLAYLISTS_PAGE, None
     playlists = {i['target'].get('playlist_id') for i in shelf['items'] if i['kind'] == 'video'}
     if len(playlists) == 1 and None not in playlists and not is_mix(next(iter(playlists))):
         return 'VL' + next(iter(playlists)), None
     return None
+
+
+def is_library_playlists_row(desc, shelf):
+    """Whether a row is Library's Playlists: a row of the Library page of nothing but playlists. YouTube gives it no
+    page of its own, so it lists only the few playlists it shows (#1735); the account's Playlists page has them all."""
+    return (desc.get('id') == 'FElibrary' and not desc.get('ctoken') and bool(shelf['items'])
+            and all(item['kind'] == 'playlist' for item in shelf['items']))
 
 
 def _related_batch(page):
@@ -317,38 +329,51 @@ def _related_batch(page):
     return [i for s in page['shelves'] for i in s['items']], page['continuation']
 
 
-def _folder_menu(item, subscribed=None, local=None, own_channel=None, favourite_keys=None):
+def _folder_menu(item, subscribed=None, local=None, own_channel=None, favourite_keys=None, hidden=frozenset()):
     """Pin (and Subscribe or Unsubscribe when signed in, with `subscribed` the account's channel ids, and
     adding to or removing from the local subscriptions, with `local` their ids) for channels, Play all (and
     Shuffle and Play random, see playlist_play_entries) for playlists, and Remove from library for a playlist
     saved from another channel than `own_channel`, the account's (see own_channel); then, with `favourite_keys`
-    (favourites.kept_keys()), adding a channel or playlist to the favourites or removing it."""
+    (favourites.kept_keys()), adding a channel or playlist to the favourites or removing it. A channel's menu goes
+    without the entries `hidden` names (CHANNEL_MENU_ENTRIES keys, see hidden_channel_menu_entries)."""
     menu = _folder_menu_entries(item, subscribed, local, own_channel)
     entry = favourite_of(item) if favourite_keys is not None else None
     if entry:
-        menu.append(favourite_entry(entry, (entry['kind'], entry['id']) in favourite_keys))
-    return menu
+        menu.append(('favourite', favourite_entry(entry, (entry['kind'], entry['id']) in favourite_keys)))
+    if not is_channel_item(item):
+        hidden = frozenset()
+    return [entry for key, entry in menu if key not in hidden]
+
+
+def is_channel_item(item):
+    return item['kind'] == 'channel' or ((item['target'] or {}).get('browse_id') or '').startswith('UC')
+
+
+def hidden_channel_menu_entries():
+    """The channel menu entries the channel_menu_hidden setting leaves out: CHANNEL_MENU_ENTRIES keys."""
+    return frozenset(key for key in kodi.setting(CHANNEL_MENU_SETTING).split('|') if key in CHANNEL_MENU_ENTRIES)
 
 
 def _folder_menu_entries(item, subscribed=None, local=None, own_channel=None):
-    """_folder_menu's entries but the favourites one."""
+    """_folder_menu's entries but the favourites one, each with its CHANNEL_MENU_ENTRIES key (None for a
+    playlist's)."""
     target = item['target'] or {}
     browse_id = target.get('browse_id') or ''
     menu = []
-    if item['kind'] == 'channel' or browse_id.startswith('UC'):
-        menu.append((kodi.string(30106), 'RunPlugin(%s)' % url_for(
+    if is_channel_item(item):
+        menu.append(('pin', (kodi.string(30106), 'RunPlugin(%s)' % url_for(
             'pin', id=browse_id or item.get('id'), params=target.get('params'), title=item['title'],
-            thumb=item.get('thumb'))))
+            thumb=item.get('thumb')))))
         if subscribed is not None and browse_id.startswith('UC'):
-            menu.append(subscription_entry(browse_id, item['title'], browse_id in subscribed))
+            menu.append(('subscribe', subscription_entry(browse_id, item['title'], browse_id in subscribed)))
         if local is not None and browse_id.startswith('UC'):
-            menu.append(local_subscription_entry(browse_id, item['title'], browse_id in local))
-            menu.append(local_feeds_entry(browse_id, item['title']))
+            menu.append(('local_subscription', local_subscription_entry(browse_id, item['title'], browse_id in local)))
+            menu.append(('local_feeds', local_feeds_entry(browse_id, item['title'])))
     if item['kind'] == 'playlist':
         playlist_id = playlist_id_of(item)
-        menu.extend(playlist_play_entries(playlist_id))
+        menu.extend((None, entry) for entry in playlist_play_entries(playlist_id))
         if is_saved_playlist(item, own_channel):
-            menu.append((kodi.string(30334), 'RunPlugin(%s)' % url_for('playlist/unsave', list=playlist_id)))
+            menu.append((None, (kodi.string(30334), 'RunPlugin(%s)' % url_for('playlist/unsave', list=playlist_id))))
     return menu
 
 
@@ -1153,6 +1178,7 @@ ROUTES = {
     'pin': 'pin',
     'unpin': 'unpin',
     'accounts': 'accounts_menu',
+    'settings': 'open_settings',
     'account/sign_in': 'sign_in',
     'account/switch': 'switch_account',
     'account/sign_out': 'sign_out',
@@ -1262,6 +1288,8 @@ class Plugin(pages.Pages):
             self._add_tv_interface_entry()
         if kodi.setting_bool('show_accounts'):
             self._add_accounts_entry()
+        if kodi.setting_bool('show_settings'):
+            self._add_settings_entry()
         xbmcplugin.setContent(self.handle, 'files')
         self._add_sort_methods(_sort_methods([], False))
         self._end()
@@ -1280,6 +1308,16 @@ class Plugin(pages.Pages):
         relay.set_art(li, {'icon': icons.media('user.png'), 'thumb': icons.media('user.png')})
         # Only opens a dialog: as a folder its failed listing made Kodi leave the add-on (and re-run it on Back).
         self._add(url_for('accounts'), li, self._browsed_from_outside())
+
+    def _add_settings_entry(self):
+        li = xbmcgui.ListItem(xbmc.getLocalizedString(5), offscreen=True)
+        relay.set_art(li, {'icon': icons.SETTINGS, 'thumb': icons.SETTINGS})
+        # Opens the add-on's settings rather than listing anything, so not a folder (see _add_accounts_entry).
+        self._add(url_for('settings'), li, self._browsed_from_outside())
+
+    def open_settings(self):
+        kodi.ADDON.openSettings()
+        self._end(False)
 
     @staticmethod
     def _browsed_from_outside():
@@ -1548,12 +1586,12 @@ class Plugin(pages.Pages):
         self._finish_listing([{'kind': 'folder'}])
 
     def _add_your_videos(self):
-        """Your videos, at the top of Library: the account's own uploads, private and unlisted ones too (YouTube's
+        """Your videos, first in Library: the account's own uploads, private and unlisted ones too (YouTube's
         My videos page, FEmy_videos). The TV app's Library has no row for them. It can go in the main menu."""
         label = kodi.string(30331)
         li = xbmcgui.ListItem(label, offscreen=True)
         relay.set_art(li, {'icon': icons.media('new_uploads.png'), 'thumb': icons.media('new_uploads.png')})
-        li.setProperty('SpecialSort', 'top')
+        # Listed first, but not kept at the top: sorting by name sorts it with the others (#1740).
         menu = [(kodi.string(30106), 'RunPlugin(%s)' % url_for('pin', id=icons.YOUR_VIDEOS, title=label, label=30331))]
         self._add(url_for('browse', id=icons.YOUR_VIDEOS, title=label), li, True, menu)
 
@@ -1862,7 +1900,8 @@ class Plugin(pages.Pages):
         thumb = item.get('thumb') or 'DefaultFolder.png'
         self._set_art(li, {'thumb': thumb, 'icon': thumb,
                    'fanart': self._channel_fanart(channel_of(item)) or item.get('thumb') or ''})
-        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local(), own, self._favourite_keys()))
+        self._add(url, li, True, _folder_menu(item, self._subscribed(), self._local(), own, self._favourite_keys(),
+                                              hidden_channel_menu_entries()))
 
     def search(self):
         query = self.params.get('q')

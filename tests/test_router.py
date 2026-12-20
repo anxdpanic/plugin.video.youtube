@@ -1949,7 +1949,7 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     run('browse', '?id=FElibrary').dispatch()
     url, li, folder = xbmcplugin.ITEMS[0]
     assert folder and url == router.url_for('browse', id='FEmy_videos', title='str30331')
-    assert li.getProperty('SpecialSort') == 'top'
+    assert li.getProperty('SpecialSort') == ''  # first, but sorted with the others (#1740)
     assert ('str30106', 'RunPlugin(%s)' % router.url_for('pin', id='FEmy_videos', title='str30331', label=30331)) \
         in li.context_menu
     xbmcplugin.reset()
@@ -2050,6 +2050,54 @@ def test_without_a_handle_your_videos_keeps_youtubes_message(monkeypatch):
 def _playlist(playlist_id, channel_id):
     return {'kind': 'playlist', 'title': playlist_id, 'thumb': '', 'channel_id': channel_id,
             'target': {'type': 'browse', 'browse_id': 'VL' + playlist_id}}
+
+
+def test_librarys_playlists_row_opens_the_whole_playlists_page():
+    """#1735: YouTube gives Library's Playlists row no page of its own, so it listed only its few playlists, without
+    the Owned and Saved folders the playlists_page setting puts on the account's Playlists page."""
+    row = {'title': 'Playlists', 'items': [_playlist('PLa', 'UCme'), _playlist('LL', 'UCme')], 'endpoint': None,
+           'continuation': None, 'shorts': False}
+    assert router._shelf_page({'ep': 'browse', 'id': 'FElibrary'}, row) == (router.PLAYLISTS_PAGE, None)
+    assert router._shelf_page({'ep': 'browse', 'id': 'UCother'}, row) is None  # a channel's Playlists row
+    assert router._shelf_page({'ep': 'browse', 'id': 'FElibrary', 'ctoken': 'x'}, row) is None
+
+
+def test_the_channel_menu_setting_leaves_entries_out_of_channels_menus_only(monkeypatch):
+    """#1738: as menu_hidden does for videos' menus."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, router.CHANNEL_MENU_SETTING, 'local_feeds|favourite|nonsense')
+    hidden = router.hidden_channel_menu_entries()
+    assert hidden == {'local_feeds', 'favourite'}
+    channel = {'kind': 'channel', 'title': 'C', 'thumb': '', 'channel': '',
+               'target': {'type': 'browse', 'browse_id': 'UCc'}}
+    labels = [label for label, _ in router._folder_menu(channel, set(), set(), favourite_keys=set(), hidden=hidden)]
+    assert labels == ['str30106', 'str30266', 'str30290']
+    playlist = dict(_playlist('PLa', 'UCme'), channel='Me')
+    labels = [label for label, _ in router._folder_menu(playlist, favourite_keys=set(), hidden=hidden)]
+    assert 'str30376' in labels  # a playlist keeps Add to favourites
+
+
+def test_every_channel_menu_entry_has_a_setting_option():
+    import os
+    import xml.etree.ElementTree as ET
+    path = os.path.join(os.path.dirname(router.__file__), '..', '..', 'settings.xml')
+    setting = next(s for s in ET.parse(path).getroot().iter('setting') if s.get('id') == router.CHANNEL_MENU_SETTING)
+    assert tuple(o.text for o in setting.iter('option')) == router.CHANNEL_MENU_ENTRIES
+
+
+def test_the_main_menu_ends_with_settings_unless_left_out(monkeypatch):
+    """#1739: Settings was only in the TV interface's rail and Kodi's add-on information."""
+    monkeypatch.setattr(router.Plugin, 'menu_entries', lambda self: ([], []))
+    xbmcaddon.SETTINGS.update(show_tv_interface=False, show_accounts=False, show_settings=True)
+    run('').dispatch()
+    assert [url for url, _, _ in xbmcplugin.ITEMS] == [router.url_for('settings')]
+    xbmcaddon.SETTINGS['show_settings'] = False
+    xbmcplugin.reset()
+    run('').dispatch()
+    assert xbmcplugin.ITEMS == []
+    opened = []
+    monkeypatch.setattr(router.kodi.ADDON, 'openSettings', lambda: opened.append(True), raising=False)
+    run('settings').dispatch()
+    assert opened == [True]
 
 
 def test_saved_playlists_offer_remove_from_library_and_own_ones_dont():
