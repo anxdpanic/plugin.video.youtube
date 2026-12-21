@@ -18,13 +18,21 @@ def tile(views=23710451, published='2 days ago', subscribers=''):
 def test_a_tile_gives_its_views_and_age_and_the_watch_page_the_rest():
     assert router.fact_properties(tile(), KNOWN) == {
         'subscribers': '1.2M subscribers', 'views': '23,710,451', 'likes': '4,567', 'published': '2 days ago',
-        'upload_date': '2026-12-17'}
+        'upload_date': '17/12/2026'}
+
+
+def test_the_upload_date_follows_kodis_regional_settings(monkeypatch):
+    import xbmc
+    monkeypatch.setitem(xbmc.REGION, 'dateshort', '%m/%d/%Y')
+    assert router.localized_date('2026-12-17') == '12/17/2026'
+    assert router.localized_date('17 Dec 2026') == '17 Dec 2026'  # not an ISO date: kept as it is
+    assert router.localized_date(None) is None
 
 
 def test_facts_not_known_are_left_out():
     assert router.fact_properties(tile(views=0, published=''), None) == {}
     assert router.fact_properties(tile(views=0, published=''), {'p': '2026-12-17'}) == {
-        'published': '2026-12-17', 'upload_date': '2026-12-17'}
+        'published': '2026-12-17', 'upload_date': '17/12/2026'}
 
 
 def test_every_fact_is_one_skins_are_told_of():
@@ -36,7 +44,7 @@ def test_listed_videos_carry_their_facts():
     router.Plugin(['plugin://plugin.video.youtube/browse/', '1', '?id=FEtopics'])._render_items([tile()])
     li = xbmcplugin.ITEMS[0][1]
     assert li.getProperty('views') == '23,710,451' and li.getProperty('likes') == '89'
-    assert li.getProperty('subscribers') == '1.2M subscribers' and li.getProperty('upload_date') == '2026-12-17'
+    assert li.getProperty('subscribers') == '1.2M subscribers' and li.getProperty('upload_date') == '17/12/2026'
 
 
 def test_the_tv_interfaces_tiles_carry_their_facts():
@@ -49,7 +57,7 @@ def test_the_playing_video_takes_its_details_first_and_the_watch_page_for_the_re
     info = {'views': 1234, 'likes': '', 'subscribers': '', 'published': '', 'date': ''}
     assert router.playing_fact_properties(info, KNOWN) == {
         'subscribers': '1.2M subscribers', 'views': '1,234', 'likes': '4,567', 'published': '3 days ago',
-        'upload_date': '2026-12-17'}
+        'upload_date': '17/12/2026'}
 
 
 def test_the_service_sets_the_playing_videos_facts_on_the_home_window_and_clears_them(monkeypatch):

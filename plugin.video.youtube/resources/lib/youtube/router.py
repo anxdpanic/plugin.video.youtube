@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 plugin.video.youtube
 """Plugin entry: routes, directory listings, playback and the account/menu dialogs."""
+import datetime
 import json
 import random
 import sqlite3
@@ -173,9 +174,9 @@ def _plot_facts(item, known):
 
 def fact_properties(item, known):
     """A listed video's facts as ListItem properties for skins (#1744, overlay.FACTS): its channel's subscribers,
-    its views and likes and when it was published, as its plot shows them, and its upload_date (YYYY-MM-DD) once
-    its watch page has given it. `known` is what the watch page said (see _plot_facts). Those not known are left
-    out."""
+    its views and likes and when it was published, as its plot shows them, and its upload_date (in the short date
+    format of Kodi's regional settings, see localized_date) once its watch page has given it. `known` is what the
+    watch page said (see _plot_facts). Those not known are left out."""
     return dict(watch_page_facts(known), **_known_facts({
         'subscribers': item.get('subscribers'), 'views': format_count(item['views']) if item['views'] else '',
         'published': item['published']}))
@@ -187,14 +188,25 @@ def playing_fact_properties(info, known):
     return dict(watch_page_facts(known), **_known_facts({
         'subscribers': info.get('subscribers'), 'views': format_count(info['views']) if info['views'] else '',
         'likes': format_count(info['likes']) if info.get('likes') else '',
-        'published': info.get('published') or info.get('date'), 'upload_date': info.get('date')}))
+        'published': info.get('published') or info.get('date'),
+        'upload_date': localized_date(info.get('date'))}))
+
+
+def localized_date(iso_date):
+    """'2026-12-20' in the short date format of Kodi's regional settings ('20.12.2026', '12/20/2026', ...);
+    text that isn't an ISO date is returned as it is."""
+    try:
+        return datetime.date.fromisoformat(iso_date).strftime(xbmc.getRegion('dateshort'))
+    except (TypeError, ValueError):
+        return iso_date
 
 
 def watch_page_facts(known):
     """The facts a video's watch page gave (the descriptions store's entry for it, see _plot_facts)."""
     known = known or {}
     return _known_facts({'subscribers': known.get('s'), 'likes': format_count(known['l']) if known.get('l') else '',
-                         'published': known.get('t') or known.get('p'), 'upload_date': known.get('p')})
+                         'published': known.get('t') or known.get('p'),
+                         'upload_date': localized_date(known.get('p'))})
 
 
 def _known_facts(facts):

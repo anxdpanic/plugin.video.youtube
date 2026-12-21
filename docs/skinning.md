@@ -246,7 +246,7 @@ their own, so a skin can lay them out as separate labels or icons, leave one out
 | `views` | its views, as a number with separators (`23,710,451`) |
 | `likes` | its likes, as a number with separators or as YouTube shortens them (`1.2K`) |
 | `published` | when it was published, as YouTube words it (`3 days ago`, `Streamed 2 hours ago`), else its upload date |
-| `upload_date` | its upload date, `YYYY-MM-DD` |
+| `upload_date` | its upload date, in the short date format of Kodi's regional settings (`17/12/2026`, `12/17/2026`) |
 
 Each is set only when it is known, and empty otherwise: a listing's video has its views and age from YouTube's
 tile, and its subscribers, likes and upload date once its watch page has been read (with **Fetch video
