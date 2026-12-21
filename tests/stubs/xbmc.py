@@ -42,6 +42,14 @@ def executeJSONRPC(request):  # noqa: N802
 CONDITIONS = {'Window.IsMedia': True}  # browsed in the Videos window unless a test says otherwise
 
 
+# Kodi's regional settings, as en_GB has them.
+REGION = {'dateshort': '%d/%m/%Y', 'datelong': '%A, %d %B %Y', 'time': '%H:%M:%S'}
+
+
+def getRegion(id):  # noqa: N802, A002 (Kodi API names)
+    return REGION[id]
+
+
 def getCondVisibility(condition):  # noqa: N802
     # A control shows unless a test says otherwise.
     return CONDITIONS.get(condition, condition.startswith('Control.IsVisible('))

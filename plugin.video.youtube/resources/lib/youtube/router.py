@@ -175,8 +175,8 @@ def _plot_facts(item, known):
 def fact_properties(item, known):
     """A listed video's facts as ListItem properties for skins (#1744, overlay.FACTS): its channel's subscribers,
     its views and likes and when it was published, as its plot shows them, and its upload_date (in the short date
-    format of Kodi's regional settings, see localized_date) once its watch page has given it. `known` is what the watch page said (see _plot_facts). Those not known are left
-    out."""
+    format of Kodi's regional settings, see localized_date) once its watch page has given it. `known` is what the
+    watch page said (see _plot_facts). Those not known are left out."""
     return dict(watch_page_facts(known), **_known_facts({
         'subscribers': item.get('subscribers'), 'views': format_count(item['views']) if item['views'] else '',
         'published': item['published']}))
