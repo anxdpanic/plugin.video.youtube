@@ -2263,10 +2263,12 @@ class Plugin(pages.Pages):
         tracks as subtitle files; None when the response has no SABR address or nothing usable. `player_url`
         names the player script whose n inputstream.sabr solves, for an address that carries n."""
         formats = resp.get('streamingData', {}).get('adaptiveFormats', [])
-        videos = sabr.videos(formats, kodi.setting_int('max_quality'), kodi.setting('codec') or 'any',
-                             kodi.setting_bool('allow_hdr'))
+        offer = sabr.hdr_videos if player_url is None and sabr.has_hdr(formats) else sabr.videos
+        videos = offer(formats, kodi.setting_int('max_quality'), kodi.setting('codec') or 'any',
+                       kodi.setting_bool('allow_hdr'))
         audios = sabr.audios(formats, _audio_codecs(), kodi.setting_bool('audio_surround'))
         if not videos or not audios:
+            kodi.log('no formats for %s over SABR as the settings are, playing it with inputstream.adaptive' % video_id)
             return None
         audio = sabr.start_audio(audios, kodi.setting('audio_track') or 'original', self.api.hl,
                                  kodi.setting('audio_codec') or 'any')
