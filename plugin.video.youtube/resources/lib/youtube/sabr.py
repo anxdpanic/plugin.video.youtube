@@ -8,9 +8,9 @@ address: the ListItem names the formats inputstream.sabr may choose among, by th
 the DASH manifest (Maximum quality, Video codec, HDR, Audio formats, Surround), and it picks the quality as
 it plays. Audio only, Choose quality and external players keep to the DASH and HLS paths.
 
-SABR plays from the Android client's response, whichever client answered first: YouTube asks the visionOS
-client's SABR stream for a PO token half a minute in, and the Android client's for none (see
-router.SABR_CLIENT and router.Plugin._sabr_response).
+SABR plays from the Android client's response, also when another client's is in hand (Android is asked first, see
+innertube.PLAYER_CLIENTS): YouTube asks the visionOS client's SABR stream for a PO token half a minute in, and the
+Android client's for none (see router.SABR_CLIENT and router.Plugin._sabr_response).
 
 Live streams play through it when the Live streams setting picks inputstream.sabr (not by the sabr_playback
 setting): YouTube's live HLS stops at 1080p H.264, while SABR carries the VP9 formats, 1440p and up where the

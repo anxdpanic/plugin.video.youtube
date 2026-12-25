@@ -68,35 +68,38 @@ WEB = {
           'Safari/537.36',
 }
 
-# Player clients tried in order. Each returned direct, non-ciphered adaptive URLs (up to
-# 2160p VP9/AV1) and HLS for live streams when probed on 2026-11-19.
-PLAYER_CLIENTS = [
-    {
-        'key': 'visionos',
-        'id': 101,
-        'context': {'clientName': 'VISIONOS', 'clientVersion': '1.02', 'deviceMake': 'Apple',
-                    'deviceModel': 'RealityDevice17,1', 'osName': 'visionOS',
-                    'osVersion': '26.5.23O471'},
-        'ua': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
-              '(KHTML, like Gecko) Version/26.0 Safari/605.1.15',
-    },
-    {
-        'key': 'ios',
-        'id': 5,
-        'context': {'clientName': 'IOS', 'clientVersion': '20.20.7', 'deviceMake': 'Apple',
-                    'deviceModel': 'iPhone16,2', 'osName': 'iPhone', 'osVersion': '18.5.0.22F76'},
-        'ua': 'com.google.ios.youtube/20.20.7 (iPhone16,2; U; CPU iOS 18_5_0 like Mac OS X;)',
-        'params': PLAYER_PARAMS,
-    },
-    {
-        'key': 'android',
-        'id': 3,
-        'context': {'clientName': 'ANDROID', 'clientVersion': '20.10.38', 'androidSdkVersion': 32,
-                    'osName': 'Android', 'osVersion': '15'},
-        'ua': 'com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip',
-        'params': PLAYER_PARAMS,
-    },
-]
+ANDROID = {
+    'key': 'android',
+    'id': 3,
+    'context': {'clientName': 'ANDROID', 'clientVersion': '20.10.38', 'androidSdkVersion': 32,
+                'osName': 'Android', 'osVersion': '15'},
+    'ua': 'com.google.android.youtube/20.10.38 (Linux; U; Android 15) gzip',
+    'params': PLAYER_PARAMS,
+}
+# Also asked for the watch page and a channel's About tab (see watch_page and channel_about).
+VISIONOS = {
+    'key': 'visionos',
+    'id': 101,
+    'context': {'clientName': 'VISIONOS', 'clientVersion': '1.02', 'deviceMake': 'Apple',
+                'deviceModel': 'RealityDevice17,1', 'osName': 'visionOS',
+                'osVersion': '26.5.23O471'},
+    'ua': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
+          '(KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+}
+IOS = {
+    'key': 'ios',
+    'id': 5,
+    'context': {'clientName': 'IOS', 'clientVersion': '20.20.7', 'deviceMake': 'Apple',
+                'deviceModel': 'iPhone16,2', 'osName': 'iPhone', 'osVersion': '18.5.0.22F76'},
+    'ua': 'com.google.ios.youtube/20.20.7 (iPhone16,2; U; CPU iOS 18_5_0 like Mac OS X;)',
+    'params': PLAYER_PARAMS,
+}
+# Player clients tried in order. Each returns direct, non-ciphered adaptive URLs (up to 2160p VP9/AV1) and HLS for
+# live streams. Android comes first: of 35 clients and versions tried on 2026-12-25, it was the only one that
+# played every kind of video and live stream signed out, over DASH, HLS and SABR alike, and the only one of these
+# with 5.1 sound. The others stand in when it's refused: visionOS has no videos made for kids, and neither plays
+# live streams over SABR or puts a live stream's sound in its video segments (see router.MUXED_LIVE_CLIENT).
+PLAYER_CLIENTS = [ANDROID, VISIONOS, IOS]
 
 # The endpoint the TV app's like button posts to, by the likeStatus it asks for.
 WATCH_LATER = 'WL'  # the signed-in account's Watch later playlist
@@ -265,7 +268,7 @@ class InnerTube:
         """A channel's About tab as the visionOS app gets it: about 15 KB with the channel's banners, where
         the TV client's channel page is 0.4-1 MB."""
         body = {'browseId': channel_id, 'params': ABOUT_PARAMS}
-        return self._post('browse', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+        return self._post('browse', body, VISIONOS, use_auth=False, api=APPS_API)
 
     def live_chat_page(self, video_id):
         """A live stream's watch page as the desktop site gets it, signed out: the one with its chat's first token
@@ -280,7 +283,7 @@ class InnerTube:
         """The watch page as the visionOS app gets it: unlike the TV client's, it carries the description,
         like count and subscribers, in a small response."""
         body = {'videoId': video_id, 'racyCheckOk': True, 'contentCheckOk': True}
-        return self._post('next', body, PLAYER_CLIENTS[0], use_auth=False, api=APPS_API)
+        return self._post('next', body, VISIONOS, use_auth=False, api=APPS_API)
 
     def upload_time(self, video_id):
         """When a video was uploaded, as YouTube writes it ('2026-07-30T06:13:49-07:00'), '' when it doesn't

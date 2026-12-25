@@ -495,6 +495,9 @@ MUXED_LIVE_CLIENT = 'android'
 # 2026-12-20). Its live formats also include VP9 (1440p and up where the stream has them), where the Apple
 # clients' live formats are H.264 only, up to 1080p.
 SABR_CLIENT = 'android'
+# The player client asked for a video's HLS, when no DASH manifest can be served for it (see _hls_item): the Android
+# client gives HLS for live streams only, and the visionOS client has no videos made for kids.
+HLS_CLIENT = 'ios'
 
 
 def _demuxed_hls(resp):
@@ -2076,6 +2079,8 @@ class Plugin(pages.Pages):
             resp, client = self._muxed_live(video_id, resp, client)
         if li is None and player_url is None:
             li = self._adaptive_item(video_id, resp, client, live)
+        if li is None and player_url is None and not live:
+            li = self._hls_item(video_id, resp)
         if li is False:  # the viewer cancelled the choice of quality
             xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem(offscreen=True))
             return None
@@ -2184,8 +2189,28 @@ class Plugin(pages.Pages):
                 mime, ua = DASH_MIME, live_ua
             else:
                 path, mime = self._stream_source(video_id, resp, ua, live)
-        if not path:
+        return self._isa_item(path, mime, ua, live) if path else None
+
+    def _hls_item(self, video_id, resp):
+        """The ListItem inputstream.adaptive plays for a video with no DASH manifest to play (the service isn't running
+        to serve one, or no format is fit for one) when its response has no HLS either: the HLS of HLS_CLIENT's.
+        None when the response had HLS, which was tried, or that client gives none."""
+        if resp.get('streamingData', {}).get('hlsManifestUrl'):
             return None
+        try:
+            other, client = self.api.player_as(video_id, HLS_CLIENT)
+        except (InnerTubeError, http.HTTPError) as exc:
+            kodi.log('%s: no %s stream (%s)' % (video_id, HLS_CLIENT, exc))
+            return None
+        address = (other or {}).get('streamingData', {}).get('hlsManifestUrl')
+        if not address:
+            return None
+        kodi.log('%s: no DASH manifest, playing the %s HLS' % (video_id, HLS_CLIENT))
+        return self._isa_item(_relayed(address, video_id), HLS_MIME, client['ua'], False)
+
+    def _isa_item(self, path, mime, ua, live):
+        """The ListItem inputstream.adaptive plays `path` with, within the Maximum quality setting and picking its
+        quality as the Stream selection setting says, unless the viewer chose the quality."""
         li = _stream_item(path, mime, ua, from_start=live and bool(self.params.get('from_start')))
         if not self.params.get('choose'):
             _cap_resolution(li)

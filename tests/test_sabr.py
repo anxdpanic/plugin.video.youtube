@@ -10,7 +10,7 @@ from test_mpd import fmt
 
 from resources.lib.youtube import innertube, livedash, mpd, router, sabr, service
 
-ANDROID = innertube.PLAYER_CLIENTS[2]
+ANDROID = innertube.ANDROID
 FORMATS = [
     fmt(160, 'video/mp4; codecs="avc1.4d400c"', 144, bitrate=100000, lastModified='11'),
     fmt(136, 'video/mp4; codecs="avc1.4d401f"', 720, bitrate=1000000, lastModified='12'),
@@ -178,7 +178,7 @@ VISIONOS_SABR_URL = 'https://rr1.googlevideo.com/videoplayback?sabr=1&c=visionos
 
 
 class VisionApi(Api):
-    """The video from the first player client (visionOS), and what the Android client answers."""
+    """The video from the visionOS client, and what the Android client answers."""
     android = RESP
 
     def __init__(self):
@@ -186,7 +186,7 @@ class VisionApi(Api):
 
     def player(self, video_id):
         return dict(RESP, streamingData=dict(RESP['streamingData'], serverAbrStreamingUrl=VISIONOS_SABR_URL)), \
-            innertube.PLAYER_CLIENTS[0]
+            innertube.VISIONOS
 
     def player_as(self, video_id, client_key):
         self.asked.append(client_key)
@@ -371,7 +371,7 @@ def live_fmt(itag, mime, height=None, **extra):
     return data
 
 
-VISIONOS = innertube.PLAYER_CLIENTS[0]
+VISIONOS = innertube.VISIONOS
 LIVE_HLS = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/file/index.m3u8'
 APPLE_LIVE_SABR = 'https://rr1.googlevideo.com/videoplayback?source=yt_live_broadcast&sabr=1&c=apple'
 ANDROID_LIVE_SABR = 'https://rr2.googlevideo.com/videoplayback?source=yt_live_broadcast&sabr=1&c=android'
@@ -397,7 +397,7 @@ def live(formats, sabr_url):
 
 
 class LiveApi(Api):
-    """A live stream from the first player client (visionOS), and what the Android client answers."""
+    """A live stream from the visionOS client, and what the Android client answers."""
     first = live(APPLE_LIVE, APPLE_LIVE_SABR)
     android = live(ANDROID_LIVE, ANDROID_LIVE_SABR)
 
