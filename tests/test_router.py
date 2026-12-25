@@ -1292,6 +1292,45 @@ def test_play_live_from_the_start_when_asked(monkeypatch):
     assert ok and li.properties['inputstream.adaptive.play_timeshift_buffer'] == 'true'
 
 
+class NoManifestApi(PlayerApi):
+    """An Android response, which gives a video no HLS, and what the client asked for its HLS answers."""
+
+    def __init__(self, other):
+        from test_mpd import FORMATS
+        super().__init__({'streamingData': {'adaptiveFormats': FORMATS},
+                          'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}})
+        self.other = other
+        self.asked = []
+
+    def player_as(self, video_id, client_key):
+        self.asked.append(client_key)
+        return self.other, {'key': client_key, 'ua': 'iOS UA/1.0'}
+
+
+def test_a_video_without_the_service_plays_the_ios_clients_hls(monkeypatch):
+    """The Android client gives HLS for live streams only; without the service there's no DASH manifest to play."""
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'max_quality', 1080)
+    api = NoManifestApi({'streamingData': {'hlsManifestUrl': 'https://manifest.googlevideo.com/x.m3u8'}})
+    ok, li = play(api, monkeypatch, port='')
+    assert ok and api.asked == ['ios'] and li.path == 'https://manifest.googlevideo.com/x.m3u8'
+    assert li.mime == 'application/vnd.apple.mpegurl'
+    assert li.properties['inputstream.adaptive.stream_headers'] == 'User-Agent=iOS%20UA/1.0'
+    assert li.properties['inputstream.adaptive.chooser_resolution_max'] == '1080p'
+
+
+def test_a_video_without_the_service_or_any_hls_fails(monkeypatch):
+    for other in (None, {'streamingData': {}}):
+        xbmcplugin.RESOLVED.clear()
+        ok, _ = play(NoManifestApi(other), monkeypatch, port='')
+        assert not ok
+
+
+def test_a_video_with_a_manifest_asks_no_other_client(monkeypatch):
+    api = NoManifestApi(None)
+    ok, li = play(api, monkeypatch)
+    assert ok and api.asked == [] and li.path.endswith('/mpd/abcdefghijk.mpd')
+
+
 DEMUXED = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/demuxed/1/maudio/1/file/index.m3u8'
 MUXED = 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/x.1/maudio/1/file/index.m3u8'
 

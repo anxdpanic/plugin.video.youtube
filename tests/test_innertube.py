@@ -104,6 +104,23 @@ def player_hosts(monkeypatch, *results):
     return hosts
 
 
+def test_the_android_client_is_asked_first_and_plays_without_the_others(api, monkeypatch):
+    """It's the only one that plays every kind of video and live stream signed out (probed 2026-12-25), where visionOS
+    first took a second request for videos made for kids, live streams and SABR."""
+    hosts = player_hosts(monkeypatch, PLAYABLE)
+    assert api.player('abcdefghijk') == (PLAYABLE, innertube.ANDROID) and len(hosts) == 1
+    assert [client['key'] for client in innertube.PLAYER_CLIENTS] == ['android', 'visionos', 'ios']
+
+
+def test_the_watch_page_stays_the_visionos_clients(api, monkeypatch):
+    """Its watch page has the description in a small answer, whichever client plays."""
+    asked = []
+    monkeypatch.setattr(api, '_post', lambda endpoint, body, client, **kw: asked.append((endpoint, client['key'])))
+    api.watch_page('abcdefghijk')
+    api.channel_about('UCabc')
+    assert asked == [('next', 'visionos'), ('browse', 'visionos')]
+
+
 def test_bot_check_asks_the_apps_host_again(api, monkeypatch):
     hosts = player_hosts(monkeypatch, BOT_CHECK, PLAYABLE)
     resp, client = api.player('abcdefghijk')
