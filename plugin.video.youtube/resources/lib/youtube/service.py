@@ -67,6 +67,9 @@ SUBTITLE_REPLIES = {
     'ttml': ('application/ttml+xml; charset=utf-8', (b'<?xml', b'<tt'),
              b'<?xml version="1.0" encoding="utf-8"?><tt xmlns="http://www.w3.org/ns/ttml"><body/></tt>'),
 }
+# The cue settings of auto-generated WebVTT, which put the text at the left edge in Kodi.
+AUTO_CUE_SETTINGS = re.compile(rb'^([\d:.]+ --> [\d:.]+)(?: (?:align:start|position:0%|position:63%|line:0%))+',
+                               re.MULTILINE)
 TEMP_MAX_AGE = 6 * 3600  # manifests and subtitle lists outlive any playback by far
 
 
@@ -238,7 +241,11 @@ def _subtitle(video_id, index, fmt='vtt'):
     for attempt in range(2):
         try:
             _, body = http.request(urls[index], headers={'User-Agent': info.get('ua', '')}, timeout=15)
-            return body if body.lstrip().startswith(starts) else empty
+            if not body.lstrip().startswith(starts):
+                return empty
+            if fmt == 'vtt' and 'kind=asr' in urls[index]:  # also a translation of an auto-generated track
+                body = AUTO_CUE_SETTINGS.sub(rb'\1', body)
+            return body
         except http.HTTPError as exc:
             kodi.log('subtitle %s/%d: HTTP %s' % (video_id, index, exc.status))
             if exc.status != 429 or attempt:

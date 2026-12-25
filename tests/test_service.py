@@ -303,9 +303,10 @@ def one_subtitle(monkeypatch):
     import os
 
     from resources.lib.youtube import http, kodi
+    url = 'https://www.youtube.com/api/timedtext?v=abcdefghijk'
     os.makedirs(kodi.TEMP_DIR, exist_ok=True)
     with open(os.path.join(kodi.TEMP_DIR, 'abcdefghijk.subs.json'), 'w', encoding='utf-8') as handle:
-        json.dump({'ua': 'ua', 'urls': ['https://www.youtube.com/api/timedtext?v=abcdefghijk']}, handle)
+        json.dump({'ua': 'ua', 'urls': [url, url + '&kind=asr&lang=en&fmt=vtt']}, handle)
     answer = {}
     monkeypatch.setattr(http, 'request', lambda url, **kwargs: (200, answer['body']))
     return answer
@@ -321,3 +322,20 @@ def test_a_broken_track_becomes_an_empty_one_in_its_format(one_subtitle):
     assert service._subtitle('abcdefghijk', 0, 'ttml') == service.SUBTITLE_REPLIES['ttml'][2]
     assert service._subtitle('abcdefghijk', 0, 'vtt') == b'WEBVTT\n\n'
     assert service.SUBTITLE.match('/sub/abcdefghijk/0.ttml').group(3) == 'ttml'
+
+
+POSITIONED = (b'WEBVTT\nKind: captions\nLanguage: en\n\n'
+              b'00:00:01.000 --> 00:00:03.000 align:start position:0%\n'
+              b'one<00:00:02.000><c> two</c>\n\n'
+              b'00:00:03.000 --> 00:00:05.000 align:start position:0%\n'
+              b'three\n')
+
+
+def test_auto_generated_captions_are_not_held_at_the_left(one_subtitle):
+    one_subtitle['body'] = POSITIONED
+    assert service._subtitle('abcdefghijk', 1, 'vtt') == POSITIONED.replace(b' align:start position:0%', b'')
+
+
+def test_uploaded_captions_keep_their_position(one_subtitle):
+    one_subtitle['body'] = POSITIONED
+    assert service._subtitle('abcdefghijk', 0, 'vtt') == POSITIONED
