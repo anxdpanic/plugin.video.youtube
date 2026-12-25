@@ -20,6 +20,11 @@ each segment as it's made, which says nothing of the connection's speed, so inpu
 stream stayed on its first format, or dropped to a lower one on a reply that had waited for the encoder. Play
 from start keeps to inputstream.adaptive: inputstream.sabr starts a live stream at its live edge.
 
+Of a video or live stream in HDR, YouTube sends the app clients only the HDR formats over SABR: asked for another, it
+answers sabr.no_video_selected, or asks for a reload (seen 2026-12-25 on 6 of 7, HDR10 and HLG). So only those are
+offered (see hdr_videos), and with HDR off, or in a codec HDR doesn't come in, inputstream.adaptive plays it. The
+signed-in TV player's other formats do play.
+
 A SABR address expires a few hours after its player response, and YouTube can ask for a fresh one at any
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
 the same client again and answers with the new address (see reload_reply).
@@ -101,6 +106,18 @@ def videos(formats, max_height=0, codec='any', allow_hdr=True):
     if codec != 'any':
         offered = [f for f in offered if mpd.codec_family(mpd._mime_codec(f)[1]) == codec] or offered
     return sorted(offered, key=lambda f: f.get('bitrate', 0))
+
+
+def has_hdr(formats):
+    """Whether a video has HDR formats."""
+    return any(mpd.is_hdr(f) for f in formats)
+
+
+def hdr_videos(formats, max_height=0, codec='any', allow_hdr=True):
+    """The video formats to offer of a video in HDR from the app clients, which are sent no others over SABR: its HDR
+    ones, as videos() picks them; none with HDR off, or when it has no HDR in the Video codec setting's codec."""
+    return [f for f in videos(formats, max_height, codec, allow_hdr)
+            if mpd.is_hdr(f) and codec in ('any', mpd.codec_family(mpd._mime_codec(f)[1]))]
 
 
 def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):
