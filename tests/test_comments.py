@@ -99,6 +99,7 @@ def test_comments_list_top_first_with_newest_as_a_switch_and_next_page(monkeypat
     assert urls[1] == router.url_for('comments', v='abcdefghijk', ctoken='R-a', parent='a') and folders[1]
     assert urls[2] == router.url_for('comments/read', c='b') and not folders[2]
     assert urls[3] == router.url_for('comments', v='abcdefghijk', ctoken='P2', n=2)
+    assert all(li.has_video_tag for _, li, _ in xbmcplugin.ITEMS)  # Kodi gives no overlay without one (#1767)
     assert xbmcplugin.ENDED == [True]
 
 
