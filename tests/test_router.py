@@ -286,6 +286,7 @@ def test_listing_loads_several_pages_and_numbers_next_page(monkeypatch):
     assert urls[:-1] == [router.url_for('play', v=v) for v in 'abcd']  # the overlap ('b') shows once
     assert urls[-1] == router.url_for('page', ep='browse', ctoken='T4', bid='FEsubscriptions', n=2)
     assert xbmcplugin.ITEMS[-1][1].label == 'str30102 (2)'
+    assert all(li.has_video_tag for _, li, _ in xbmcplugin.ITEMS)  # Kodi gives no overlay without one (#1767)
 
     xbmcplugin.reset()
     run('page', '?ep=browse&ctoken=T4&bid=FEsubscriptions&n=2').dispatch()
@@ -556,6 +557,15 @@ def test_a_channel_offers_search_this_channel_on_top(monkeypatch):
     url, li, folder = xbmcplugin.ITEMS[0]
     assert li.label == '[B]str30343[/B]' and li.getProperty('SpecialSort') == 'top' and not folder
     assert url == router.url_for('channel/search/new', id='UCchan', title='Chan')
+
+
+def test_search_this_channel_has_an_overlay_like_its_other_rows_but_is_no_video(monkeypatch):
+    """Kodi gives no overlay without a video info tag (#1766), but takes a non-folder item with one for a video
+    (#1554): Play and Queue need a title, Mark as watched a play count of 0, as -1 (not set) reads too."""
+    _open_channel(monkeypatch)
+    li = xbmcplugin.ITEMS[0][1]
+    assert all(li.has_video_tag for _, li, _ in xbmcplugin.ITEMS)
+    assert li.tag.getTitle() == '' and li.tag.getPlaycount() < -1
 
 
 def test_search_this_channel_can_move_to_the_videos_menus(monkeypatch):
@@ -1989,6 +1999,7 @@ def test_library_starts_with_your_videos_when_signed_in(monkeypatch):
     url, li, folder = xbmcplugin.ITEMS[0]
     assert folder and url == router.url_for('browse', id='FEmy_videos', title='str30331')
     assert li.getProperty('SpecialSort') == ''  # first, but sorted with the others (#1740)
+    assert li.has_video_tag  # Kodi gives no overlay without one (#1767)
     assert ('str30106', 'RunPlugin(%s)' % router.url_for('pin', id='FEmy_videos', title='str30331', label=30331)) \
         in li.context_menu
     xbmcplugin.reset()
