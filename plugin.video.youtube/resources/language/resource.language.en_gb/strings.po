@@ -1529,3 +1529,11 @@ msgstr ""
 msgctxt "#30443"
 msgid "Leave the same entries out of a video's menu in the TV interface."
 msgstr ""
+
+msgctxt "#30444"
+msgid "Video formats"
+msgstr ""
+
+msgctxt "#30445"
+msgid "Only the ticked formats are offered to the player. When a video has none of them, its H.264 video plays instead."
+msgstr ""

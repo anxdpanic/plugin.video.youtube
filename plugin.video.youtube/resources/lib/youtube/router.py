@@ -555,6 +555,11 @@ def _blank_subtitles(video_id, ua, port):
              'label': xbmc.getLocalizedString(231)}]  # Kodi's "None"
 
 
+def _video_codecs():
+    """The Video formats setting, as codec families."""
+    return [c for c in kodi.setting('video_codecs').split(',') if c in mpd.SUPPORTED_VIDEO] or list(mpd.SUPPORTED_VIDEO)
+
+
 def _audio_codecs():
     """The Audio formats setting, as codec families."""
     return [c for c in kodi.setting('audio_codecs').split(',') if c in mpd.SUPPORTED_AUDIO]
@@ -2282,7 +2287,7 @@ class Plugin(pages.Pages):
         formats = resp.get('streamingData', {}).get('adaptiveFormats', [])
         offer = sabr.hdr_videos if player_url is None and sabr.has_hdr(formats) else sabr.videos
         videos = offer(formats, kodi.setting_int('max_quality'), kodi.setting('codec') or 'any',
-                       kodi.setting_bool('allow_hdr'))
+                       kodi.setting_bool('allow_hdr'), _video_codecs())
         audios = sabr.audios(formats, _audio_codecs(), kodi.setting_bool('audio_surround'))
         if not videos or not audios:
             kodi.log('no formats for %s over SABR as the settings are, playing it with inputstream.adaptive' % video_id)
@@ -2425,9 +2430,13 @@ class Plugin(pages.Pages):
                     return path, HLS_MIME
         else:
             formats = resp.get('streamingData', {}).get('adaptiveFormats', [])
-            options = mpd.qualities(formats, kodi.setting('codec') or 'any', kodi.setting_bool('allow_hdr'))
+            video_codecs = _video_codecs()
+            options = mpd.qualities(formats, kodi.setting('codec') or 'any', kodi.setting_bool('allow_hdr'),
+                                    video_codecs=video_codecs)
             if options:
-                index = _select_quality([quality_label(*option, bitrate=mpd.bitrate_of(formats, option))
+                index = _select_quality([quality_label(*option,
+                                                       bitrate=mpd.bitrate_of(formats, option,
+                                                                              video_codecs=video_codecs))
                                          for option in options])
                 if index < 0:
                     return False, None
@@ -2481,7 +2490,8 @@ class Plugin(pages.Pages):
                              audio_codecs=_audio_codecs(), audio_codec=kodi.setting('audio_codec') or 'any',
                              surround=kodi.setting_bool('audio_surround'),
                              remove_similar=kodi.setting_bool('remove_similar_streams'),
-                             single_video=single_video, single_audio=kodi.setting_bool(SINGLE_AUDIO))
+                             single_video=single_video, single_audio=kodi.setting_bool(SINGLE_AUDIO),
+                             video_codecs=_video_codecs())
         if not manifest:
             return None
         return self._write_manifest(video_id, manifest)

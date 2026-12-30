@@ -54,6 +54,7 @@ def test_videos_follow_the_quality_codec_and_hdr_settings():
     assert itags(sabr.videos(FORMATS, max_height=1080, allow_hdr=False)) == [160, 247, 136, 137]
     assert itags(sabr.videos(FORMATS, codec='vp9')) == [247, 337]
     assert itags(sabr.videos(FORMATS, codec='av01')) == itags(sabr.videos(FORMATS))  # none offered: every codec
+    assert itags(sabr.videos(FORMATS, families=['avc1'])) == [160, 136, 137]
 
 
 def test_the_app_clients_get_a_video_in_hdr_only_in_hdr():
@@ -63,6 +64,9 @@ def test_the_app_clients_get_a_video_in_hdr_only_in_hdr():
     assert itags(sabr.hdr_videos(FORMATS, codec='vp9')) == [337]
     assert sabr.hdr_videos(FORMATS, allow_hdr=False) == []
     assert sabr.hdr_videos(FORMATS, codec='avc1') == []  # H.264 has no HDR
+    assert sabr.hdr_videos(FORMATS, families=['avc1']) == []  # allowed codecs have no HDR
+    av1_hdr_only = [fmt(701, 'video/mp4; codecs="av01.0.13M.10"', 2160, hdr=True, bitrate=14000000, lastModified='17')]
+    assert sabr.hdr_videos(av1_hdr_only, families=['avc1', 'vp9']) == []
 
 
 def test_playback_starts_at_720p_at_most():
@@ -188,7 +192,8 @@ def test_a_video_in_hdr_plays_over_sabr_in_its_hdr_formats(monkeypatch, sabr_on)
     assert li.properties['inputstream.sabr.video_formats'] == sabr.video_entry(FORMATS[4])
 
 
-@pytest.mark.parametrize('settings', [{'allow_hdr': False}, {'allow_hdr': True, 'codec': 'avc1'}])
+@pytest.mark.parametrize('settings', [{'allow_hdr': False}, {'allow_hdr': True, 'codec': 'avc1'},
+                                      {'allow_hdr': True, 'video_codecs': 'avc1'}])
 def test_a_video_in_hdr_the_settings_dont_take_plays_with_inputstream_adaptive(monkeypatch, sabr_on, settings):
     """Over SABR it never started: every format offered was one YouTube refuses."""
     ok, li = play_hdr(monkeypatch, **settings)

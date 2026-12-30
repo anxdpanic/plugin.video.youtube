@@ -98,10 +98,10 @@ def audio_entry(fmt):
                      urllib.parse.quote(name, safe=''), str(fmt.get('bitrate', 0))))
 
 
-def videos(formats, max_height=0, codec='any', allow_hdr=True):
+def videos(formats, max_height=0, codec='any', allow_hdr=True, families=mpd.SUPPORTED_VIDEO):
     """The video formats to offer, lowest bitrate first: mpd's choice, in the Video codec setting's codec when
     it has any. SABR needs no direct address, so formats without one count too (the TV player's)."""
-    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr, direct=False)
+    offered = [f for f in mpd.select_video(formats, max_height, allow_hdr, direct=False, families=families)
                if f['itag'] not in NOT_OVER_SABR]
     if codec != 'any':
         offered = [f for f in offered if mpd.codec_family(mpd._mime_codec(f)[1]) == codec] or offered
@@ -113,11 +113,13 @@ def has_hdr(formats):
     return any(mpd.is_hdr(f) for f in formats)
 
 
-def hdr_videos(formats, max_height=0, codec='any', allow_hdr=True):
+def hdr_videos(formats, max_height=0, codec='any', allow_hdr=True, families=mpd.SUPPORTED_VIDEO):
     """The video formats to offer of a video in HDR from the app clients, which are sent no others over SABR: its HDR
-    ones, as videos() picks them; none with HDR off, or when it has no HDR in the Video codec setting's codec."""
-    return [f for f in videos(formats, max_height, codec, allow_hdr)
-            if mpd.is_hdr(f) and codec in ('any', mpd.codec_family(mpd._mime_codec(f)[1]))]
+    ones, as videos() picks them; none with HDR off, or when it has no HDR in an allowed codec or the Video codec
+    setting's codec."""
+    return [f for f in videos(formats, max_height, codec, allow_hdr, families)
+            if mpd.is_hdr(f) and mpd.codec_family(mpd._mime_codec(f)[1]) in families
+            and codec in ('any', mpd.codec_family(mpd._mime_codec(f)[1]))]
 
 
 def audios(formats, families=mpd.SUPPORTED_AUDIO, surround=True):

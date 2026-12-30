@@ -474,3 +474,17 @@ def test_single_audio_keeps_the_preferred_track():
     assert [s.get('lang') for s in root.findall('.//d:AdaptationSet[@contentType="audio"]', NS)] == ['de']
     audio_only = ET.fromstring(mpd.build_audio(player, single_audio=True))
     assert [s.get('lang') for s in audio_only.findall('.//d:AdaptationSet', NS)] == ['en']
+
+
+def test_video_formats_leave_out_the_unticked():
+    assert {codec for codec, _, _ in video_sets(video_codecs=['avc1', 'vp9'])} == {'avc1', 'vp9', 'vp09'}
+    assert 'av01' not in [q[3] for q in mpd.qualities(FORMATS, video_codecs=['avc1', 'vp9'])]
+    assert mpd.bitrate_of(FORMATS, (1080, 30, False, 'av01'), video_codecs=['avc1', 'vp9']) == 0
+
+
+def test_video_falls_back_to_h264_or_any_when_nothing_ticked_is_offered():
+    no_av1 = [f for f in FORMATS if f['itag'] != 399]
+    assert {codec for codec, _, _ in video_sets(video_codecs=[])} == {'avc1'}
+    assert [f['itag'] for f in mpd.select_video(no_av1, families=['av01'])] == [137]
+    vp9_only = [f for f in FORMATS if f['itag'] in (248, 140)]
+    assert [f['itag'] for f in mpd.select_video(vp9_only, families=['av01'])] == [248]

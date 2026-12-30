@@ -1111,6 +1111,25 @@ def test_play_offers_single_streams_for_external_players(monkeypatch):
     assert streams[1] in ('140', '251')
 
 
+def test_play_and_choose_quality_respect_video_codecs(monkeypatch):
+    """Unticked video codecs are left out of the served manifest and the Choose quality list."""
+    from test_mpd import FORMATS, base_urls, itag
+
+    from resources.lib.youtube import kodi
+    monkeypatch.setitem(xbmcaddon.SETTINGS, 'video_codecs', 'avc1,vp9')
+    resp = {'streamingData': {'adaptiveFormats': FORMATS}, 'videoDetails': {'videoId': 'abcdefghijk', 'title': 'T'}}
+    ok, _ = play(PlayerApi(resp), monkeypatch)
+    with open(kodi.temp_file('abcdefghijk.mpd'), encoding='utf-8') as handle:
+        streams = [itag(url) for url in base_urls(handle.read()) if 'itag=' in url]
+    assert ok and '399' not in streams and '248' in streams and '137' in streams
+
+    offered = []
+    monkeypatch.setattr(router, '_select_quality', lambda labels: offered.extend(labels) or 0)
+    xbmcplugin.RESOLVED.clear()
+    ok, _ = play(PlayerApi(resp), monkeypatch, query='?v=abcdefghijk&choose=1')
+    assert ok and offered and all('AV1' not in label for label in offered)
+
+
 def test_one_subtitle_prefers_kodis_language():
     subs = [{'lang': 'fr'}, {'lang': 'en-US'}, {'lang': 'en'}]
     assert router.one_subtitle(subs, 'en') == [{'lang': 'en-US'}]
