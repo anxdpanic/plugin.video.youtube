@@ -343,6 +343,20 @@ class AbstractProvider(object):
                     context=new_context,
                 )
             if not result and not isinstance(result, (tuple, list)):
+                fallback = (
+                    options.get(self.FALLBACK)
+                    if isinstance(options, dict) else
+                    None
+                )
+                if isinstance(fallback, string_type) and options.get(self.POST_RUN):
+                    timeout = 30
+                    while ui.busy_dialog_active(all_modals=True):
+                        timeout -= 1
+                        if timeout < 0:
+                            return UriItem(fallback)
+                        context.sleep(0.1)
+                    context.execute(fallback)
+                    return True
                 self.log.debug(('No results', 'URI: %s'), uri)
                 return False
 
@@ -479,20 +493,28 @@ class AbstractProvider(object):
                 localize('search.title')
             )
             if result and query:
-                result = []
+                in_videos = ui.get_infobool('Window.IsActive(videos)')
+                window = (
+                    {
+                        'update': True,
+                        'replace': False,
+                    }
+                    if in_videos else
+                    {
+                        'replace': False,
+                        'return': True,
+                    }
+                )
+                result = False
                 options = {
                     provider.FALLBACK: context.create_uri(
                         (PATHS.SEARCH, 'query'),
                         dict(params, q=query, category_label=query),
-                        window={
-                            'replace': False,
-                            'return': True,
-                        },
+                        window=window,
                     ),
-                    provider.FORCE_RETURN: True,
                     provider.POST_RUN: True,
-                    provider.CACHE_TO_DISC: True,
-                    provider.UPDATE_LISTING: False,
+                    provider.CACHE_TO_DISC: False,
+                    provider.UPDATE_LISTING: True,
                 }
             else:
                 result = False
