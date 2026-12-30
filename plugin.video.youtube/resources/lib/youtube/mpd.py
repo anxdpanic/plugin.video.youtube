@@ -10,6 +10,7 @@ from .parser import text
 
 # Codec families (see codec_family) a manifest offers.
 SUPPORTED_VIDEO = ('avc1', 'vp9', 'av01')
+FALLBACK_VIDEO = 'avc1'  # every device decodes H.264, so it plays when no allowed format is offered
 SUPPORTED_AUDIO = ('mp4a', 'opus', 'ec-3', 'ac-3')
 FALLBACK_AUDIO = 'mp4a'  # every device decodes AAC, so it plays when no allowed format is offered
 DEFAULT_AUDIO = 'opus'  # the audio set ISA starts on when no format is preferred
@@ -58,35 +59,42 @@ def _usable(fmt, media, families, direct=True):
     return _playable(fmt, media, families) and (not direct or _addressable(fmt))
 
 
+def _video_family(fmt):
+    return codec_family(_mime_codec(fmt)[1])
+
+
 def quality_of(fmt):
     """(height, fps, hdr, codec family) of a video format. Height is the short side, so a vertical
     1080x1920 is 1080. The codec is part of it because not every device decodes every codec: a low-end
     one may only manage H.264, or play VP9 or AV1 only at lower resolutions."""
     height = min(fmt.get('height', 0), fmt.get('width', 0)) or fmt.get('height', 0)
-    return height, fmt.get('fps', 0), is_hdr(fmt), codec_family(_mime_codec(fmt)[1])
+    return height, fmt.get('fps', 0), is_hdr(fmt), _video_family(fmt)
 
 
-def qualities(formats, codec='any', allow_hdr=True):
+def qualities(formats, codec='any', allow_hdr=True, video_codecs=SUPPORTED_VIDEO):
     """The qualities a manifest can offer, as quality_of() tuples: tallest first, then highest frame rate,
     HDR before SDR, and at each of those the `codec` preference first, then AV1, VP9 and H.264."""
     order = [codec] + [c for c in reversed(SUPPORTED_VIDEO) if c != codec]
-    found = {quality_of(f) for f in select_video(formats, allow_hdr=allow_hdr)}
+    found = {quality_of(f) for f in select_video(formats, allow_hdr=allow_hdr, families=video_codecs)}
     return sorted(found, key=lambda q: (-q[0], -q[1], not q[2], order.index(q[3]) if q[3] in order else len(order)))
 
 
-def bitrate_of(formats, quality):
+def bitrate_of(formats, quality, video_codecs=SUPPORTED_VIDEO):
     """Bits per second of a quality's video, for telling a slow connection what it needs: the average
     rate where YouTube gives one (the peak rate otherwise), the highest when several formats share it."""
     rates = [f.get('averageBitrate') or f.get('bitrate') or 0
-             for f in select_video(formats, quality=quality)]
+             for f in select_video(formats, quality=quality, families=video_codecs)]
     return int(max(rates, default=0))
 
 
-def select_video(formats, max_height=0, allow_hdr=True, quality=None, direct=True):
-    """The video formats to offer. `quality` (a quality_of() tuple) keeps only that one quality. Every
-    codec stays in: the preferred one only goes first (see _group_videos). Without `direct`, formats
-    without a direct address count too (SABR's)."""
+def select_video(formats, max_height=0, allow_hdr=True, quality=None, direct=True, families=SUPPORTED_VIDEO):
+    """The video formats to offer in the allowed codec `families`. When a video offers none of those, its
+    H.264 (or failing that, any usable video) stands in, so it still plays. `quality` (a quality_of() tuple)
+    keeps only that one quality. Every allowed codec stays in: the preferred one only goes first (see
+    _group_videos). Without `direct`, formats without a direct address count too (SABR's)."""
     videos = [f for f in formats if _usable(f, 'video', SUPPORTED_VIDEO, direct) and (allow_hdr or not is_hdr(f))]
+    allowed = [f for f in videos if _video_family(f) in families]
+    videos = allowed or [f for f in videos if _video_family(f) == FALLBACK_VIDEO] or videos
     if quality:
         videos = [f for f in videos if quality_of(f) == tuple(quality)]
     if max_height:
@@ -378,17 +386,18 @@ def _mpd_open(duration):
 
 def build(player_resp, max_height=0, codec='any', allow_hdr=True, audio_pref='original', ui_lang='en',
           subtitles=None, quality=None, rate=None, audio_codecs=SUPPORTED_AUDIO, audio_codec='any',
-          surround=True, remove_similar=False, single_video=False, single_audio=False):
-    """Returns the MPD as a string, or None when there is nothing usable. It offers every quality and codec
-    (up to `max_height`, when given), so ISA's Manual OSD and Ask quality modes can offer them all; `codec`
-    only decides which video set ISA starts on. With `remove_similar`, a quality or audio track is offered
-    once, in the first codec that has it. Audio is limited to `audio_codecs` (and stereo unless
-    `surround`), with `audio_codec` first. `rate` is rate_kind()'s answer for the video: with 'ntsc' the
-    frame rates are 1000/1001 of YouTube's, otherwise YouTube's own. `single_video` and `single_audio` offer
-    only the stream playback would start on (see _adaptation_sets), for players that read every stream
-    offered before they start (MPV)."""
+          surround=True, remove_similar=False, single_video=False, single_audio=False,
+          video_codecs=SUPPORTED_VIDEO):
+    """Returns the MPD as a string, or None when there is nothing usable. Video is limited to `video_codecs`
+    (up to `max_height`, when given), so ISA's Manual OSD and Ask quality modes can offer every allowed
+    quality and codec; `codec` only decides which video set ISA starts on. With `remove_similar`, a quality
+    or audio track is offered once, in the first codec that has it. Audio is limited to `audio_codecs` (and
+    stereo unless `surround`), with `audio_codec` first. `rate` is rate_kind()'s answer for the video: with
+    'ntsc' the frame rates are 1000/1001 of YouTube's, otherwise YouTube's own. `single_video` and
+    `single_audio` offer only the stream playback would start on (see _adaptation_sets), for players that
+    read every stream offered before they start (MPV)."""
     formats = player_resp.get('streamingData', {}).get('adaptiveFormats', [])
-    videos = select_video(formats, max_height, allow_hdr, quality)
+    videos = select_video(formats, max_height, allow_hdr, quality, families=video_codecs)
     audios = select_audio(formats, audio_codecs, surround)
     if not videos or not audios:
         return None

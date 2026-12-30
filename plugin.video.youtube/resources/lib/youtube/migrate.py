@@ -39,6 +39,7 @@ V7_DEFAULTS = {
 
 # Version 8's defaults (as settings.xml has them): a setting still at its default may be set.
 DEFAULTS = {
+    'video_codecs': 'avc1,vp9,av01',
     'audio_codecs': 'mp4a,opus,ac-3,ec-3', 'audio_surround': True, 'allow_hdr': True, 'codec': 'any',
     'max_quality': 0, 'subs_mode': 'all', 'subs_asr': True, 'subs_format': 'vtt',
     'rate_after_playback': False, 'rate_playlists': False, 'remove_similar_streams': True, 'audio_only': False,
@@ -72,6 +73,8 @@ def _from_features(features):
     if audio:  # none ticked would leave nothing but the AAC fallback; keep all instead
         new['audio_codecs'] = ','.join(audio)
     video = [codec for codec in VIDEO_CODECS if codec in found]
+    if video:
+        new['video_codecs'] = ','.join(video)
     if len(video) == 1:
         new['codec'] = video[0]
     if 'ttml' in found and 'vtt' not in found:

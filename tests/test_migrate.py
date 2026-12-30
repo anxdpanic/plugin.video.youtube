@@ -35,6 +35,7 @@ def test_v7_choices_become_v8_settings(settings):
     settings.update(V7_CHOICES)
     migrate.run()
     assert settings['audio_codecs'] == 'mp4a,ac-3,ec-3'  # Opus was never ticked
+    assert settings['video_codecs'] == 'avc1'
     assert settings['audio_surround'] is False and settings['allow_hdr'] is True and settings['codec'] == 'avc1'
     assert settings['max_quality'] == 720
     assert (settings['subs_mode'], settings['subs_asr'], settings['subs_format']) == ('preferred', False, 'ttml')
@@ -102,3 +103,10 @@ def test_v7_audio_only_carries_over(settings):
     settings[migrate.AUDIO_ONLY] = 'true'
     migrate.run()
     assert settings['audio_only'] is True
+
+
+def test_v7_multiple_video_codecs_carry_over_without_pinning_preferred_codec(settings):
+    settings[migrate.FEATURES] = 'avc1,vp9,hdr,mp4a,opus,ac-3,ec-3,ssa,vtt,filter'
+    migrate.run()
+    assert settings['video_codecs'] == 'avc1,vp9'
+    assert settings['codec'] == 'any'
