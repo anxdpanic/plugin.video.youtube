@@ -14,7 +14,7 @@ import json
 import random
 from collections import defaultdict
 
-from ..helper import utils, v3
+from ..helper import utils, v3, yt_trailer
 from ..youtube_exceptions import YouTubeException
 from ...kodion import logging
 from ...kodion.compatibility import string_type, urlencode, urlunsplit, xbmc
@@ -91,7 +91,10 @@ def _play_stream(provider, context):
                    and context.ipc_exec(SERVER_WAKEUP, timeout=5))
 
         try:
-            streams, yt_item = client.load_stream_info(
+            video_id, streams, yt_item, channel = yt_trailer.load_stream_info(
+                client,
+                YouTubeException,
+                find_copy=settings.age_gate_find_trailer(),
                 video_id=video_id,
                 ask_for_quality=ask_for_quality,
                 audio_only=audio_only,
@@ -115,6 +118,12 @@ def _play_stream(provider, context):
                     ),
                 }
             return False
+
+        if channel:
+            ui.show_notification(
+                message=context.localize('age_gate.playing_from', (channel,)),
+                header=context.localize('age_gate.sign_in_needed'),
+            )
 
         if not streams:
             ui.show_notification(context.localize('error.no_streams_found'))

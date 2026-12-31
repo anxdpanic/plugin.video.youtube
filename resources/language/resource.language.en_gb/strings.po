@@ -1604,3 +1604,15 @@ msgstr ""
 msgctxt "#30824"
 msgid "Filter by channel names separated by a comma eg. 'The Best Channel,The 2nd Best Channel'"
 msgstr ""
+
+msgctxt "#30825"
+msgid "Sign-in needed (18+)"
+msgstr ""
+
+msgctxt "#30826"
+msgid "Playing from channel: %s"
+msgstr ""
+
+msgctxt "#30827"
+msgid "Find another copy of age-restricted trailers"
+msgstr ""

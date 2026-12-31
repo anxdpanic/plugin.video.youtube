@@ -232,6 +232,9 @@ class AbstractSettings(object):
     def age_gate(self):
         return self.get_bool(SETTINGS.AGE_GATE, True)
 
+    def age_gate_find_trailer(self):
+        return self.get_bool(SETTINGS.AGE_GATE_FIND_TRAILER, False)
+
     def verify_ssl(self, value=None):
         if value is not None:
             return self.set_bool(SETTINGS.VERIFY_SSL, value)
