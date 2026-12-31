@@ -122,6 +122,8 @@ class XbmcContext(AbstractContext):
         'added.x': 30670,
         'added.to.x': 30615,
         'after_watch.play_suggested': 30582,
+        'age_gate.playing_from': 30826,
+        'age_gate.sign_in_needed': 30825,
         'api.config': 30634,
         'api.config.bookmark': 30638,
         'api.config.not_updated': 30635,

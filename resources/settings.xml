@@ -290,6 +290,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="kodion.age.gate.find_trailer" type="boolean" label="30827" help="">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
         <category id="api" label="30200" help="">

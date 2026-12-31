@@ -39,6 +39,7 @@ MY_SUBSCRIPTIONS_SOURCES = 'youtube.folder.my_subscriptions.sources'  # (list[st
 
 SAFE_SEARCH = 'kodion.safe.search'  # (int)
 AGE_GATE = 'kodion.age.gate'  # (bool)
+AGE_GATE_FIND_TRAILER = 'kodion.age.gate.find_trailer'  # (bool)
 
 API_CONFIG_PAGE = 'youtube.api.config.page'  # (bool)
 API_KEY = 'youtube.api.key'  # (str)
