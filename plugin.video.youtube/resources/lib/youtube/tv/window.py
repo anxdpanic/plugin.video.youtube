@@ -52,6 +52,12 @@ PLOT_SETTLE = 0.3  # seconds the description's scrolling stays off after a move
 ACTION_LEFT, ACTION_RIGHT, ACTION_UP, ACTION_DOWN = 1, 2, 3, 4
 ACTION_BACK = (9, 10, 92)  # parent dir, previous menu, back
 ACTION_CONTEXT = (11, 117)  # info, context menu
+KEY_HOME = 61622  # browser_home, a remote's Home key: a button code, as the action is the keymap's
+# The tv_home_key setting: whether the Home key goes to YouTube's home before Kodi's.
+HOME_SETTING = 'tv_home_key'
+HOME_POLL = 0.2  # seconds between looks at which window is in front, while a video plays
+KODI_HOME = 10000
+PLAYBACK_WINDOWS = (12005, 12006)  # full screen video, visualisation
 LOCAL_FEED_TILES = 100  # videos the TV interface's New uploads (the local subscriptions' feed) shows
 
 
@@ -112,6 +118,7 @@ class TVWindow(xbmcgui.WindowXML):
         self._described = set()
         self.watched = {}  # video id -> percent watched, for videos played from this window
         self._plot_timer = None
+        self._home_watch = None  # the thread of _watch_for_home
         self.columns = skin.DEFAULT_COLUMNS  # the tile count it was laid out for
         self.handover = None  # where it was, when it closed to be laid out again
         self._focus = None  # laid out again: the control that had focus in the window it replaces
@@ -144,7 +151,9 @@ class TVWindow(xbmcgui.WindowXML):
         using those crashes Kodi or reads stale values (#1689). Seen from the lists: this window filled its rail, yet
         Kodi reports it empty. Back from playback or a dialog, it still holds its entries. A window opened again
         (laid out again, or after a reload) hasn't filled its own yet, so it doesn't count."""
-        return self._rail_filled and xbmc.getInfoLabel('Container(%d).NumItems' % RAIL) in ('', '0')
+        # Home in front leaves the list empty too, so look whether the window is still in front after reading it.
+        return (self._rail_filled and xbmc.getInfoLabel('Container(%d).NumItems' % RAIL) in ('', '0') and
+                xbmc.getCondVisibility('Window.IsActive(%s)' % skin.XML_NAME))
 
     def _reopen_after_skin_reload(self):
         """Close, for open_window to open a new window (with live controls) on the same screen, touching none of
@@ -197,7 +206,41 @@ class TVWindow(xbmcgui.WindowXML):
         if first:
             self._guarded(self._open_entry, first)
 
+    def _below_home(self):
+        """Whether a page other than the first menu entry's (YouTube's home) is shown."""
+        home = next((e['id'] for e in self.entries if e['target'].get('type') == 'browse'), None)
+        return bool(home and self.stack) and (len(self.stack) > 1 or self.current_entry != home)
+
+    def _reopen_at_home(self, stop=False):
+        """Close, for open_window to open a new window, which starts at YouTube's home. Kodi goes to its own home on
+        this key after telling the window, so the window has to come back anyway."""
+        if self._plot_timer:
+            self._plot_timer.cancel()
+        self.handover = {'watched': self.watched}
+        if stop:  # before the new window looks for a playing video
+            xbmc.Player().stop()
+        self.close()
+
+    def _watch_for_home(self):
+        """While a video plays, stop it and come back at YouTube's home when Kodi goes from full screen straight to its
+        own home. Only the Home key does that (Back and the video's end lead to this window), and Kodi doesn't tell
+        this window about keys pressed in full screen."""
+        monitor = xbmc.Monitor()
+        before = xbmcgui.getCurrentWindowId()
+        while self.now_playing and self.handover is None and related.tv_open():
+            if monitor.waitForAbort(HOME_POLL):
+                return
+            now = xbmcgui.getCurrentWindowId()
+            if (before in PLAYBACK_WINDOWS and now == KODI_HOME and kodi.setting_bool(HOME_SETTING) and
+                    self.handover is None and related.tv_open()):
+                self._reopen_at_home(stop=True)
+                return
+            before = now
+
     def onAction(self, action):  # noqa: N802
+        if action.getButtonCode() == KEY_HOME and kodi.setting_bool(HOME_SETTING) and self._below_home():
+            self._reopen_at_home()
+            return
         if self._skin_reloaded():  # before onInit has seen it: touch no control
             self._reopen_after_skin_reload()
             return
@@ -291,10 +334,15 @@ class TVWindow(xbmcgui.WindowXML):
     def _show_now_playing(self):
         """Put the Now playing entry first in the rail while one of the add-on's videos plays (played as audio
         only too), and take it off when it stops."""
+        if self.handover is not None:  # closed, and another window took its place
+            return
         playing = bool(maintenance.playing_video())
         if playing == self.now_playing:
             return
         self.now_playing = playing
+        if playing and not (self._home_watch and self._home_watch.is_alive()):
+            self._home_watch = threading.Thread(target=self._watch_for_home, name='youtube-tv-home', daemon=True)
+            self._home_watch.start()
         if self.entries:
             try:
                 self._fill_rail()
@@ -773,6 +821,8 @@ class TVWindow(xbmcgui.WindowXML):
         percent = model.watched_percent(position, total, duration)
         if percent:
             self._mark_watched(video_id, percent)
+        if self.handover is not None:  # closed meanwhile: its controls are gone
+            return
         if related.wanted() and self._ended_since(ends, monitor) and related.nothing_follows(monitor, player):
             self._show_related_after(video_id, title)
         self._reload_history(monitor)

@@ -15,6 +15,8 @@ def rail_shown(monkeypatch):
     TVWindow._skin_reloaded)."""
     import xbmc
     monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '3')
+    real = xbmc.getCondVisibility
+    monkeypatch.setattr(xbmc, 'getCondVisibility', lambda c: c == 'Window.IsActive(youtube-tv.xml)' or real(c))
 
 
 def video(video_id, short=False, watched=0):
@@ -1037,6 +1039,75 @@ def test_a_window_opened_again_doesnt_take_its_empty_lists_for_a_reload(monkeypa
     new.adopt(old.handover)
     monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '0')
     assert not new._skin_reloaded()
+
+
+@pytest.mark.parametrize('front', [True, False])
+def test_an_empty_rail_is_a_skin_reload_only_while_the_window_is_in_front(monkeypatch, front):
+    """#1793: the Home key leaves the rail's label empty too, as Kodi's home is in front by then."""
+    import xbmc
+
+    from resources.lib.youtube.tv import window
+    win = window.TVWindow()
+    win._rail_filled = True
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '')
+    monkeypatch.setattr(xbmc, 'getCondVisibility', lambda c: front and c == 'Window.IsActive(youtube-tv.xml)')
+    assert bool(win._skin_reloaded()) == front
+
+
+@pytest.mark.parametrize('on', [True, False])
+@pytest.mark.parametrize('stack,current,below', [
+    (['home'], 'home', False),
+    (['home', 'channel'], 'home', True),
+    (['subs'], 'subs', True),
+    ([], None, False),  # nothing opened yet
+])
+def test_the_home_key_goes_to_youtubes_home_first_when_the_setting_is_on(monkeypatch, on, stack, current, below):
+    import xbmcaddon
+
+    from resources.lib.youtube.tv import window
+    monkeypatch.setitem(xbmcaddon.SETTINGS, window.HOME_SETTING, on)
+    win, closed = window.TVWindow(), []
+    win.entries = [{'id': 'search', 'target': {'type': 'search'}}, {'id': 'home', 'target': {'type': 'browse'}},
+                   {'id': 'subs', 'target': {'type': 'browse'}}]
+    win.stack, win.current_entry = stack, current
+    monkeypatch.setattr(win, 'close', lambda: closed.append(True), raising=False)
+    monkeypatch.setattr(win, 'getFocusId', lambda: 0, raising=False)
+    win.onAction(xbmcgui.Action(122, window.KEY_HOME))
+    assert bool(closed) == bool(win.handover) == (on and below)
+    if closed:
+        new = window.TVWindow()
+        new.adopt(win.handover)
+        assert new.stack == [] and new.current_entry is None  # it starts at YouTube's home
+
+
+@pytest.mark.parametrize('on', [True, False])
+@pytest.mark.parametrize('windows,home', [
+    ([12005, 12005, 10000], True),
+    ([12006, 10000], True),
+    ([12005, 13003, 10000], False),  # back to this window first
+    ([13003, 10000], False),
+])
+def test_the_home_key_in_full_screen_stops_the_video_when_the_setting_is_on(monkeypatch, on, windows, home):
+    import xbmc
+    import xbmcaddon
+
+    from resources.lib.youtube import related
+    from resources.lib.youtube.tv import window
+    monkeypatch.setitem(xbmcaddon.SETTINGS, window.HOME_SETTING, on)
+    win, calls, left = window.TVWindow(), [], list(windows)
+
+    def current():
+        if len(left) == 1:
+            win.now_playing = False  # the last look: the video stops
+        return left.pop(0)
+    monkeypatch.setattr(xbmcgui, 'getCurrentWindowId', current)
+    monkeypatch.setattr(related, 'tv_open', lambda: True)
+    monkeypatch.setattr(win, 'close', lambda: calls.append('close'), raising=False)
+    monkeypatch.setattr(xbmc.Monitor, 'waitForAbort', lambda self, timeout=0: False)
+    monkeypatch.setattr(xbmc, 'Player', lambda: type('Player', (), {'stop': lambda self: calls.append('stop')})())
+    win.now_playing = True
+    win._watch_for_home()
+    assert calls == (['stop', 'close'] if on and home else [])
 
 
 def video_menu_labels(monkeypatch, hidden, in_tv=True):

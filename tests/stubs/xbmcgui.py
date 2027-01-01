@@ -189,8 +189,16 @@ class ControlButton:
 
 
 class Action:
-    def __init__(self, action_id):
+    def __init__(self, action_id, button_code=0):
         self.action_id = action_id
+        self.button_code = button_code
 
     def getId(self):  # noqa: N802
         return self.action_id
+
+    def getButtonCode(self):  # noqa: N802
+        return self.button_code
+
+
+def getCurrentWindowId():  # noqa: N802
+    return 10000
