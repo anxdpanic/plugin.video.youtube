@@ -1529,3 +1529,11 @@ msgstr ""
 msgctxt "#30443"
 msgid "Leave the same entries out of a video's menu in the TV interface."
 msgstr ""
+
+msgctxt "#30444"
+msgid "Home key goes to YouTube's home first in the TV interface"
+msgstr ""
+
+msgctxt "#30445"
+msgid "From another page, or from a video playing full screen (which stops), the Home key goes to YouTube's home. Pressed there, it goes to Kodi's home."
+msgstr ""
