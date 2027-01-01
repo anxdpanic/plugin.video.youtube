@@ -15,6 +15,8 @@ def rail_shown(monkeypatch):
     TVWindow._skin_reloaded)."""
     import xbmc
     monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '3')
+    real = xbmc.getCondVisibility
+    monkeypatch.setattr(xbmc, 'getCondVisibility', lambda c: c == 'Window.IsActive(youtube-tv.xml)' or real(c))
 
 
 def video(video_id, short=False, watched=0):
@@ -1037,6 +1039,19 @@ def test_a_window_opened_again_doesnt_take_its_empty_lists_for_a_reload(monkeypa
     new.adopt(old.handover)
     monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '0')
     assert not new._skin_reloaded()
+
+
+@pytest.mark.parametrize('front', [True, False])
+def test_an_empty_rail_is_a_skin_reload_only_while_the_window_is_in_front(monkeypatch, front):
+    """#1793: the Home key leaves the rail's label empty too, as Kodi's home is in front by then."""
+    import xbmc
+
+    from resources.lib.youtube.tv import window
+    win = window.TVWindow()
+    win._rail_filled = True
+    monkeypatch.setitem(xbmc.INFO_LABELS, 'Container(100).NumItems', '')
+    monkeypatch.setattr(xbmc, 'getCondVisibility', lambda c: front and c == 'Window.IsActive(youtube-tv.xml)')
+    assert bool(win._skin_reloaded()) == front
 
 
 def video_menu_labels(monkeypatch, hidden, in_tv=True):

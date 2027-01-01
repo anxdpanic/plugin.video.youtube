@@ -144,7 +144,9 @@ class TVWindow(xbmcgui.WindowXML):
         using those crashes Kodi or reads stale values (#1689). Seen from the lists: this window filled its rail, yet
         Kodi reports it empty. Back from playback or a dialog, it still holds its entries. A window opened again
         (laid out again, or after a reload) hasn't filled its own yet, so it doesn't count."""
-        return self._rail_filled and xbmc.getInfoLabel('Container(%d).NumItems' % RAIL) in ('', '0')
+        # Home in front leaves the list empty too, so look whether the window is still in front after reading it.
+        return (self._rail_filled and xbmc.getInfoLabel('Container(%d).NumItems' % RAIL) in ('', '0') and
+                xbmc.getCondVisibility('Window.IsActive(%s)' % skin.XML_NAME))
 
     def _reopen_after_skin_reload(self):
         """Close, for open_window to open a new window (with live controls) on the same screen, touching none of
