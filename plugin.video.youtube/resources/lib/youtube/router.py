@@ -2280,9 +2280,15 @@ class Plugin(pages.Pages):
         tracks as subtitle files; None when the response has no SABR address or nothing usable. `player_url`
         names the player script whose n inputstream.sabr solves, for an address that carries n."""
         formats = resp.get('streamingData', {}).get('adaptiveFormats', [])
-        offer = sabr.hdr_videos if player_url is None and sabr.has_hdr(formats) else sabr.videos
-        videos = offer(formats, kodi.setting_int('max_quality'), kodi.setting('codec') or 'any',
-                       kodi.setting_bool('allow_hdr'))
+        max_quality = kodi.setting_int('max_quality')
+        pref_codec = kodi.setting('codec') or 'any'
+        allow_hdr = kodi.setting_bool('allow_hdr')
+        if sabr.has_hdr(formats):
+            videos = sabr.hdr_videos(formats, max_quality, pref_codec, allow_hdr)
+            if not videos and player_url is not None:
+                videos = sabr.videos(formats, max_quality, pref_codec, allow_hdr)
+        else:
+            videos = sabr.videos(formats, max_quality, pref_codec, allow_hdr)
         audios = sabr.audios(formats, _audio_codecs(), kodi.setting_bool('audio_surround'))
         if not videos or not audios:
             kodi.log('no formats for %s over SABR as the settings are, playing it with inputstream.adaptive' % video_id)
@@ -2292,13 +2298,15 @@ class Plugin(pages.Pages):
         if _is_live(resp):
             videos = [sabr.best_video(videos)]  # one quality, the best allowed (see sabr.py)
         port = xbmcgui.Window(10000).getProperty(http.PORT_PROPERTY)
-        li = sabr.list_item(resp, client, videos, audios, sabr.start_video(videos), audio,
+        start_vid = sabr.start_video(videos)
+        li = sabr.list_item(resp, client, videos, audios, start_vid, audio,
                             sabr.reload_address(port, video_id, client['key']), player_url)
         if li is None:
             kodi.log('no SABR address for %s, playing it with inputstream.adaptive' % video_id)
             return None
-        kodi.log('playing %s through inputstream.sabr (%s, %d video and %d audio formats)'
-                 % (video_id, client['key'], len(videos), len(audios)))
+        kodi.log('playing %s through inputstream.sabr (%s, %d video and %d audio formats, start_itag=%s hdr=%s)'
+                 % (video_id, client['key'], len(videos), len(audios),
+                    start_vid.get('itag'), sabr.has_hdr([start_vid])))
         li.setSubtitles(self._sabr_subtitles(video_id, resp, client['ua'], port))
         return li
 
