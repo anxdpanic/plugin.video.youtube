@@ -29,10 +29,11 @@ A SABR address expires a few hours after its player response, and YouTube can as
 time: inputstream.sabr then GETs the service's /sabr/<video id>/<client> (see reload_address), which asks
 the same client again and answers with the new address (see reload_reply).
 
-When the app clients refuse a video, a signed-in viewer's video can still play from the TV player, whose
-streams are SABR only and whose addresses carry n; inputstream.sabr 21.1.0 and later solve it, given the TV
-player script's address (player_url; see solves_n and router.Plugin._tv_fallback). That needs only
-inputstream.sabr installed, not the sabr_playback setting: it plays what wouldn't play at all."""
+When the app clients refuse a video or live stream, a signed-in viewer's stream can still play from the TV
+player, whose streams are SABR only and whose addresses carry n; inputstream.sabr 21.1.0 and later solve it,
+given the TV player script's address (player_url; see solves_n and router.Plugin._tv_fallback). That needs
+only inputstream.sabr installed, whatever the sabr_playback and live_playback settings (except a live
+stream's Play from start): it plays what wouldn't play at all."""
 import re
 import urllib.parse
 

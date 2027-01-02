@@ -292,14 +292,14 @@ def solves_n(monkeypatch):
     monkeypatch.setattr(sabr, 'solves_n', lambda: True)
 
 
-def play_refused(monkeypatch, api=RefusedApi):
+def play_refused(monkeypatch, api=RefusedApi, query=''):
     from resources.lib.youtube import http
 
     def offline(url, headers=None, **kwargs):
         raise http.HTTPError(0, b'', url)
     monkeypatch.setattr(http, 'request', offline)
     monkeypatch.setitem(xbmcgui._PROPERTIES, 'youtube.port', '61152')
-    plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk'])
+    plugin = router.Plugin(['plugin://plugin.video.youtube/play', '1', '?v=abcdefghijk' + query])
     plugin.api = api()
     plugin.play()
     [(ok, li)] = xbmcplugin.RESOLVED
@@ -330,11 +330,45 @@ def test_the_tv_fallback_needs_no_sabr_playback_setting(monkeypatch, sabr_on, so
     assert li.properties['inputstream.sabr.player_url'] == TV_PLAYER
 
 
-@pytest.mark.parametrize('why', ['signed out', 'old inputstream.sabr', 'not installed', 'tv refuses', 'live',
-                                 'no sabr address'])
+@pytest.mark.parametrize('audio_only', [False, True])
+def test_a_refused_live_stream_plays_from_the_signed_in_tv_player(monkeypatch, sabr_on, solves_n, audio_only):
+    """Bot-checked or members-only live streams play over SABR from the signed-in TV player at one quality,
+    whatever the Live streams, SABR playback or Audio only settings say."""
+    tv_live_url = 'https://rr1.googlevideo.com/videoplayback?source=yt_live_broadcast&sabr=1&n=abc'
+    addressless_live = [
+        {k: v for k, v in f.items() if k not in ('url', 'lastModified')}
+        for f in ANDROID_LIVE
+    ]
+
+    class BotCheckedLiveApi(RefusedApi):
+        tv_resp = {
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {'adaptiveFormats': addressless_live, 'serverAbrStreamingUrl': tv_live_url},
+            'playerConfig': RESP['playerConfig'],
+            'videoDetails': {'videoId': 'abcdefghijk', 'title': 'L', 'isLive': True},
+        }
+
+        def player(self, video_id):
+            raise innertube.InnerTubeError("Sign in to confirm you're not a bot", bot_check=True)
+
+    xbmcaddon.SETTINGS[sabr.SETTING] = False
+    xbmcaddon.SETTINGS[livedash.SETTING] = livedash.HLS
+    xbmcaddon.SETTINGS['audio_only'] = audio_only
+    ok, li = play_refused(monkeypatch, BotCheckedLiveApi)
+    props = sabr_properties(li)
+    assert ok and li.path == tv_live_url and li.properties['inputstream'] == 'inputstream.sabr'
+    assert props['player_url'] == TV_PLAYER
+    assert props['client_name'] == str(innertube.TV['id'])
+    assert props['reload_url'] == 'http://127.0.0.1:61152/sabr/abcdefghijk/tv'
+    assert props['video_format'] == '308:0' and props['video_formats'] == sabr.video_entry(addressless_live[5])
+
+
+@pytest.mark.parametrize('why', ['signed out', 'old inputstream.sabr', 'not installed', 'tv refuses',
+                                 'play from start', 'no sabr address'])
 def test_otherwise_the_refusal_stands(monkeypatch, sabr_on, solves_n, why):
     class Refused(RefusedApi):
         pass
+    query = ''
     if why == 'signed out':
         Refused.signed_in = lambda self: False
     elif why == 'old inputstream.sabr':
@@ -343,11 +377,12 @@ def test_otherwise_the_refusal_stands(monkeypatch, sabr_on, solves_n, why):
         monkeypatch.setitem(xbmc.CONDITIONS, 'System.AddonIsEnabled(inputstream.sabr)', False)
     elif why == 'tv refuses':
         Refused.tv_resp = dict(TV_RESP, playabilityStatus={'status': 'LOGIN_REQUIRED'})
-    elif why == 'live':
+    elif why == 'play from start':  # inputstream.sabr starts a live stream at its live edge
         Refused.tv_resp = dict(TV_RESP, videoDetails=dict(RESP['videoDetails'], isLive=True))
+        query = '&from_start=1'
     else:
         Refused.tv_resp = dict(TV_RESP, streamingData={'adaptiveFormats': FORMATS})
-    ok, _ = play_refused(monkeypatch, Refused)
+    ok, _ = play_refused(monkeypatch, Refused, query)
     assert not ok
 
 

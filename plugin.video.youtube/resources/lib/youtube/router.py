@@ -2255,13 +2255,14 @@ class Plugin(pages.Pages):
         return bool(port) and sabr.installed()
 
     def _tv_fallback(self, video_id):
-        """When the app clients refused the video: the signed-in TV player's response and its player script's
-        address (see InnerTube.player_tv). The TV player takes the sign-in, so it plays what the account may watch
-        (members-only and age-restricted videos), but only over SABR, from an address whose n inputstream.sabr
-        solves. So it's asked only while signed in, for a video inputstream.sabr can play (whatever the SABR
-        playback setting: this plays only what would otherwise not play at all), from a version that solves n.
-        (None, None) otherwise, or when the TV player has no SABR address for it either."""
-        if not (self.api.signed_in() and self._can_play_sabr(False) and sabr.solves_n()):
+        """When the app clients refused a video or live stream: the signed-in TV player's response and its
+        player script's address (see InnerTube.player_tv). The TV player takes the sign-in, so it plays what
+        the account may watch (when a VPN exit hits the bot check, or for members-only and age-restricted
+        streams), but only over SABR, from an address whose n inputstream.sabr solves. So it's asked only while
+        signed in, where inputstream.sabr can play (whatever the SABR playback and Live streams settings: this
+        plays only what would otherwise not play at all), from a version that solves n. (None, None) otherwise,
+        for a live stream's Play from start, or when the TV player has no SABR address for it either."""
+        if not (self.api.signed_in() and (self._can_play_sabr(False) or self._can_play_sabr(True)) and sabr.solves_n()):
             return None, None
         try:
             resp, player_url = self.api.player_tv(video_id)
@@ -2269,7 +2270,8 @@ class Plugin(pages.Pages):
             kodi.log('the TV player refused %s too: %s' % (video_id, exc))
             return None, None
         status = resp.get('playabilityStatus', {})
-        if status.get('status') != 'OK' or _is_live(resp) or not player_url or not sabr.streaming(resp)[0]:
+        if (status.get('status') != 'OK' or not self._can_play_sabr(_is_live(resp))
+                or not player_url or not sabr.streaming(resp)[0]):
             kodi.log('the TV player gave %s for %s' % (status.get('status'), video_id))
             return None, None
         kodi.log('playing %s from the signed-in TV player' % video_id)
