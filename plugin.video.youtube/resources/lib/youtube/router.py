@@ -3,6 +3,7 @@
 """Plugin entry: routes, directory listings, playback and the account/menu dialogs."""
 import datetime
 import json
+import os
 import random
 import sqlite3
 import threading
@@ -539,7 +540,12 @@ def _rate_kind(resp, ua):
 def _proxy_subtitles(video_id, subs, ua, port):
     """Point subtitles at the local server, which retries YouTube's rate limits (429 on translated
     tracks) and returns an empty track instead of an error."""
-    with open(kodi.temp_file('%s.subs.json' % video_id), 'w', encoding='utf-8') as handle:
+    path = kodi.temp_file('%s.subs.json' % video_id)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(path, flags, 0o600)
+    if hasattr(os, 'fchmod'):
+        os.fchmod(fd, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
         json.dump({'ua': ua, 'urls': [s['url'] for s in subs]}, handle)
     for index, sub in enumerate(subs):
         extension = mpd.SUBTITLE_FORMATS[sub.get('format', 'vtt')][1]

@@ -22,7 +22,7 @@ import threading
 import xbmc
 import xbmcgui
 
-from . import kodi
+from . import kodi, relay
 
 SHEET = 'plugin.video.youtube.seek_preview'
 GRID = SHEET + '.grid'
@@ -46,12 +46,17 @@ def board(player_resp):
     except ValueError:
         duration = 0
     parts = spec.split('|')
-    if len(parts) < 2 or not parts[0].startswith('http') or duration <= 0:
+    if len(parts) < 2 or duration <= 0:
+        return None
+    probe = parts[0].replace('$L', '0').replace('$N', 'M0').replace('$M', '0')
+    if not relay._is_image(probe):
         return None
     best = None
     for level, args in enumerate(parts[1:]):
         fields = args.split('#')
         if len(fields) != 8:
+            continue
+        if '\r' in fields[6] or '\n' in fields[6] or '\r' in fields[7] or '\n' in fields[7]:
             continue
         try:
             width, height, frames, columns, rows = (int(value) for value in fields[:5])
@@ -60,8 +65,10 @@ def board(player_resp):
         if (columns != rows or columns not in GRIDS or frames <= 0 or height <= 0 or
                 abs(width / float(height) - WIDE) > 0.05):
             continue
+        url = parts[0].replace('$L', str(level)).replace('$N', fields[6]) + '&sigh=' + fields[7]
+        if not relay._is_image(url.replace('$M', '0')):
+            continue
         if best is None or width > best['width']:
-            url = parts[0].replace('$L', str(level)).replace('$N', fields[6]) + '&sigh=' + fields[7]
             best = {'url': url, 'frames': frames, 'columns': columns, 'rows': rows, 'width': width,
                     'duration': duration}
     return best

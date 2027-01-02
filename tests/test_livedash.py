@@ -1,6 +1,9 @@
 """Live streams as DASH with the last hours to rewind (see livedash)."""
+import os
 import re
+import stat
 
+import pytest
 import xbmcaddon
 import xbmcplugin
 
@@ -192,3 +195,26 @@ def test_hls_plays_when_dash_cant_be_set_up(monkeypatch):
     for api, relay in ((AndroidApi(android=None), False), (AndroidApi(), True)):
         ok, li = play_live(monkeypatch, api, relay=relay)
         assert ok and li.mime == 'application/vnd.apple.mpegurl'
+
+
+def test_read_newest_rejects_disallowed_hls_and_variant_urls(monkeypatch):
+    seen = []
+
+    def fake_request(url, **kwargs):
+        seen.append(url)
+        return 200, b'#EXTM3U\nhttps://evil.example/variant.m3u8\n'
+
+    monkeypatch.setattr(livedash.http, 'request', fake_request)
+    assert livedash.read_newest('https://evil.example/master.m3u8', 'UA') is None
+    assert seen == []
+    assert livedash.read_newest(MASTER, 'UA') is None
+    assert seen == [MASTER]
+
+
+def test_keep_writes_owner_only_permissions_and_representation_coerces_itag():
+    livedash.keep('abcdefghijk', livedash.state_for(RESP, 5000, now=100000))
+    if os.name == 'posix':
+        assert stat.S_IMODE(os.lstat(livedash._state_file('abcdefghijk')).st_mode) == 0o600
+    bad_fmt = dict(livedash.formats(RESP)[0], itag='137" evil="1')
+    with pytest.raises(ValueError):
+        livedash._representation(bad_fmt, 1, 0, 1, 5)

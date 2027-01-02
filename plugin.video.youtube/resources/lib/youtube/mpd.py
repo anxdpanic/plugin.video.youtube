@@ -186,20 +186,26 @@ def _duration(formats, fallback):
 
 
 def _representation(fmt, codecs, extra='', rate=None):
-    attrs = ['id="%s"' % fmt['itag'], 'codecs=%s' % quoteattr(codecs),
-             'bandwidth="%d"' % (fmt.get('bitrate') or fmt.get('averageBitrate') or 0)]
+    itag = int(fmt['itag'])
+    bandwidth = int(fmt.get('bitrate') or fmt.get('averageBitrate') or 0)
+    attrs = ['id="%d"' % itag, 'codecs=%s' % quoteattr(codecs),
+             'bandwidth="%d"' % bandwidth]
     if fmt.get('width'):
-        attrs.append('width="%d" height="%d"' % (fmt['width'], fmt['height']))
+        attrs.append('width="%d" height="%d"' % (int(fmt['width']), int(fmt['height'])))
     if fmt.get('fps'):
-        attrs.append('frameRate="%s"' % frame_rate(fmt['fps'], rate))
+        attrs.append('frameRate="%s"' % frame_rate(int(fmt['fps']), rate))
     if fmt.get('audioSampleRate'):
-        attrs.append('audioSamplingRate="%s"' % fmt['audioSampleRate'])
+        attrs.append('audioSamplingRate="%d"' % int(fmt['audioSampleRate']))
+    index_start = int(fmt['indexRange']['start'])
+    index_end = int(fmt['indexRange']['end'])
+    init_start = int(fmt['initRange']['start'])
+    init_end = int(fmt['initRange']['end'])
     out = ['      <Representation %s>' % ' '.join(attrs)]
     if extra:
         out.append(extra)
     out.append('        <BaseURL>%s</BaseURL>' % escape(fmt['url']))
-    out.append('        <SegmentBase indexRange="%s-%s">' % (fmt['indexRange']['start'], fmt['indexRange']['end']))
-    out.append('          <Initialization range="%s-%s"/>' % (fmt['initRange']['start'], fmt['initRange']['end']))
+    out.append('        <SegmentBase indexRange="%d-%d">' % (index_start, index_end))
+    out.append('          <Initialization range="%d-%d"/>' % (init_start, init_end))
     out.append('        </SegmentBase>')
     out.append('      </Representation>')
     return out

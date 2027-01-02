@@ -148,8 +148,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _redirect_to_image(self, address):
         """Send Kodi on to a picture on YouTube's image hosts, through the relay when there's a proxy."""
+        if not isinstance(address, str):
+            self.send_error(502)
+            return
+        if address.startswith('//'):
+            address = 'https:' + address
+        if not relay._is_image(address):
+            self.send_error(502)
+            return
         if proxy.configured():
             address = relay.image(address, self.server.server_address[1])
+        if '\r' in address or '\n' in address:
+            self.send_error(502)
+            return
         self.send_response(302)
         self.send_header('Location', address)
         self.send_header('Content-Length', '0')
@@ -235,15 +246,20 @@ def _subtitle(video_id, index, fmt='vtt'):
             info = json.load(handle)
     except (OSError, ValueError):
         info = {}
+    if not isinstance(info, dict):
+        info = {}
     urls = info.get('urls', [])
-    if index >= len(urls):
+    if not isinstance(urls, list) or index < 0 or index >= len(urls):
+        return empty
+    sub_url = urls[index]
+    if not isinstance(sub_url, str) or not http.allowed(sub_url):
         return empty
     for attempt in range(2):
         try:
-            _, body = http.request(urls[index], headers={'User-Agent': info.get('ua', '')}, timeout=15)
+            _, body = http.request(sub_url, headers={'User-Agent': info.get('ua', '')}, timeout=15)
             if not body.lstrip().startswith(starts):
                 return empty
-            if fmt == 'vtt' and 'kind=asr' in urls[index]:  # also a translation of an auto-generated track
+            if fmt == 'vtt' and 'kind=asr' in sub_url:  # also a translation of an auto-generated track
                 body = AUTO_CUE_SETTINGS.sub(rb'\1', body)
             return body
         except http.HTTPError as exc:
@@ -432,4 +448,5 @@ def run():
             last_cleanup = time.time()
     tracker.finish()
     httpd.stop()
+    relay.close_pool()
     requests.stop()

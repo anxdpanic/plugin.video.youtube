@@ -339,3 +339,41 @@ def test_auto_generated_captions_are_not_held_at_the_left(one_subtitle):
 def test_uploaded_captions_keep_their_position(one_subtitle):
     one_subtitle['body'] = POSITIONED
     assert service._subtitle('abcdefghijk', 0, 'vtt') == POSITIONED
+
+
+def test_subtitle_rejects_disallowed_urls(monkeypatch):
+    import json
+    import os
+
+    from resources.lib.youtube import http, kodi
+    os.makedirs(kodi.TEMP_DIR, exist_ok=True)
+    with open(os.path.join(kodi.TEMP_DIR, 'abcdefghijk.subs.json'), 'w', encoding='utf-8') as handle:
+        json.dump({'ua': 'ua', 'urls': ['https://evil.example/sub.vtt', 'http://127.0.0.1/x', 42]}, handle)
+    called = []
+    monkeypatch.setattr(http, 'request', lambda url, **kwargs: called.append(url) or (200, b'WEBVTT\n'))
+    for idx in (0, 1, 2, -1):
+        assert service._subtitle('abcdefghijk', idx, 'vtt') == b'WEBVTT\n\n'
+    assert called == []
+
+
+def test_avatar_redirect_rejects_non_image_and_normalizes_protocol_relative(httpd, monkeypatch):
+    import http.client
+
+    from resources.lib.youtube import art
+    assert httpd.start(free_port())
+
+    for idx, (avatar, expected_status, expected_location) in enumerate((
+        ('//yt3.ggpht.com/avatar', 302, 'https://yt3.ggpht.com/avatar'),
+        ('https://evil.example/avatar', 502, None),
+        ('https://yt3.ggpht.com/a\r\nX-Evil: 1', 502, None),
+    )):
+        channel_id = 'UC' + chr(ord('b') + idx) * 22
+        monkeypatch.setattr(art, 'about_art_fetcher',
+                            lambda priority=None, addr=avatar: (lambda cid: {'banner': '', 'avatar': addr}))
+        conn = http.client.HTTPConnection('127.0.0.1', httpd.port, timeout=5)
+        conn.request('GET', art.AVATAR_PATH + channel_id)
+        resp = conn.getresponse()
+        assert resp.status == expected_status
+        if expected_location is not None:
+            assert resp.headers['Location'] == expected_location
+        conn.close()

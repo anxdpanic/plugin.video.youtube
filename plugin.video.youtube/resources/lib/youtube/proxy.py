@@ -41,13 +41,32 @@ def configured():
 
 
 def opener(proxy):
-    """A urllib opener that sends everything through `proxy`."""
+    """A scheme-restricted urllib opener (zero FileHandler/FTPHandler, safe redirects) through `proxy`."""
+    from . import http as yt_http
+
+    director = urllib.request.OpenerDirector()
     if proxy.kind == HTTP:
-        return urllib.request.build_opener(urllib.request.ProxyHandler({'http': _http_url(proxy),
-                                                                        'https': _http_url(proxy)}))
-    # An empty ProxyHandler keeps urllib from also applying proxies named in the environment.
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _SocksHTTPHandler(proxy),
-                                       _SocksHTTPSHandler(proxy))
+        transport = (
+            urllib.request.ProxyHandler({'http': _http_url(proxy), 'https': _http_url(proxy)}),
+            urllib.request.HTTPHandler(),
+            urllib.request.HTTPSHandler(),
+        )
+    else:
+        # An empty ProxyHandler keeps urllib from also applying proxies named in the environment.
+        transport = (
+            urllib.request.ProxyHandler({}),
+            _SocksHTTPHandler(proxy),
+            _SocksHTTPSHandler(proxy),
+        )
+    for handler in (
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        yt_http.SafeRedirectHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        *transport,
+    ):
+        director.add_handler(handler)
+    return director
 
 
 def https_connection(proxy, host, port=443, timeout=None):
@@ -94,7 +113,10 @@ def _socks5_sign_in(sock, proxy):
     if version != 5:
         raise ProxyError('not a SOCKS5 proxy')
     if method == 0x02 and proxy.username:
-        user, password = proxy.username.encode('utf-8'), proxy.password.encode('utf-8')
+        user = proxy.username.encode('utf-8')
+        password = (proxy.password or '').encode('utf-8')
+        if not (1 <= len(user) <= 255) or not (1 <= len(password) <= 255):
+            raise ProxyError('SOCKS5 username and password must each be 1..255 bytes')
         sock.sendall(b'\x01' + bytes([len(user)]) + user + bytes([len(password)]) + password)
         if _recv_exact(sock, 2)[1] != 0:
             raise ProxyError('the SOCKS5 proxy refused the username or password')
@@ -104,7 +126,14 @@ def _socks5_sign_in(sock, proxy):
 
 def _socks5_request(sock, host, port):
     """CONNECT to host:port by name (address type 3), then skip past the proxy's bound address."""
-    name = host.encode('idna')
+    try:
+        name = host.encode('idna')
+    except UnicodeError as exc:
+        raise ProxyError('SOCKS5 target host is not a valid domain name') from exc
+    if not (1 <= len(name) <= 255):
+        raise ProxyError('SOCKS5 target host must be 1..255 bytes')
+    if not isinstance(port, int) or not (1 <= port <= 65535):
+        raise ProxyError('SOCKS5 target port must be 1..65535')
     sock.sendall(b'\x05\x01\x00\x03' + bytes([len(name)]) + name + struct.pack('>H', port))
     _, reply, _, address_type = _recv_exact(sock, 4)
     if reply != 0:
