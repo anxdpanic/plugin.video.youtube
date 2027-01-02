@@ -441,9 +441,10 @@ class InnerTube:
     def player_tv(self, video_id, token=None):
         """The signed-in TV player's response for playing through inputstream.sabr when the app clients refuse
         (see router.Plugin._tv_fallback), and its player script's address. It takes the TV sign-in, so it
-        plays what the account may watch, members-only videos included; its streams are SABR only, and their
-        address carries n, which inputstream.sabr solves with that script. With the server's reload token for a
-        reload. The address is None when the TV player can't be read."""
+        plays what the account may watch — videos and live streams alike, members-only and bot-checked
+        streams included; its streams are SABR only, and their address carries n, which inputstream.sabr
+        solves with that script. With the server's reload token for a reload. The address is None when the TV
+        player can't be read."""
         player_url, timestamp = sts.tv_player(TV['ua'], priority=http.FOREGROUND)
         body = _with_reload_token(tv_player_body(video_id, timestamp), token)
         return self._post('player', body, TV, use_auth=True), player_url
