@@ -1329,7 +1329,7 @@ def get_thumbnail(thumb_size, thumbnails, default_thumb=None):
         if 'size' in thumb:
             size = thumb['size']
             ratio = thumb['ratio']
-        elif 'width' in thumb:
+        elif thumb.get('width') and thumb.get('height'):
             width = thumb['width']
             height = thumb['height']
             size = width * height
