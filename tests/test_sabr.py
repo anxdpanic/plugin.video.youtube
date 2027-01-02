@@ -322,6 +322,24 @@ def test_the_tv_player_plays_a_video_in_hdr_with_hdr_off(monkeypatch, sabr_on, s
         sabr.video_entry(f) for f in sabr.videos(SDR_FORMATS))
 
 
+def test_the_tv_player_plays_a_video_in_hdr_in_its_hdr_formats(monkeypatch, sabr_on, solves_n):
+    """With HDR allowed, the TV player offers only HDR formats so playback starts in HDR instead of 720p SDR."""
+    xbmcaddon.SETTINGS['allow_hdr'] = True
+    ok, li = play_refused(monkeypatch)
+    assert ok and li.path == TV_SABR_URL
+    assert li.properties['inputstream.sabr.video_format'].startswith('337:')
+    assert li.properties['inputstream.sabr.video_formats'] == sabr.video_entry(FORMATS[4])
+
+
+def test_the_tv_player_falls_back_to_sdr_when_preferred_codec_has_no_hdr(monkeypatch, sabr_on, solves_n):
+    """When no HDR stream matches the preferred codec, the TV player falls back to SDR over SABR."""
+    xbmcaddon.SETTINGS.update({'allow_hdr': True, 'codec': 'avc1'})
+    ok, li = play_refused(monkeypatch)
+    assert ok and li.path == TV_SABR_URL and li.properties['inputstream'] == 'inputstream.sabr'
+    assert li.properties['inputstream.sabr.video_formats'] == ','.join(
+        sabr.video_entry(f) for f in sabr.videos(FORMATS, 0, 'avc1', True))
+
+
 def test_the_tv_fallback_needs_no_sabr_playback_setting(monkeypatch, sabr_on, solves_n):
     """It plays only what wouldn't play at all, so the experimental setting doesn't hold it back."""
     xbmcaddon.SETTINGS[sabr.SETTING] = False
