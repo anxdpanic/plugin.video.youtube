@@ -30,6 +30,8 @@ PREFIX = '/relay/'
 CHUNK = 64 * 1024
 TIMEOUT = 20
 MAX_REDIRECTS = 5
+MAX_REDIRECT_DRAIN_BYTES = 64 * 1024
+MAX_PLAYLIST_BYTES = 8 * 1024 * 1024
 IDLE_PER_HOST = 4  # connections kept open per video host
 FORWARDED = ('Range', 'User-Agent')  # from the player to YouTube
 RETURNED = ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges')  # from YouTube to the player
@@ -160,8 +162,23 @@ class _Pool:
                 return
         connection.close()
 
+    def close_all(self):
+        with self._lock:
+            connections = [conn for idle in self._idle.values() for conn in idle]
+            self._idle.clear()
+        for connection in connections:
+            try:
+                connection.close()
+            except OSError:
+                pass
+
 
 _pool = _Pool()
+
+
+def close_pool():
+    """Close all idle pooled relay connections (called on service shutdown)."""
+    _pool.close_all()
 
 
 def _send(configured, method, upstream, headers):
@@ -184,8 +201,11 @@ def _send(configured, method, upstream, headers):
                     raise
         location = response.getheader('Location')
         if response.status in (301, 302, 303, 307, 308) and location:
-            response.read()
-            _pool.give_back(key, connection)
+            drained = response.read(MAX_REDIRECT_DRAIN_BYTES + 1)
+            if len(drained) > MAX_REDIRECT_DRAIN_BYTES:
+                connection.close()
+            else:
+                _pool.give_back(key, connection)
             upstream = urllib.parse.urljoin(upstream, location)
             if not (yt_http.allowed(upstream) or (allow_image and _is_image(upstream))):
                 raise http.client.HTTPException('redirected off Google: %s' % upstream.split('?')[0])
@@ -210,8 +230,10 @@ def serve(handler, method='GET'):
         return
     port = handler.server.server_address[1]
     if _is_playlist(response, final):
-        _send_playlist(handler, response, final, port)
-        _pool.give_back(key, connection)
+        if _send_playlist(handler, response, final, port):
+            _pool.give_back(key, connection)
+        else:
+            connection.close()
     elif _stream(handler, response, method):
         _pool.give_back(key, connection)
     else:
@@ -224,13 +246,19 @@ def _is_playlist(response, address):
 
 
 def _send_playlist(handler, response, address, port):
-    """A playlist is small: read it whole, point its addresses at the relay, send it on."""
-    body = rewrite_playlist(response.read().decode('utf-8', 'replace'), address, port).encode('utf-8')
+    """A playlist is bounded (<= 8 MiB): read it, point its addresses at the relay, send it on."""
+    raw = response.read(MAX_PLAYLIST_BYTES + 1)
+    if len(raw) > MAX_PLAYLIST_BYTES:
+        kodi.log('relay rejected oversized playlist (>%d bytes) for %s' % (MAX_PLAYLIST_BYTES, address.split('?')[0]))
+        handler.send_error(502)
+        return False
+    body = rewrite_playlist(raw.decode('utf-8', 'replace'), address, port).encode('utf-8')
     handler.send_response(response.status)
     handler.send_header('Content-Type', response.getheader('Content-Type') or 'application/vnd.apple.mpegurl')
     handler.send_header('Content-Length', str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
+    return True
 
 
 def _stream(handler, response, method):

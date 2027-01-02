@@ -200,8 +200,8 @@ def test_relay_allows_image_redirects_between_youtube_image_hosts(monkeypatch):
         def getheader(self, name):
             return self._location if name.lower() == 'location' else None
 
-        def read(self):
-            return b'IMG'
+        def read(self, amt=None):
+            return b'IMG' if amt is None else b'IMG'[:amt]
 
     class _FakeConn:
         def __init__(self, script):
@@ -231,3 +231,80 @@ def test_relay_allows_image_redirects_between_youtube_image_hosts(monkeypatch):
         run_send('https://yt3.ggpht.com/avatar1', 'https://evil.example/x')
     with pytest.raises(http.client.HTTPException):
         run_send('https://rr1.googlevideo.com/videoplayback', 'https://yt3.googleusercontent.com/x')
+
+
+def test_relay_bounds_redirect_drain_playlist_read_and_closes_pool(monkeypatch):
+    import io
+
+    closed = []
+
+    class _FakeResp:
+        def __init__(self, status, location, body):
+            self.status = status
+            self._location = location
+            self._body = body
+
+        def getheader(self, name):
+            if name.lower() == 'location':
+                return self._location
+            if name.lower() == 'content-type':
+                return 'application/vnd.apple.mpegurl'
+            return None
+
+        def read(self, amt=None):
+            return self._body if amt is None else self._body[:amt]
+
+    class _FakeConn:
+        def __init__(self, resp, cid):
+            self._resp = resp
+            self._cid = cid
+
+        def request(self, method, target, headers=None):
+            pass
+
+        def getresponse(self):
+            return self._resp
+
+        def close(self):
+            closed.append(self._cid)
+
+    conns = [
+        _FakeConn(_FakeResp(302, 'https://rr2.googlevideo.com/v', b'X' * (relay.MAX_REDIRECT_DRAIN_BYTES + 16)), 1),
+        _FakeConn(_FakeResp(200, None, b'#EXTM3U\n'), 2),
+    ]
+    pool = relay._Pool()
+    monkeypatch.setattr(relay, '_pool', pool)
+    monkeypatch.setattr(proxy, 'https_connection', lambda *a, **kw: conns.pop(0))
+    cfg = proxy.Proxy(proxy.SOCKS5, '127.0.0.1', 1080, '', '')
+    key, conn2, _, _ = relay._send(cfg, 'GET', 'https://rr1.googlevideo.com/v', {})
+    assert 1 in closed
+    pool.give_back(key, conn2)
+    relay.close_pool()
+    assert 2 in closed
+
+    class _FakeHandler:
+        def __init__(self):
+            self.errors = []
+            self.wfile = io.BytesIO()
+
+        def send_error(self, code):
+            self.errors.append(code)
+
+        def send_response(self, code):
+            pass
+
+        def send_header(self, key, value):
+            pass
+
+        def end_headers(self):
+            pass
+
+    monkeypatch.setattr(relay, 'MAX_PLAYLIST_BYTES', 1024)
+    handler = _FakeHandler()
+    ok = relay._send_playlist(
+        handler,
+        _FakeResp(200, None, b'A' * 2048),
+        'https://manifest.googlevideo.com/live.m3u8',
+        61152,
+    )
+    assert ok is False and handler.errors == [502]

@@ -448,4 +448,5 @@ def run():
             last_cleanup = time.time()
     tracker.finish()
     httpd.stop()
+    relay.close_pool()
     requests.stop()

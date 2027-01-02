@@ -295,6 +295,16 @@ def test_safe_redirect_handler_validates_target_and_strips_cross_domain_headers(
     assert not ({'authorization', 'cookie', 'proxy-authorization', 'x-goog-visitor-id'} & cross_keys)
     assert 'user-agent' in cross_keys
 
+    # Multi-label ccTLD (.co.uk) cross-origin redirect must strip sensitive headers.
+    cctld_orig = urllib.request.Request(
+        'https://victim.co.uk/private',
+        headers={'Authorization': 'Bearer cctld', 'Cookie': 'SID=1', 'User-Agent': 'TestUA'},
+    )
+    cctld = handler.redirect_request(cctld_orig, None, 302, 'Found', {}, 'https://attacker.co.uk/steal')
+    cctld_keys = {k.lower() for k in cctld.headers} | {k.lower() for k in cctld.unredirected_hdrs}
+    assert not ({'authorization', 'cookie'} & cctld_keys)
+    assert 'user-agent' in cctld_keys
+
 
 def test_gunzip_bounded_caps_responses_on_2xx_and_http_error(monkeypatch):
     assert http._gunzip_bounded(gzip.compress(b'A' * 1024), max_bytes=1024) == b'A' * 1024

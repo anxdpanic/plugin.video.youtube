@@ -28,6 +28,10 @@ PACE_PROPERTY = 'youtube.next_request'  # fallback pacing when the service isn't
 MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024
 _LOOPBACK_HOSTS = frozenset({'127.0.0.1', '::1', 'localhost'})
 _SENSITIVE_REDIRECT_HEADERS = frozenset({'authorization', 'cookie', 'proxy-authorization', 'x-goog-visitor-id'})
+_GOOGLE_ALLOWED_REDIRECT_DOMAINS = (
+    'youtube.com', 'googleapis.com', 'google.com', 'googlevideo.com',
+    'ytimg.com', 'ggpht.com', 'googleusercontent.com',
+)
 
 _broker = None  # set in the service process, whose own requests go straight onto the queue
 _pace_lock = threading.Lock()
@@ -35,8 +39,10 @@ _HTTPS_OPENER = None
 _LOOPBACK_OPENER = None
 
 
-def _registrable_domain(host):
-    """Last two labels of a hostname (or the IP literal itself), for cross-domain redirect checks."""
+def _matched_allowed_domain(host):
+    """Return the matching Google allowed domain suffix for host, or '' if not listed.
+
+    Avoids naive last-2-label ccTLD collisions (e.g. a.co.uk vs b.co.uk sharing 'co.uk')."""
     cleaned = host.rstrip('.').lower()
     if not cleaned:
         return ''
@@ -45,9 +51,11 @@ def _registrable_domain(host):
     except ValueError:
         pass
     else:
-        return cleaned
-    labels = [label for label in cleaned.split('.') if label]
-    return '.'.join(labels[-2:]) if len(labels) > 2 else '.'.join(labels)
+        return ''
+    for domain in _GOOGLE_ALLOWED_REDIRECT_DOMAINS:
+        if cleaned == domain or cleaned.endswith('.' + domain):
+            return domain
+    return ''
 
 
 class _LoopbackHTTPHandler(urllib.request.HTTPHandler):
@@ -101,8 +109,8 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             return None
 
         old_host = (urllib.parse.urlsplit(req.full_url).hostname or '').rstrip('.').lower()
-        old_domain = _registrable_domain(old_host)
-        new_domain = _registrable_domain(new_host)
+        old_domain = _matched_allowed_domain(old_host)
+        new_domain = _matched_allowed_domain(new_host)
         if not old_domain or old_domain != new_domain:
             for hdr_map in (new_req.headers, new_req.unredirected_hdrs):
                 for key in [k for k in hdr_map if k.lower() in _SENSITIVE_REDIRECT_HEADERS]:
