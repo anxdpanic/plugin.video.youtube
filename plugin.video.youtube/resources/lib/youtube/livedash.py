@@ -24,6 +24,7 @@ kept its 4 hours.
 The service serves the manifest (/live/<video id>.mpd) from what's kept here, and asks the Android client again
 for the formats' addresses before they run out (they last about 6 hours)."""
 import json
+import os
 import re
 import time
 from xml.sax.saxutils import escape
@@ -86,11 +87,14 @@ def first_variant(master):
 
 def read_newest(hls_url, ua):
     """The newest segment's number of a live stream, read from its HLS playlists; None when they can't be read."""
+    if not isinstance(hls_url, str) or not http.allowed(hls_url):
+        return None
     try:
         master = http.request(hls_url, headers={'User-Agent': ua})[1].decode('utf-8', 'replace')
         variant_url = first_variant(master)
-        variant = http.request(variant_url, headers={'User-Agent': ua})[1].decode('utf-8', 'replace') \
-            if variant_url else ''
+        if not variant_url or not http.allowed(variant_url):
+            return None
+        variant = http.request(variant_url, headers={'User-Agent': ua})[1].decode('utf-8', 'replace')
     except http.HTTPError as exc:
         kodi.log('live DASH: no HLS playlist to read the newest segment from (%s)' % exc)
         return None
@@ -142,14 +146,17 @@ def manifest(state, now):
 def _representation(fmt, number, start, count, segment):
     """A stream's Representation: `count` segments of `segment` seconds, the first numbered `number` and starting
     `start` seconds into the period."""
+    itag = int(fmt['itag'])
+    bitrate = int(fmt['bitrate'])
     if fmt['kind'] == 'video':
-        extra = ' width="%d" height="%d" frameRate="%d"' % (fmt['width'] or 0, fmt['height'] or 0, fmt['fps'] or 30)
+        extra = ' width="%d" height="%d" frameRate="%d"' % (
+            int(fmt['width'] or 0), int(fmt['height'] or 0), int(fmt['fps'] or 30))
     else:
         extra = ''
-    return ('\n<Representation id="%s" codecs="%s" bandwidth="%d"%s>'
+    return ('\n<Representation id="%d" codecs="%s" bandwidth="%d"%s>'
             '<SegmentTemplate media="%s" startNumber="%d" timescale="1"><SegmentTimeline>'
             '<S t="%d" d="%d" r="%d"/></SegmentTimeline></SegmentTemplate></Representation>'
-            % (fmt['itag'], escape(fmt['codecs'], {'"': '&quot;'}), fmt['bitrate'], extra,
+            % (itag, escape(fmt['codecs'], {'"': '&quot;'}), bitrate, extra,
                escape(fmt['url'] + '&sq=$Number$', {'"': '&quot;'}), number, start, segment, count - 1))
 
 
@@ -158,7 +165,12 @@ def _state_file(video_id):
 
 
 def keep(video_id, state):
-    with open(_state_file(video_id), 'w', encoding='utf-8') as handle:
+    path = _state_file(video_id)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(path, flags, 0o600)
+    if hasattr(os, 'fchmod'):
+        os.fchmod(fd, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
         json.dump(state, handle)
 
 

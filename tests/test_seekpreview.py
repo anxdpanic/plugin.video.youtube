@@ -40,6 +40,10 @@ def test_no_board_without_a_level_to_show():
     assert seekpreview.board(response(BASE + '|80#45#2065#10#10#10000#M$M#s1')) is None  # only 10 x 10 grids
     assert seekpreview.board(response(BASE + '|90#160#60#5#5#1000#M$M#s1')) is None  # a vertical video's frames
     assert seekpreview.board(response('|160#90#2065#5#5#10000#M$M#s2')) is None  # no sheet address
+    assert seekpreview.board(response('https://evil.example/sb/L$L/$N.jpg|160#90#60#5#5#1000#M$M#s1')) is None
+    assert seekpreview.board(response('http://i.ytimg.com/sb/L$L/$N.jpg|160#90#60#5#5#1000#M$M#s1')) is None
+    assert seekpreview.board(response(BASE + '|160#90#60#5#5#1000#M$M\r\nX:1#s1')) is None
+    assert seekpreview.board(response(BASE + '|160#90#60#5#5#1000#M$M#s1\nX:1')) is None
 
 
 def test_frame_at_finds_the_sheet_and_place():

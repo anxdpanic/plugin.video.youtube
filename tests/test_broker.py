@@ -1,5 +1,9 @@
+import gzip
+import io
 import threading
 import time
+import urllib.error
+import urllib.request
 
 import pytest
 import xbmcgui
@@ -225,3 +229,105 @@ def test_background_work_goes_slower_than_the_screen(net):
     times = sorted(t for t, _ in net.sent)
     assert all(b - a >= 0.38 for a, b in zip(times, times[1:]))
     pool.stop()
+
+
+def test_allowed_enforces_https_443_no_userinfo_no_ip_and_includes_ytimg():
+    assert http.allowed('https://i.ytimg.com/vi/abcdefghijk/hq720.jpg')
+    for bad in (
+        'https://user:pass@www.youtube.com/watch?v=x',
+        'https://www.youtube.com:8443/watch?v=x',
+        'https://www.youtube.com:99999/watch?v=x',
+        'https://169.254.169.254/latest',
+        'https://www.youtube.com/watch?v=x\r\nX-Evil: 1',
+    ):
+        assert not http.allowed(bad)
+
+
+def test_loopback_opener_blocks_non_loopback_and_userinfo():
+    loopback = http._get_loopback_opener()
+    for bad in (
+        'http://169.254.169.254/latest/meta-data',
+        'http://evil.example/fetch',
+        'http://user:pass@127.0.0.1:61152/fetch',
+        'https://127.0.0.1:61152/fetch',
+        'file:///etc/passwd',
+        'http://127.0.0.1:61152/fetch\r\nX-Evil: 1',
+    ):
+        with pytest.raises(urllib.error.URLError):
+            loopback.open(bad, timeout=1)
+
+
+def test_safe_redirect_handler_validates_target_and_strips_cross_domain_headers():
+    handler = http.SafeRedirectHandler()
+    orig = urllib.request.Request(
+        'https://www.youtube.com/watch?v=abcdefghijk',
+        headers={
+            'Authorization': 'Bearer secret',
+            'Cookie': 'SID=secret',
+            'Proxy-Authorization': 'Basic c2VjcmV0',
+            'X-Goog-Visitor-Id': 'visitor',
+            'User-Agent': 'TestUA',
+        },
+    )
+    for bad in (
+        'http://www.youtube.com/downgrade',
+        'file:///etc/passwd',
+        'https://user:pass@www.youtube.com/x',
+        'https://www.youtube.com:8443/x',
+        'https://localhost/x',
+        'https://127.0.0.1/x',
+        'https://169.254.169.254/latest',
+        'https://10.0.0.1/internal',
+        'https://[::1]/x',
+        'https://www.youtube.com/x\r\nX-Evil: 1',
+    ):
+        with pytest.raises(urllib.error.URLError):
+            handler.redirect_request(orig, None, 302, 'Found', {}, bad)
+
+    same = handler.redirect_request(orig, None, 302, 'Found', {}, 'https://m.youtube.com/watch?v=abcdefghijk')
+    same_lower = {k.lower(): v for k, v in same.headers.items()}
+    assert same_lower['authorization'] == 'Bearer secret'
+    assert same_lower['cookie'] == 'SID=secret'
+    assert same_lower['x-goog-visitor-id'] == 'visitor'
+
+    cross = handler.redirect_request(orig, None, 302, 'Found', {}, 'https://rr1.googlevideo.com/videoplayback')
+    cross_keys = {k.lower() for k in cross.headers} | {k.lower() for k in cross.unredirected_hdrs}
+    assert not ({'authorization', 'cookie', 'proxy-authorization', 'x-goog-visitor-id'} & cross_keys)
+    assert 'user-agent' in cross_keys
+
+
+def test_gunzip_bounded_caps_responses_on_2xx_and_http_error(monkeypatch):
+    assert http._gunzip_bounded(gzip.compress(b'A' * 1024), max_bytes=1024) == b'A' * 1024
+    with pytest.raises(ValueError, match='exceeds'):
+        http._gunzip_bounded(gzip.compress(b'A' * 1025), max_bytes=1024)
+
+    bomb = gzip.compress(b'\x00' * 4096)
+    monkeypatch.setattr(http, 'MAX_DECOMPRESSED_BYTES', 1024)
+
+    class _Resp:
+        status = 200
+        headers = {'Content-Encoding': 'gzip'}
+
+        def read(self):
+            return bomb
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(http, '_open', lambda req, timeout: _Resp())
+    with pytest.raises(http.HTTPError) as caught_2xx:
+        http.send('https://www.youtube.com/watch?v=abcdefghijk')
+    assert caught_2xx.value.status == 502 and caught_2xx.value.body == b''
+
+    def _fail(req, timeout):
+        raise urllib.error.HTTPError(
+            'https://www.youtube.com/fail', 403, 'Forbidden', {'Content-Encoding': 'gzip'}, io.BytesIO(bomb),
+        )
+
+    monkeypatch.setattr(http, '_open', _fail)
+    with pytest.raises(http.HTTPError) as caught_err:
+        http.send('https://www.youtube.com/fail')
+    assert caught_err.value.status == 403 and caught_err.value.body == b''

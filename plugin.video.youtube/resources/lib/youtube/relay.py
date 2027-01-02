@@ -15,6 +15,7 @@ Connections to the video hosts are kept open and reused: the player asks for man
 video, and a new proxy handshake and TLS for each would slow starting and seeking."""
 import base64
 import http.client
+import ipaddress
 import re
 import threading
 import urllib.parse
@@ -67,8 +68,29 @@ def upstream_of(path):
 
 
 def _is_image(address):
+    if not isinstance(address, str) or '\r' in address or '\n' in address:
+        return False
     parts = urllib.parse.urlsplit(address)
-    return parts.scheme == 'https' and bool(_IMAGE_HOST.search(parts.hostname or ''))
+    if parts.scheme != 'https':
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    try:
+        port = parts.port
+    except ValueError:
+        return False
+    if port not in (None, 443):
+        return False
+    host = (parts.hostname or '').rstrip('.').lower()
+    if not host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return False
+    return bool(_IMAGE_HOST.search(host))
 
 
 def image(address, port):
@@ -145,6 +167,7 @@ _pool = _Pool()
 def _send(configured, method, upstream, headers):
     """(key, connection, response) for one request, following redirects. A kept connection YouTube has
     closed meanwhile is retried once on a fresh one."""
+    allow_image = _is_image(upstream)
     for _ in range(MAX_REDIRECTS + 1):
         parts = urllib.parse.urlsplit(upstream)
         key = (configured, parts.hostname)
@@ -164,7 +187,7 @@ def _send(configured, method, upstream, headers):
             response.read()
             _pool.give_back(key, connection)
             upstream = urllib.parse.urljoin(upstream, location)
-            if not yt_http.allowed(upstream):
+            if not (yt_http.allowed(upstream) or (allow_image and _is_image(upstream))):
                 raise http.client.HTTPException('redirected off Google: %s' % upstream.split('?')[0])
             continue
         return key, connection, response, upstream

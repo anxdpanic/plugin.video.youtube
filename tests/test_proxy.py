@@ -4,6 +4,8 @@ import socket
 import socketserver
 import struct
 import threading
+import urllib.error
+import urllib.request
 
 import pytest
 import xbmcaddon
@@ -168,3 +170,38 @@ def test_http_proxy_gets_the_full_url_and_the_sign_in(monkeypatch):
 
 def test_http_proxy_url_quotes_credentials_and_brackets_ipv6():
     assert proxy._http_url(proxy.Proxy(proxy.HTTP, '::1', 8080, 'a b', 'c@d')) == 'http://a%20b:c%40d@[::1]:8080'
+
+
+def test_proxy_opener_omits_file_and_ftp_handlers_and_uses_safe_redirects():
+    for cfg in (proxy.Proxy(proxy.HTTP, '127.0.0.1', 8080, '', ''),
+                proxy.Proxy(proxy.SOCKS5, '127.0.0.1', 1080, '', '')):
+        op = proxy.opener(cfg)
+        types = tuple(type(h) for h in op.handlers)
+        assert yt_http.SafeRedirectHandler in types
+        assert urllib.request.FileHandler not in types
+        assert urllib.request.FTPHandler not in types
+        for disallowed in ('file:///etc/passwd', 'ftp://example.com/x'):
+            with pytest.raises(urllib.error.URLError):
+                op.open(disallowed, timeout=1)
+
+
+def test_socks5_rejects_out_of_bounds_credentials_and_target():
+    class _FakeSock:
+        def __init__(self, replies):
+            self._replies = list(replies)
+
+        def sendall(self, data):
+            pass
+
+        def recv(self, count):
+            return self._replies.pop(0) if self._replies else b''
+
+    for user, password in (('u' * 256, 'p'), ('u', 'p' * 256), ('u', '')):
+        cfg = proxy.Proxy(proxy.SOCKS5, '127.0.0.1', 1080, user, password)
+        with pytest.raises(proxy.ProxyError):
+            proxy._socks5_sign_in(_FakeSock([b'\x05\x02']), cfg)
+
+    for host, port in (('', 443), ('a' * 60 + '.' + 'b' * 60 + '.' + 'c' * 60 + '.' + 'd' * 60 + '.' + 'e' * 20, 443),
+                       ('www.youtube.com', 0), ('www.youtube.com', 70000)):
+        with pytest.raises(proxy.ProxyError):
+            proxy._socks5_request(_FakeSock([]), host, port)

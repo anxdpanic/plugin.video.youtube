@@ -474,3 +474,17 @@ def test_single_audio_keeps_the_preferred_track():
     assert [s.get('lang') for s in root.findall('.//d:AdaptationSet[@contentType="audio"]', NS)] == ['de']
     audio_only = ET.fromstring(mpd.build_audio(player, single_audio=True))
     assert [s.get('lang') for s in audio_only.findall('.//d:AdaptationSet', NS)] == ['en']
+
+
+def test_representation_rejects_non_integer_xml_attributes():
+    base = fmt(140, 'audio/mp4; codecs="mp4a.40.2"', audioSampleRate='44100')
+    xml_node = ET.fromstring('\n'.join(mpd._representation(base, 'mp4a.40.2')))
+    assert xml_node.get('id') == '140' and xml_node.get('audioSamplingRate') == '44100'
+    for bad in (
+        {'itag': '140" evil="1'},
+        {'audioSampleRate': '44100" evil="1'},
+        {'indexRange': {'start': '101" evil="1', 'end': '200'}},
+        {'initRange': {'start': '0', 'end': '100" evil="1'}},
+    ):
+        with pytest.raises(ValueError):
+            mpd._representation(dict(base, **bad), 'mp4a.40.2')

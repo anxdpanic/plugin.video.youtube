@@ -14,6 +14,8 @@ from . import kodi
 
 STORE = 'local_subscriptions.json'
 CHANNEL_ID = re.compile(r'^UC[\w-]{22}$')
+MAX_ZIP_CSVS = 64
+MAX_ZIP_BYTES = 32 * 1024 * 1024
 
 
 def channels():
@@ -80,10 +82,22 @@ def from_zip(data):
     """The channels in every CSV of a Takeout .zip. The folder and file names are in the account's
     language, so each CSV is read and only rows that name a channel are kept."""
     found = []
+    csv_count = 0
+    total_bytes = 0
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for name in archive.namelist():
-            if name.lower().endswith('.csv'):
-                found += from_csv(archive.read(name).decode('utf-8-sig', 'replace'))
+        for info in archive.infolist():
+            if info.is_dir() or not info.filename.lower().endswith('.csv'):
+                continue
+            csv_count += 1
+            if csv_count > MAX_ZIP_CSVS:
+                raise ExportError('zip archive contains too many CSV files')
+            remaining = MAX_ZIP_BYTES - total_bytes
+            with archive.open(info) as member:
+                raw = member.read(remaining + 1)
+            if len(raw) > remaining:
+                raise ExportError('zip archive exceeds maximum uncompressed size')
+            total_bytes += len(raw)
+            found += from_csv(raw.decode('utf-8-sig', 'replace'))
     return _unique(found)
 
 

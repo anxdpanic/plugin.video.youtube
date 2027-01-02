@@ -185,3 +185,24 @@ def test_tv_local_screen_has_import_and_new_uploads_then_channels_in_rows():
     assert [i['target']['type'] for i in rows[0].items] == ['import_local', 'new_feed', 'local_feed']
     assert [len(r.items) for r in rows[1:]] == [model.GRID_COLUMNS, 1]
     assert rows[1].avatars and rows[1].items[0]['target'] == {'type': 'browse', 'browse_id': 'UC%022d' % 0}
+
+
+def test_zip_import_enforces_csv_count_and_uncompressed_byte_limits(monkeypatch):
+    many = io.BytesIO()
+    with zipfile.ZipFile(many, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for index in range(localsubs.MAX_ZIP_CSVS + 1):
+            archive.writestr('Takeout/sub_%d.csv' % index, 'Channel Id,Channel Url,Channel Title\n')
+    with pytest.raises(localsubs.ExportError, match='too many CSV'):
+        localsubs.from_zip(many.getvalue())
+
+    monkeypatch.setattr(localsubs, 'MAX_ZIP_BYTES', 2048)
+    exact = io.BytesIO()
+    with zipfile.ZipFile(exact, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('Takeout/exact.csv', b'A' * 2048)
+    assert localsubs.from_zip(exact.getvalue()) == []
+
+    bomb = io.BytesIO()
+    with zipfile.ZipFile(bomb, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('Takeout/bomb.csv', b'A' * (1024 * 1024))
+    with pytest.raises(localsubs.ExportError, match='maximum uncompressed size'):
+        localsubs.from_zip(bomb.getvalue())

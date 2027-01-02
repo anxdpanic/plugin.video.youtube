@@ -1,3 +1,4 @@
+import http.client
 import http.server
 import threading
 import urllib.error
@@ -177,3 +178,56 @@ def test_set_art_relays_images_only_with_a_proxy(monkeypatch):
     relay.set_art(li, art)
     assert li.art['thumb'].startswith('http://127.0.0.1:61152/relay/')
     assert (li.art['icon'], li.art['fanart']) == ('DefaultVideo.png', '')
+
+
+@pytest.mark.parametrize('address', [
+    'https://user:pass@i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+    'https://i.ytimg.com:8443/vi/abcdefghijk/hqdefault.jpg',
+    'https://i.ytimg.com:99999/vi/abcdefghijk/hqdefault.jpg',
+    'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg\r\nX-Evil: 1',
+    'https://127.0.0.1/avatar.jpg',
+])
+def test_is_image_rejects_userinfo_non_443_crlf_and_ips(address):
+    assert not relay._is_image(address)
+
+
+def test_relay_allows_image_redirects_between_youtube_image_hosts(monkeypatch):
+    class _FakeResp:
+        def __init__(self, status, location=None):
+            self.status = status
+            self._location = location
+
+        def getheader(self, name):
+            return self._location if name.lower() == 'location' else None
+
+        def read(self):
+            return b'IMG'
+
+    class _FakeConn:
+        def __init__(self, script):
+            self._script = script
+
+        def request(self, method, target, headers=None):
+            pass
+
+        def getresponse(self):
+            return self._script.pop(0)
+
+        def close(self):
+            pass
+
+    cfg = proxy.Proxy(proxy.SOCKS5, '127.0.0.1', 1080, '', '')
+
+    def run_send(start_url, target_url):
+        script = [_FakeResp(302, target_url), _FakeResp(200)]
+        monkeypatch.setattr(relay, '_pool', relay._Pool())
+        monkeypatch.setattr(proxy, 'https_connection', lambda *a, **kw: _FakeConn(script))
+        return relay._send(cfg, 'GET', start_url, {})
+
+    _, _, resp, final = run_send('https://yt3.ggpht.com/avatar1', 'https://yt3.googleusercontent.com/avatar2')
+    assert resp.status == 200 and final == 'https://yt3.googleusercontent.com/avatar2'
+
+    with pytest.raises(http.client.HTTPException):
+        run_send('https://yt3.ggpht.com/avatar1', 'https://evil.example/x')
+    with pytest.raises(http.client.HTTPException):
+        run_send('https://rr1.googlevideo.com/videoplayback', 'https://yt3.googleusercontent.com/x')
